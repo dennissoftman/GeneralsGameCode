@@ -69,6 +69,11 @@ public:
 
 	Real getLogicFramePhase() const; ///< Get how far the current render step reaches into the current logic frame, in [0,1]. Used to interpolate render updates between logic updates.
 
+	// ChallengeOps: a clock that ticks at the historic 30 fps base rate in real time, whatever the render rate.
+	// For client effects that used to count render frames (flashes, move hints).
+	UnsignedInt getBaseFrame() const { return m_baseFrame; } ///< Base frames elapsed in real time.
+	Bool isNewBaseFrame() const { return m_isNewBaseFrame; } ///< Whether this render update started a new base frame.
+
 protected:
 
 	FrameRateLimit m_frameRateLimit;
@@ -78,6 +83,9 @@ protected:
 
 	Real m_updateTime; ///< Last update delta time in seconds
 	Real m_logicFramePhase; ///< How far the current render step reaches into the current logic frame, ranging 0 to 1.
+	Real m_baseFrameFraction; ///< Fraction of the next base frame elapsed so far.
+	UnsignedInt m_baseFrame;
+	Bool m_isNewBaseFrame;
 
 	Bool m_enableFpsLimit;
 	Bool m_enableLogicTimeScale;

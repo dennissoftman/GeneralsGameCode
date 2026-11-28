@@ -1215,7 +1215,8 @@ void Drawable::updateDrawable(Real timeScale)
 
 	{
 
-		if (m_flashCount > 0  && (TheGameClient->getFrame() % DRAWABLE_FRAMES_PER_FLASH) == 0)
+		// ChallengeOps: flash at the base rate in real time, not per render frame
+		if (m_flashCount > 0 && TheFramePacer->isNewBaseFrame() && (TheFramePacer->getBaseFrame() % DRAWABLE_FRAMES_PER_FLASH) == 0)
 		{
 			RGBColor tmp;
 			tmp.setFromInt(m_flashColor);

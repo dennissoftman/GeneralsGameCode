@@ -39,6 +39,9 @@ FramePacer::FramePacer()
 	m_logicTimeScaleFPS = LOGICFRAMES_PER_SECOND;
 	m_updateTime = 1.0f / (Real)BaseFps; // initialized to something to avoid division by zero on first use
 	m_logicFramePhase = 1.0f;
+	m_baseFrameFraction = 0.0f;
+	m_baseFrame = 1000; // start past the zero-initialized timestamps of client effects
+	m_isNewBaseFrame = FALSE;
 	m_enableFpsLimit = FALSE;
 	m_enableLogicTimeScale = FALSE;
 	m_isTimeFrozen = FALSE;
@@ -56,6 +59,13 @@ void FramePacer::update()
 	// Uses a high resolution counter to cap the frame rate more accurately to the desired limit than retail did.
 	const UnsignedInt maxFps = getActualFramesPerSecondLimit();
 	m_updateTime = m_frameRateLimit.wait(maxFps);
+
+	// ChallengeOps: advance the real-time base frame clock (capped so a long stall can't skip ahead much)
+	m_baseFrameFraction += min(m_updateTime, 1.0f) * (Real)BaseFps;
+	const UnsignedInt baseSteps = (UnsignedInt)m_baseFrameFraction;
+	m_baseFrameFraction -= (Real)baseSteps;
+	m_baseFrame += baseSteps;
+	m_isNewBaseFrame = baseSteps > 0;
 
 	if (TheGameLogic != nullptr)
 	{

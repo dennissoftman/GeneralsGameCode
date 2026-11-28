@@ -1495,7 +1495,8 @@ void ControlBar::update()
 				const CommandButton *commandButton = (const CommandButton *)GadgetButtonGetData(button);
 				if( commandButton != nullptr )
 				{
-					if( commandButton->getFlashCount() > 0 && TheGameClient->getFrame() % 10 == 0 )
+					// ChallengeOps: flash at the base rate in real time, not per render frame
+					if( commandButton->getFlashCount() > 0 && TheFramePacer->isNewBaseFrame() && TheFramePacer->getBaseFrame() % 10 == 0 )
 					{
 						if( commandButton->getFlashCount() % 2 == 0 )
 						{

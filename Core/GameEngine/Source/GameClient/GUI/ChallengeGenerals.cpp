@@ -31,8 +31,90 @@
 
 #include "GameClient/ChallengeGenerals.h"
 
+#include "Common/FramePacer.h"
+#include "Common/GlobalData.h"
+#include "Common/OptionPreferences.h"
+
 
 ChallengeGenerals *TheChallengeGenerals = nullptr;
+
+// ChallengeOps ///////////////////////////////////////////////////////////////////////////////////
+const Int ChallengeSpeedPresetFps[CHALLENGE_SPEED_PRESET_COUNT] = { 30, 36, 45, 60 };
+static const char *const ChallengeSpeedKey = "ChallengeGameSpeedFPS";
+
+AsciiString getChallengeCompletionKey( const AsciiString& campaignName, Int difficulty )
+{
+	AsciiString key;
+	key.format("ChallengeComplete_%s_%d", campaignName.str(), difficulty);
+	return key;
+}
+
+Int getChallengeGameSpeedFps()
+{
+	OptionPreferences pref;
+	Int fallback = TheGlobalData ? TheGlobalData->m_framesPerSecondLimit : LOGICFRAMES_PER_SECOND;
+	Int fps = pref.getInt(ChallengeSpeedKey, fallback);
+	if (fps < LOGICFRAMES_PER_SECOND || fps > 1000)
+		fps = LOGICFRAMES_PER_SECOND;
+	return fps;
+}
+
+void setChallengeGameSpeedFps( Int fps )
+{
+	OptionPreferences pref;
+	pref.setInt(ChallengeSpeedKey, fps);
+	pref.write();
+}
+
+Int getDisplayRefreshRate()
+{
+	// the current mode of the primary display; 0 and 1 mean "hardware default"
+	DEVMODEA mode;
+	memset(&mode, 0, sizeof(mode));
+	mode.dmSize = sizeof(mode);
+	if (EnumDisplaySettingsA(nullptr, ENUM_CURRENT_SETTINGS, &mode) && mode.dmDisplayFrequency > 1)
+		return (Int)mode.dmDisplayFrequency;
+	return 60;
+}
+
+Int getChallengeRenderFps()
+{
+	const Int logicFps = getChallengeGameSpeedFps();
+	const Int renderFps = getDisplayRefreshRate();
+	return (renderFps > logicFps) ? renderFps : logicFps;	// the logic can't run faster than the renderer
+}
+
+static Bool s_challengeSpeedActive = FALSE;
+static Bool s_savedLogicTimeScaleEnabled = FALSE;
+static Int s_savedLogicTimeScaleFps = 0;
+
+void beginChallengeGameSpeed()
+{
+	if (!s_challengeSpeedActive)
+	{
+		s_savedLogicTimeScaleEnabled = TheFramePacer->isLogicTimeScaleEnabled();
+		s_savedLogicTimeScaleFps = TheFramePacer->getLogicTimeScaleFps();
+		s_challengeSpeedActive = TRUE;
+	}
+	TheFramePacer->setFramesPerSecondLimit(getChallengeRenderFps());
+	TheWritableGlobalData->m_useFpsLimit = TRUE;
+	TheFramePacer->setLogicTimeScaleFps(getChallengeGameSpeedFps());
+	TheFramePacer->enableLogicTimeScale(TRUE);
+}
+
+void endChallengeGameSpeed()
+{
+	if (!s_challengeSpeedActive)
+		return;
+	s_challengeSpeedActive = FALSE;
+	TheFramePacer->setLogicTimeScaleFps(s_savedLogicTimeScaleFps);
+	TheFramePacer->enableLogicTimeScale(s_savedLogicTimeScaleEnabled);
+}
+
+Bool isChallengeGameSpeedActive()
+{
+	return s_challengeSpeedActive;
+}
 
 ChallengeGenerals *createChallengeGenerals()
 {

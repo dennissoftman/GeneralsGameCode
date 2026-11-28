@@ -37,12 +37,14 @@
 #include "Common/PlayerTemplate.h"
 #include "Common/RandomValue.h"
 #include "Common/Recorder.h"
+#include "Common/SkirmishBattleHonors.h"
 #include "Common/version.h"
 #include "GameClient/CampaignManager.h"
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetCheckBox.h"
 #include "GameClient/GadgetListBox.h"
+#include "GameClient/GadgetPushButton.h"
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindowManager.h"
@@ -74,6 +76,7 @@ static NameKeyType bioStrategyEntryID = NAMEKEY_INVALID;
 static NameKeyType buttonGeneralPositionID[NUM_GENERALS] = {NAMEKEY_INVALID};
 static NameKeyType backdropID = NAMEKEY_INVALID;
 static NameKeyType bioParentID = NAMEKEY_INVALID;
+static NameKeyType buttonSpeedID = NAMEKEY_INVALID;	// ChallengeOps, optional in the .wnd
 
 // window pointers --------------------------------------------------------------------------------
 static GameWindow *parentMenu = nullptr;
@@ -87,6 +90,12 @@ static GameWindow *bioLine4Entry = nullptr;
 static GameWindow *buttonGeneralPosition[NUM_GENERALS] = {nullptr};
 static GameWindow *backdrop = nullptr;
 static GameWindow *bioParent = nullptr;
+
+// ChallengeOps: optional windows, the menu still works with the original ChallengeMenu.wnd
+static GameWindow *buttonSpeed = nullptr;
+static GameWindow *bioCompletedEntry = nullptr;
+static GameWindow *completedBadge[NUM_GENERALS] = {nullptr};
+static Int bestCompletedDifficulty[NUM_GENERALS];	// -1 = not completed
 
 //static NameKeyType testWinID = NAMEKEY_INVALID;
 //static GameWindow *testWin = nullptr;
@@ -124,6 +133,93 @@ static Bool hasPlayedIntroAudio = FALSE;
 
 
 //-------------------------------------------------------------------------------------------------
+// ChallengeOps: completion marks and game speed
+//-------------------------------------------------------------------------------------------------
+static void updateCompletionState()
+{
+	const GeneralPersona* generals = TheChallengeGenerals->getChallengeGenerals();
+	SkirmishBattleHonors stats;
+	for (Int i = 0; i < NUM_GENERALS; i++)
+	{
+		bestCompletedDifficulty[i] = -1;
+		const AsciiString& campaign = generals[i].getCampaign();
+		if (!campaign.isEmpty())
+		{
+			for (Int diff = DIFFICULTY_HARD; diff >= DIFFICULTY_EASY; --diff)
+			{
+				if (stats.getInt(getChallengeCompletionKey(campaign, diff), 0) != 0)
+				{
+					bestCompletedDifficulty[i] = diff;
+					break;
+				}
+			}
+		}
+
+		if (completedBadge[i])
+		{
+			Bool show = generals[i].isStartingEnabled() && bestCompletedDifficulty[i] >= 0;
+			if (show)
+			{
+				// one, two or three veterancy chevrons for easy, normal, hard
+				AsciiString imageName;
+				imageName.format("SSChevron%dS", bestCompletedDifficulty[i] - DIFFICULTY_EASY + 1);
+				const Image *image = TheMappedImageCollection->findImageByName(imageName);
+				completedBadge[i]->winSetEnabledImage(0, image);
+				completedBadge[i]->winSetStatus(WIN_STATUS_IMAGE);
+				show = image != nullptr;
+			}
+			completedBadge[i]->winHide(!show);
+		}
+	}
+}
+
+static UnicodeString getCompletionText( Int buttonIndex )
+{
+	if (buttonIndex < 0 || buttonIndex >= NUM_GENERALS || bestCompletedDifficulty[buttonIndex] < 0)
+		return UnicodeString::TheEmptyString;
+
+	const char *difficultyLabel = "GUI:EasyCaps";
+	if (bestCompletedDifficulty[buttonIndex] == DIFFICULTY_NORMAL)
+		difficultyLabel = "GUI:MediumDifficultyCaps";
+	else if (bestCompletedDifficulty[buttonIndex] == DIFFICULTY_HARD)
+		difficultyLabel = "GUI:HardCaps";
+
+	UnicodeString text;
+	text.format(L"%ls %ls",
+		TheGameText->FETCH_OR_SUBSTITUTE("OPS:CompletedOn", L"Completed:").str(),
+		TheGameText->fetch(difficultyLabel).str());
+	return text;
+}
+
+static void updateSpeedButtonText()
+{
+	if (!buttonSpeed)
+		return;
+	const Int fps = getChallengeGameSpeedFps();
+	const Int tenths = (fps * 10 + LOGICFRAMES_PER_SECOND / 2) / LOGICFRAMES_PER_SECOND;
+	UnicodeString text;
+	text.format(L"%ls %d.%d\x00D7",
+		TheGameText->FETCH_OR_SUBSTITUTE("OPS:GameSpeed", L"Speed:").str(), tenths / 10, tenths % 10);
+	GadgetButtonSetText(buttonSpeed, text);
+}
+
+static void cycleGameSpeed()
+{
+	const Int fps = getChallengeGameSpeedFps();
+	Int next = ChallengeSpeedPresetFps[0];
+	for (Int i = 0; i < CHALLENGE_SPEED_PRESET_COUNT; i++)
+	{
+		if (ChallengeSpeedPresetFps[i] > fps)
+		{
+			next = ChallengeSpeedPresetFps[i];
+			break;
+		}
+	}
+	setChallengeGameSpeedFps(next);
+	updateSpeedButtonText();
+}
+
+//-------------------------------------------------------------------------------------------------
 // returns the index of the General Position button selected, or -1 if not found
 //-------------------------------------------------------------------------------------------------
 Int findPositionButton( Int controlID )
@@ -155,8 +251,16 @@ void setEnabledButtons()
 			const Image *enabledImage = TheMappedImageCollection->findImageByName( playerTemplate->getMedallionNormal() );
 			GadgetCheckBoxSetEnabledImage( buttonGeneralPosition[i], enabledImage );
 			if (enabledImage)
-				// image size keeps changing, so it'll drive the window size directly
-				buttonGeneralPosition[i]->winSetSize( enabledImage->getImageWidth(), enabledImage->getImageWidth() );
+			{
+				// ChallengeOps: the image's pixel width doesn't scale with the screen resolution (tiny at 4K).
+				// Keep the medallion square and centred on its .wnd rect, which is already scaled.
+				Int x, y, w, h;
+				buttonGeneralPosition[i]->winGetPosition( &x, &y );
+				buttonGeneralPosition[i]->winGetSize( &w, &h );
+				const Int side = (w < h) ? w : h;
+				buttonGeneralPosition[i]->winSetPosition( x + (w - side) / 2, y + (h - side) / 2 );
+				buttonGeneralPosition[i]->winSetSize( side, side );
+			}
 
 			const Image *selectedImage = TheMappedImageCollection->findImageByName( playerTemplate->getMedallionSelected() );
 			GadgetCheckBoxSetHiliteUncheckedBoxImage( buttonGeneralPosition[i], selectedImage);
@@ -221,6 +325,9 @@ void setGeneralBio( Int buttonIndex )
 	GadgetStaticTextSetText(bioLine2Entry, UnicodeString::TheEmptyString);
 	GadgetStaticTextSetText(bioLine3Entry, UnicodeString::TheEmptyString);
 	GadgetStaticTextSetText(bioLine4Entry, UnicodeString::TheEmptyString);
+
+	if (bioCompletedEntry)
+		GadgetStaticTextSetText(bioCompletedEntry, getCompletionText(buttonIndex));
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -369,7 +476,28 @@ void ChallengeMenuInit( WindowLayout *layout, void *userData )
 
 		// start all buttons hidden, then expose them later if there is a general for this spot
 		buttonGeneralPosition[i]->winHide( TRUE );
+
+		strButtonName.format("ChallengeMenu.wnd:GeneralCompleted%d", i);
+		completedBadge[i] = TheWindowManager->winGetWindowFromId( parentMenu, TheNameKeyGenerator->nameToKey( strButtonName ) );
+		if (completedBadge[i])
+		{
+			completedBadge[i]->winHide( TRUE );
+			// keep the 5:4 chevron art undistorted on wide screens
+			Int x, y, w, h;
+			completedBadge[i]->winGetPosition( &x, &y );
+			completedBadge[i]->winGetSize( &w, &h );
+			const Int fitW = h * 5 / 4;
+			if (fitW < w)
+			{
+				completedBadge[i]->winSetPosition( x + (w - fitW) / 2, y );
+				completedBadge[i]->winSetSize( fitW, h );
+			}
+		}
 	}
+
+	buttonSpeedID = TheNameKeyGenerator->nameToKey( "ChallengeMenu.wnd:ButtonSpeed" );
+	buttonSpeed = TheWindowManager->winGetWindowFromId( parentMenu, buttonSpeedID );
+	bioCompletedEntry = TheWindowManager->winGetWindowFromId( parentMenu, TheNameKeyGenerator->nameToKey( "ChallengeMenu.wnd:BioCompletedEntry" ) );
 
 	// set defaults
 	bioParent->winHide(TRUE);
@@ -377,6 +505,8 @@ void ChallengeMenuInit( WindowLayout *layout, void *userData )
 	isAutoSelecting = FALSE;
 	buttonSequenceStep = 0;
 	setEnabledButtons();
+	updateCompletionState();
+	updateSpeedButtonText();
 
 	// show menu
 	layout->hide( FALSE );
@@ -684,9 +814,14 @@ WindowMsgHandledType ChallengeMenuSystem( GameWindow *window, UnsignedInt msg, W
 
         // Added so that, even though a ChallengeGame is really a SkirmishGame in SinglePlayerGame's clothing,
         // GameEngine will still apply the default "FRAME CAP" as it does during "Solo Missions."
-        msg->appendIntegerArgument(LOGICFRAMES_PER_SECOND);	// FPS limit
+        // ChallengeOps: use the game speed chosen in the challenge menu.
+        msg->appendIntegerArgument(getChallengeRenderFps());	// FPS limit
 
 				InitRandom(0);
+			}
+			else if( buttonSpeed && controlID == buttonSpeedID )
+			{
+				cycleGameSpeed();
 			}
 			else if( controlID == buttonBackID )
 			{

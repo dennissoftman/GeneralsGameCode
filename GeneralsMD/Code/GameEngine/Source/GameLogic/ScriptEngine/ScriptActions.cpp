@@ -48,6 +48,7 @@
 
 #include "GameClient/Anim2D.h"
 #include "GameClient/CampaignManager.h"
+#include "GameClient/ChallengeGenerals.h"
 #include "GameClient/CommandXlat.h"
 #include "GameClient/ControlBar.h"
 #include "GameClient/Drawable.h"
@@ -7197,6 +7198,12 @@ void ScriptActions::executeAction( ScriptAction *pAction )
 			doSetStoppingDistance(pAction->getParameter(0)->getString(), pAction->getParameter(1)->getReal());
 			return;
 		case ScriptAction::SET_FPS_LIMIT:
+			if (isChallengeGameSpeedActive())
+			{
+				// ChallengeOps: the challenge speed owns the frame cap; a script cap would slow the logic down
+				beginChallengeGameSpeed();
+				return;
+			}
 			if (!pAction->getParameter(0)->getInt())
 			{
 				TheFramePacer->setFramesPerSecondLimit(TheGlobalData->m_framesPerSecondLimit);

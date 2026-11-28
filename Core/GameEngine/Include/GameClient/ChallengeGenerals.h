@@ -153,3 +153,21 @@ protected:
 // EXTERNALS //////////////////////////////////////////////////////////////////////////////////////
 extern ChallengeGenerals *TheChallengeGenerals;
 extern ChallengeGenerals *createChallengeGenerals();
+
+// ChallengeOps: completion of any challenge campaign, stored per difficulty in SkirmishStats.ini
+AsciiString getChallengeCompletionKey( const AsciiString& campaignName, Int difficulty );
+
+// ChallengeOps: remembered game speed for challenge games, stored in Options.ini.
+// In single player the game speed follows the frame rate cap: 30 fps = 1.0x.
+enum { CHALLENGE_SPEED_PRESET_COUNT = 4 };
+extern const Int ChallengeSpeedPresetFps[CHALLENGE_SPEED_PRESET_COUNT];
+Int getChallengeGameSpeedFps();
+void setChallengeGameSpeedFps( Int fps );
+
+// ChallengeOps: while a single player challenge game runs, the renderer runs at the display refresh rate
+// and the logic at the chosen game speed (FramePacer logic time scale). Any other game restores the setup.
+Int getDisplayRefreshRate();
+Int getChallengeRenderFps();
+void beginChallengeGameSpeed();
+void endChallengeGameSpeed();
+Bool isChallengeGameSpeedActive();

@@ -194,6 +194,7 @@ public:
 	Real m_cameraHeight;
 #endif
 	Real m_maxCameraHeight;
+	Real m_userDefaultCameraHeight;	///< ChallengeOps: start/reset zoom height, 0 = max height
 	Real m_minCameraHeight;
 	Real m_terrainHeightAtEdgeOfMap;
 	Real m_unitDamagedThresh;

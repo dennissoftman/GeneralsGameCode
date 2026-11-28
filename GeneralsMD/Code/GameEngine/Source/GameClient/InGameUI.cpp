@@ -2490,7 +2490,7 @@ void InGameUI::createMoveHint( const GameMessage *msg )
 		}
 	}
 
-	m_moveHint[ m_nextMoveHint ].frame = TheGameClient->getFrame();
+	m_moveHint[ m_nextMoveHint ].frame = TheFramePacer->getBaseFrame();	// ChallengeOps: real-time lifetime
 	m_moveHint[ m_nextMoveHint ].pos = msg->getArgument( 0 )->location;
 
 	m_nextMoveHint++;

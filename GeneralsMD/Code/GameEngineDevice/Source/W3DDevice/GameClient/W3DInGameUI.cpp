@@ -29,6 +29,7 @@
 
 #include <stdlib.h>
 
+#include "Common/FramePacer.h"
 #include "Common/GlobalData.h"
 #include "Common/ThingTemplate.h"
 #include "Common/ThingFactory.h"
@@ -474,7 +475,7 @@ void W3DInGameUI::drawMoveHints( View *view )
 
 	for( i = 0; i < MAX_MOVE_HINTS; i++ )
 	{
-		Int elapsed = TheGameClient->getFrame() - m_moveHint[i].frame;
+		Int elapsed = TheFramePacer->getBaseFrame() - m_moveHint[i].frame;	// ChallengeOps: real-time lifetime
 
 		if( elapsed <= 40 )
 		{

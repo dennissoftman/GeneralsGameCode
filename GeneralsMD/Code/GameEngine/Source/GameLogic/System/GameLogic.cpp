@@ -78,6 +78,7 @@
 #include "GameClient/View.h"
 #include "GameClient/Water.h"
 #include "GameClient/CampaignManager.h"
+#include "GameClient/ChallengeGenerals.h"
 #include "GameClient/GameWindowTransitions.h"
 
 #include "GameLogic/AI.h"
@@ -2205,6 +2206,14 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 			}
 		}
 	}
+
+	// ChallengeOps: challenge games run at the speed chosen in the challenge menu, for new and loaded games.
+	// This runs after the script engine reset the frame cap to the GameData value.
+	// Render at the display refresh rate, step the logic at the chosen speed.
+	if (isChallengeCampaign && TheNetwork == nullptr)
+		beginChallengeGameSpeed();
+	else
+		endChallengeGameSpeed();
 
 	updateLoadProgress(LOAD_PROGRESS_END);
 

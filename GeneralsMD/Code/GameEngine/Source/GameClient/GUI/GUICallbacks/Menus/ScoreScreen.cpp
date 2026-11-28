@@ -883,6 +883,12 @@ void finishSinglePlayerInit()
 					}
 				}
 
+				// ChallengeOps: remember every finished challenge campaign, so the challenge menu can mark it
+				if (campaign->isChallengeCampaign())
+				{
+					stats.setInt(getChallengeCompletionKey(campaign->m_name, (Int)difficulty), 1);
+				}
+
 				stats.write();
 
 				if (buttonOk)

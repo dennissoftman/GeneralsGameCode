@@ -439,6 +439,26 @@ void GameEngine::init()
 		initSubsystem(TheWritableGlobalData, "TheWritableGlobalData", TheWritableGlobalData, &xferCRC, "Data\\INI\\Default\\GameData", "Data\\INI\\GameData");
 		TheWritableGlobalData->parseCustomDefinition();
 
+		// ChallengeOps: camera heights from Options.ini. The view is client side only and this runs after
+		// GameData.ini went into the INI CRC, so it can't cause a multiplayer mismatch.
+		// Vanilla: default = max = 310. Here default 310, max 520 unless Options.ini says otherwise.
+		{
+			OptionPreferences pref;
+			Real maxHeight = (Real)pref.getInt("CameraMaxHeight", 520);
+			Real defaultHeight = (Real)pref.getInt("CameraDefaultHeight", 310);
+			const Real minHeight = TheGlobalData->m_minCameraHeight;
+			if (maxHeight < minHeight)
+				maxHeight = minHeight;
+			if (maxHeight > 2000.0f)
+				maxHeight = 2000.0f;
+			if (defaultHeight < minHeight)
+				defaultHeight = minHeight;
+			if (defaultHeight > maxHeight)
+				defaultHeight = maxHeight;
+			TheWritableGlobalData->m_maxCameraHeight = maxHeight;
+			TheWritableGlobalData->m_userDefaultCameraHeight = defaultHeight;
+		}
+
 
 	#ifdef DUMP_PERF_STATS///////////////////////////////////////////////////////////////////////////
 	GetPrecisionTimer(&endTime64);//////////////////////////////////////////////////////////////////
