@@ -1,0 +1,91 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// FILE: ChallengeTour.h //////////////////////////////////////////////////////////////////////////
+// ChallengeOps "Nation Tour": pick a nation, its three generals are your lives. Beat every enemy
+// general of the two other nations in any order, then Gen. Leang. A general who loses is out for
+// the rest of the tour, a winner rests for one battle. The tour is stored in SpecOpsTour.ini.
+//
+// Each battle is the single mission campaign "TOUR_<general key>" (Campaign.ini, from the mod),
+// fought with the player template of the deployed general.
+///////////////////////////////////////////////////////////////////////////////////////////////////
+
+#pragma once
+
+enum TourNation
+{
+	TOUR_NATION_NONE = -1,
+	TOUR_NATION_USA = 0,
+	TOUR_NATION_CHINA,
+	TOUR_NATION_GLA,
+	TOUR_NATION_COUNT,
+	TOUR_NATION_BOSS	// Gen. Leang, the finale of every tour
+};
+
+enum TourStatus
+{
+	TOUR_STATUS_NONE = 0,	///< no tour running
+	TOUR_STATUS_ACTIVE,
+	TOUR_STATUS_WON,
+	TOUR_STATUS_LOST
+};
+
+enum { TOUR_ROSTER_SIZE = 3 };
+
+struct TourGeneralInfo
+{
+	const char *key;					///< also the campaign suffix: TOUR_<KEY>
+	const char *templateName;	///< player template
+	const char *portrait;			///< small portrait image
+	Int nation;								///< TourNation
+	Bool hasMap;							///< has a challenge map, i.e. can be a target
+};
+
+Int tourGeneralCount();
+const TourGeneralInfo& tourGeneral( Int index );
+Int tourRosterGeneral( Int nation, Int rosterSlot );	///< general index of a nation's roster slot
+
+/// TRUE for the campaigns of tour battles
+Bool isTourCampaignName( const AsciiString& campaignName );
+AsciiString tourCampaignName( Int general );
+
+// state, loaded from SpecOpsTour.ini on first use
+TourStatus tourStatus();
+Int tourNation();
+Int tourDifficulty();
+Int tourBattles();
+Bool tourIsAlive( Int general );
+Bool tourIsBeaten( Int general );
+Int tourLivesLeft();
+Int tourTargetsTotal();		///< not counting the finale
+Int tourTargetsLeft();		///< not counting the finale
+Bool tourIsFinaleUnlocked();
+
+/// targets of the running tour's nation (beaten ones included); fills the general indices, returns the count
+Int tourListTargets( Int *generals, Int maxCount );
+Bool tourIsTargetAvailable( Int general );
+Bool tourCanDeploy( Int general );
+Bool tourTargetPosition( Int nation, Int general, Int *x, Int *y );	///< 800x600 layout units
+const char *tourTargetTheaterLabel( Int nation, Int general );
+
+void tourStart( Int nation, Int difficulty );
+void tourReset();								///< abandon or clear a finished tour
+void tourBeginBattle( Int target, Int deployed );
+Bool tourHasPendingBattle();
+/// apply the result of the pending battle (victory or not); a battle left without a result counts as lost
+void tourResolvePendingBattle( Bool victory );

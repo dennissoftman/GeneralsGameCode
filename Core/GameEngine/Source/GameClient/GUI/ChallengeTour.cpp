@@ -1,0 +1,406 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+// FILE: ChallengeTour.cpp ////////////////////////////////////////////////////////////////////////
+// ChallengeOps "Nation Tour" state and rules, see ChallengeTour.h.
+///////////////////////////////////////////////////////////////////////////////////////////////////
+
+#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+
+#include "GameClient/ChallengeTour.h"
+
+#include "Common/SkirmishBattleHonors.h"
+#include "Common/UserPreferences.h"
+
+//-------------------------------------------------------------------------------------------------
+// data
+//-------------------------------------------------------------------------------------------------
+static const TourGeneralInfo s_generals[] =
+{
+	{ "GRANGER",   "FactionAmericaAirForceGeneral",    "PAAirGen_S",      TOUR_NATION_USA,   TRUE  },
+	{ "TOWNES",    "FactionAmericaLaserGeneral",       "PALaserGen_S",    TOUR_NATION_USA,   TRUE  },
+	{ "ALEXANDER", "FactionAmericaSuperWeaponGeneral", "PASuperwpnGen_S", TOUR_NATION_USA,   TRUE  },
+	{ "TAO",       "FactionChinaNukeGeneral",          "PNNukeGen_S",     TOUR_NATION_CHINA, TRUE  },
+	{ "KWAI",      "FactionChinaTankGeneral",          "PNTankGen_S",     TOUR_NATION_CHINA, TRUE  },
+	{ "FAI",       "FactionChinaInfantryGeneral",      "PNInfantryGen_S", TOUR_NATION_CHINA, FALSE },	// no challenge map
+	{ "THRAX",     "FactionGLAToxinGeneral",           "PUThraxGen_S",    TOUR_NATION_GLA,   TRUE  },
+	{ "KASSAD",    "FactionGLAStealthGeneral",         "PUStealth_S",     TOUR_NATION_GLA,   TRUE  },
+	{ "JUHZIZ",    "FactionGLADemolitionGeneral",      "PUDemolGen_S",    TOUR_NATION_GLA,   TRUE  },
+	{ "LEANG",     "FactionBossGeneral",               "PNBossGen_S",     TOUR_NATION_BOSS,  TRUE  },
+};
+enum { TOUR_GENERAL_COUNT = ARRAY_SIZE(s_generals), TOUR_LEANG = TOUR_GENERAL_COUNT - 1 };
+
+// target positions on the 800x600 world map, per player nation; 0,0 = not a target of that nation
+struct TourTargetPos { Int x, y; const char *theater; };
+static const TourTargetPos s_targetPos[TOUR_NATION_COUNT][TOUR_GENERAL_COUNT] =
+{
+	{	// USA tour: GLA in the Middle East, China in East Asia
+		{ 0, 0, nullptr }, { 0, 0, nullptr }, { 0, 0, nullptr },
+		{ 730, 190, "OPS:TheaterEA" }, { 680, 262, "OPS:TheaterEA" }, { 0, 0, nullptr },
+		{ 482, 225, "OPS:TheaterME" }, { 522, 198, "OPS:TheaterME" }, { 528, 245, "OPS:TheaterME" },
+		{ 690, 195, "OPS:TheaterEA" },
+	},
+	{	// China tour: USA in East Asia, GLA in Central Asia
+		{ 730, 190, "OPS:TheaterEA" }, { 738, 232, "OPS:TheaterEA" }, { 680, 262, "OPS:TheaterEA" },
+		{ 0, 0, nullptr }, { 0, 0, nullptr }, { 0, 0, nullptr },
+		{ 585, 168, "OPS:TheaterCA" }, { 605, 210, "OPS:TheaterCA" }, { 632, 175, "OPS:TheaterCA" },
+		{ 690, 195, "OPS:TheaterEA" },
+	},
+	{	// GLA tour: USA in the Middle East, China in Central Asia
+		{ 522, 198, "OPS:TheaterME" }, { 528, 245, "OPS:TheaterME" }, { 566, 222, "OPS:TheaterME" },
+		{ 585, 168, "OPS:TheaterCA" }, { 632, 175, "OPS:TheaterCA" }, { 0, 0, nullptr },
+		{ 0, 0, nullptr }, { 0, 0, nullptr }, { 0, 0, nullptr },
+		{ 690, 195, "OPS:TheaterEA" },
+	},
+};
+
+static const char *const TourFileName = "SpecOpsTour.ini";
+
+//-------------------------------------------------------------------------------------------------
+// state
+//-------------------------------------------------------------------------------------------------
+struct TourState
+{
+	Bool loaded;
+	Int status;
+	Int nation;
+	Int difficulty;
+	Int battles;
+	Int fatigued;							///< general index resting this battle, -1 = none
+	Int pendingTarget;				///< -1 = no battle running
+	Int pendingDeployed;
+	Bool alive[TOUR_GENERAL_COUNT];
+	Bool beaten[TOUR_GENERAL_COUNT];
+};
+static TourState s_tour;
+
+static void clearState()
+{
+	s_tour.status = TOUR_STATUS_NONE;
+	s_tour.nation = TOUR_NATION_NONE;
+	s_tour.difficulty = DIFFICULTY_NORMAL;
+	s_tour.battles = 0;
+	s_tour.fatigued = -1;
+	s_tour.pendingTarget = -1;
+	s_tour.pendingDeployed = -1;
+	for (Int i = 0; i < TOUR_GENERAL_COUNT; i++)
+	{
+		s_tour.alive[i] = TRUE;
+		s_tour.beaten[i] = FALSE;
+	}
+}
+
+static Bool validGeneral( Int general )
+{
+	return general >= 0 && general < TOUR_GENERAL_COUNT;
+}
+
+static Int findGeneral( const AsciiString& key )
+{
+	for (Int i = 0; i < TOUR_GENERAL_COUNT; i++)
+	{
+		if (key.compareNoCase(s_generals[i].key) == 0)
+			return i;
+	}
+	return -1;
+}
+
+static void ensureLoaded()
+{
+	if (s_tour.loaded)
+		return;
+	clearState();
+	s_tour.loaded = TRUE;
+
+	UserPreferences pref;
+	pref.load(TourFileName);
+	s_tour.status = pref.getInt("Status", TOUR_STATUS_NONE);
+	s_tour.nation = pref.getInt("Nation", TOUR_NATION_NONE);
+	if (s_tour.status == TOUR_STATUS_NONE || s_tour.nation < 0 || s_tour.nation >= TOUR_NATION_COUNT)
+	{
+		clearState();
+		return;
+	}
+	s_tour.difficulty = pref.getInt("Difficulty", DIFFICULTY_NORMAL);
+	s_tour.battles = pref.getInt("Battles", 0);
+	s_tour.fatigued = findGeneral(pref.getAsciiString("Fatigued", AsciiString::TheEmptyString));
+	s_tour.pendingTarget = findGeneral(pref.getAsciiString("PendingTarget", AsciiString::TheEmptyString));
+	s_tour.pendingDeployed = findGeneral(pref.getAsciiString("PendingGeneral", AsciiString::TheEmptyString));
+	for (Int i = 0; i < TOUR_GENERAL_COUNT; i++)
+	{
+		AsciiString key;
+		key.format("Lost_%s", s_generals[i].key);
+		s_tour.alive[i] = pref.getInt(key, 0) == 0;
+		key.format("Beaten_%s", s_generals[i].key);
+		s_tour.beaten[i] = pref.getInt(key, 0) != 0;
+	}
+}
+
+static void save()
+{
+	UserPreferences pref;
+	pref.load(TourFileName);
+	pref.clear();
+	pref.setInt("Status", s_tour.status);
+	pref.setInt("Nation", s_tour.nation);
+	pref.setInt("Difficulty", s_tour.difficulty);
+	pref.setInt("Battles", s_tour.battles);
+	pref.setAsciiString("Fatigued", validGeneral(s_tour.fatigued) ? s_generals[s_tour.fatigued].key : "");
+	pref.setAsciiString("PendingTarget", validGeneral(s_tour.pendingTarget) ? s_generals[s_tour.pendingTarget].key : "");
+	pref.setAsciiString("PendingGeneral", validGeneral(s_tour.pendingDeployed) ? s_generals[s_tour.pendingDeployed].key : "");
+	for (Int i = 0; i < TOUR_GENERAL_COUNT; i++)
+	{
+		AsciiString key;
+		key.format("Lost_%s", s_generals[i].key);
+		pref.setInt(key, s_tour.alive[i] ? 0 : 1);
+		key.format("Beaten_%s", s_generals[i].key);
+		pref.setInt(key, s_tour.beaten[i] ? 1 : 0);
+	}
+	pref.write();
+}
+
+//-------------------------------------------------------------------------------------------------
+// data access
+//-------------------------------------------------------------------------------------------------
+Int tourGeneralCount()
+{
+	return TOUR_GENERAL_COUNT;
+}
+
+const TourGeneralInfo& tourGeneral( Int index )
+{
+	DEBUG_ASSERTCRASH(validGeneral(index), ("bad tour general %d", index));
+	return s_generals[validGeneral(index) ? index : 0];
+}
+
+Int tourRosterGeneral( Int nation, Int rosterSlot )
+{
+	Int n = 0;
+	for (Int i = 0; i < TOUR_GENERAL_COUNT; i++)
+	{
+		if (s_generals[i].nation == nation)
+		{
+			if (n == rosterSlot)
+				return i;
+			n++;
+		}
+	}
+	return -1;
+}
+
+Bool isTourCampaignName( const AsciiString& campaignName )
+{
+	return campaignName.startsWithNoCase("TOUR_");
+}
+
+AsciiString tourCampaignName( Int general )
+{
+	AsciiString name;
+	name.format("TOUR_%s", tourGeneral(general).key);
+	return name;
+}
+
+//-------------------------------------------------------------------------------------------------
+// state access
+//-------------------------------------------------------------------------------------------------
+TourStatus tourStatus()	{ ensureLoaded(); return (TourStatus)s_tour.status; }
+Int tourNation()				{ ensureLoaded(); return s_tour.nation; }
+Int tourDifficulty()		{ ensureLoaded(); return s_tour.difficulty; }
+Int tourBattles()				{ ensureLoaded(); return s_tour.battles; }
+
+Bool tourIsAlive( Int general )
+{
+	ensureLoaded();
+	return validGeneral(general) && s_tour.alive[general];
+}
+
+Bool tourIsBeaten( Int general )
+{
+	ensureLoaded();
+	return validGeneral(general) && s_tour.beaten[general];
+}
+
+Int tourLivesLeft()
+{
+	ensureLoaded();
+	Int lives = 0;
+	for (Int r = 0; r < TOUR_ROSTER_SIZE; r++)
+	{
+		if (tourIsAlive(tourRosterGeneral(s_tour.nation, r)))
+			lives++;
+	}
+	return lives;
+}
+
+static Bool isRegularTarget( Int nation, Int general )
+{
+	return nation >= 0 && nation < TOUR_NATION_COUNT && general != TOUR_LEANG
+		&& s_generals[general].hasMap && s_targetPos[nation][general].theater != nullptr;
+}
+
+Int tourTargetsTotal()
+{
+	ensureLoaded();
+	Int n = 0;
+	for (Int i = 0; i < TOUR_GENERAL_COUNT; i++)
+	{
+		if (isRegularTarget(s_tour.nation, i))
+			n++;
+	}
+	return n;
+}
+
+Int tourTargetsLeft()
+{
+	ensureLoaded();
+	Int n = 0;
+	for (Int i = 0; i < TOUR_GENERAL_COUNT; i++)
+	{
+		if (isRegularTarget(s_tour.nation, i) && !s_tour.beaten[i])
+			n++;
+	}
+	return n;
+}
+
+Bool tourIsFinaleUnlocked()
+{
+	return tourStatus() != TOUR_STATUS_NONE && tourTargetsLeft() == 0;
+}
+
+Int tourListTargets( Int *generals, Int maxCount )
+{
+	ensureLoaded();
+	Int n = 0;
+	for (Int i = 0; i < TOUR_GENERAL_COUNT && n < maxCount; i++)
+	{
+		if (isRegularTarget(s_tour.nation, i) || (i == TOUR_LEANG && s_tour.nation >= 0))
+			generals[n++] = i;
+	}
+	return n;
+}
+
+Bool tourIsTargetAvailable( Int general )
+{
+	if (tourStatus() != TOUR_STATUS_ACTIVE || !validGeneral(general) || s_tour.beaten[general])
+		return FALSE;
+	if (general == TOUR_LEANG)
+		return tourIsFinaleUnlocked();
+	return isRegularTarget(s_tour.nation, general);
+}
+
+Bool tourCanDeploy( Int general )
+{
+	if (tourStatus() != TOUR_STATUS_ACTIVE || !validGeneral(general))
+		return FALSE;
+	if (s_generals[general].nation != s_tour.nation || !s_tour.alive[general])
+		return FALSE;
+	// a winner rests one battle, unless nobody else is left
+	return general != s_tour.fatigued || tourLivesLeft() == 1;
+}
+
+Bool tourTargetPosition( Int nation, Int general, Int *x, Int *y )
+{
+	if (nation < 0 || nation >= TOUR_NATION_COUNT || !validGeneral(general))
+		return FALSE;
+	const TourTargetPos& p = s_targetPos[nation][general];
+	if (p.theater == nullptr)
+		return FALSE;
+	*x = p.x;
+	*y = p.y;
+	return TRUE;
+}
+
+const char *tourTargetTheaterLabel( Int nation, Int general )
+{
+	if (nation < 0 || nation >= TOUR_NATION_COUNT || !validGeneral(general))
+		return nullptr;
+	return s_targetPos[nation][general].theater;
+}
+
+//-------------------------------------------------------------------------------------------------
+// changes
+//-------------------------------------------------------------------------------------------------
+void tourStart( Int nation, Int difficulty )
+{
+	ensureLoaded();
+	clearState();
+	s_tour.status = TOUR_STATUS_ACTIVE;
+	s_tour.nation = nation;
+	s_tour.difficulty = difficulty;
+	save();
+}
+
+void tourReset()
+{
+	ensureLoaded();
+	clearState();
+	save();
+}
+
+void tourBeginBattle( Int target, Int deployed )
+{
+	ensureLoaded();
+	s_tour.pendingTarget = target;
+	s_tour.pendingDeployed = deployed;
+	save();
+}
+
+Bool tourHasPendingBattle()
+{
+	ensureLoaded();
+	return s_tour.status == TOUR_STATUS_ACTIVE && validGeneral(s_tour.pendingTarget) && validGeneral(s_tour.pendingDeployed);
+}
+
+void tourResolvePendingBattle( Bool victory )
+{
+	if (!tourHasPendingBattle())
+		return;
+
+	const Int target = s_tour.pendingTarget;
+	const Int deployed = s_tour.pendingDeployed;
+	s_tour.pendingTarget = -1;
+	s_tour.pendingDeployed = -1;
+	s_tour.battles++;
+
+	if (victory)
+	{
+		s_tour.beaten[target] = TRUE;
+		s_tour.fatigued = deployed;
+		if (target == TOUR_LEANG)
+		{
+			s_tour.status = TOUR_STATUS_WON;
+			// remember the best finished tour per nation
+			SkirmishBattleHonors stats;
+			AsciiString key;
+			key.format("TourComplete_%d", s_tour.nation);
+			if (stats.getInt(key, -1) < s_tour.difficulty)
+			{
+				stats.setInt(key, s_tour.difficulty);
+				stats.write();
+			}
+		}
+	}
+	else
+	{
+		s_tour.alive[deployed] = FALSE;
+		s_tour.fatigued = -1;
+		if (tourLivesLeft() == 0)
+			s_tour.status = TOUR_STATUS_LOST;
+	}
+	save();
+}

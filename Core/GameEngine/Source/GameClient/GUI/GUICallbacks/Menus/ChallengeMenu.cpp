@@ -41,6 +41,8 @@
 #include "Common/version.h"
 #include "GameClient/CampaignManager.h"
 #include "GameClient/ChallengeGenerals.h"
+#include "GameClient/ChallengeTour.h"
+#include "GameClient/Display.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetCheckBox.h"
 #include "GameClient/GadgetListBox.h"
@@ -96,6 +98,25 @@ static GameWindow *buttonSpeed = nullptr;
 static GameWindow *bioCompletedEntry = nullptr;
 static GameWindow *completedBadge[NUM_GENERALS] = {nullptr};
 static Int bestCompletedDifficulty[NUM_GENERALS];	// -1 = not completed
+
+// ChallengeOps Nation Tour: optional windows and state
+static NameKeyType buttonModeID = NAMEKEY_INVALID;
+static NameKeyType buttonAbandonID = NAMEKEY_INVALID;
+static NameKeyType tourRosterID[TOUR_ROSTER_SIZE] = {NAMEKEY_INVALID};
+static GameWindow *buttonMode = nullptr;
+static GameWindow *buttonAbandon = nullptr;
+static GameWindow *tourRoster[TOUR_ROSTER_SIZE] = {nullptr};
+static Bool tourMode = FALSE;
+static Bool tourAbandonArmed = FALSE;
+static Bool tourRosterUpdating = FALSE;
+static Int tourPickedNation = TOUR_NATION_NONE;	// nation picked before the tour starts
+static Int tourDeployed = -1;										// general picked to fight the next battle
+static Int slotTarget[NUM_GENERALS];						// tour general shown by each position button
+static Bool slotHomeSaved = FALSE;
+static ICoord2D slotHomePos[NUM_GENERALS];
+static ICoord2D badgeHomePos[NUM_GENERALS];
+static ICoord2D badgeOffset[NUM_GENERALS];			// badge position relative to the button centre
+static void tourShowBio( Int buttonIndex );
 
 //static NameKeyType testWinID = NAMEKEY_INVALID;
 //static GameWindow *testWin = nullptr;
@@ -301,6 +322,12 @@ void setGeneralCampaign( Int buttonIndex )
 //-------------------------------------------------------------------------------------------------
 void setGeneralBio( Int buttonIndex )
 {
+	if (tourMode)
+	{
+		tourShowBio(buttonIndex);
+		return;
+	}
+
 	if (buttonIndex < 0 || buttonIndex >= NUM_GENERALS)
 		return;
 
@@ -429,6 +456,441 @@ Bool updateBio(Int frames)
 
 
 //-------------------------------------------------------------------------------------------------
+// ChallengeOps Nation Tour
+//-------------------------------------------------------------------------------------------------
+static const GeneralPersona *tourPersona( Int general )
+{
+	if (general < 0 || general >= tourGeneralCount())
+		return nullptr;
+	return TheChallengeGenerals->getGeneralByTemplateName( tourGeneral(general).templateName );
+}
+
+static UnicodeString tourGeneralName( Int general )
+{
+	const GeneralPersona *persona = tourPersona(general);
+	return persona ? TheGameText->fetch(persona->getBioName()) : UnicodeString::TheEmptyString;
+}
+
+static UnicodeString tourNationName( Int nation )
+{
+	switch (nation)
+	{
+		case TOUR_NATION_USA: return TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Nation0", L"USA");
+		case TOUR_NATION_CHINA: return TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Nation1", L"China");
+		case TOUR_NATION_GLA: return TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Nation2", L"GLA");
+	}
+	return UnicodeString::TheEmptyString;
+}
+
+static Int tourTargetCountForNation( Int nation )
+{
+	Int n = 0;
+	for (Int g = 0; g < tourGeneralCount(); g++)
+	{
+		Int x, y;
+		if (tourGeneral(g).nation != TOUR_NATION_BOSS && tourGeneral(g).hasMap && tourTargetPosition(nation, g, &x, &y))
+			n++;
+	}
+	return n;
+}
+
+static void tourSetMedallion( GameWindow *button, Int general )
+{
+	const Image *normal = nullptr;
+	const Image *selected = nullptr;
+	const Image *hilite = nullptr;
+	if (general >= 0)
+	{
+		const TourGeneralInfo& info = tourGeneral(general);
+		const PlayerTemplate *playerTemplate = ThePlayerTemplateStore->getNthPlayerTemplate(
+			ThePlayerTemplateStore->getTemplateNumByName(info.templateName));
+		if (playerTemplate && playerTemplate->getMedallionNormal().isNotEmpty())
+		{
+			normal = TheMappedImageCollection->findImageByName(playerTemplate->getMedallionNormal());
+			selected = TheMappedImageCollection->findImageByName(playerTemplate->getMedallionSelected());
+			hilite = TheMappedImageCollection->findImageByName(playerTemplate->getMedallionHilite());
+		}
+		if (normal == nullptr)
+		{
+			// Gen. Leang has no medallion: use his portrait
+			normal = selected = hilite = TheMappedImageCollection->findImageByName(info.portrait);
+		}
+	}
+	GadgetCheckBoxSetEnabledImage( button, normal );
+	GadgetCheckBoxSetHiliteUncheckedBoxImage( button, selected );
+	GadgetCheckBoxSetDisabledUncheckedBoxImage( button, selected );
+	GadgetCheckBoxSetHiliteImage( button, hilite );
+}
+
+static void saveSlotHomes()
+{
+	for (Int i = 0; i < NUM_GENERALS; i++)
+	{
+		Int x, y, w, h;
+		buttonGeneralPosition[i]->winGetPosition(&x, &y);
+		buttonGeneralPosition[i]->winGetSize(&w, &h);
+		slotHomePos[i].x = x;
+		slotHomePos[i].y = y;
+		if (completedBadge[i])
+		{
+			Int bx, by;
+			completedBadge[i]->winGetPosition(&bx, &by);
+			badgeHomePos[i].x = bx;
+			badgeHomePos[i].y = by;
+			badgeOffset[i].x = bx - (x + w / 2);
+			badgeOffset[i].y = by - (y + h / 2);
+		}
+	}
+	slotHomeSaved = TRUE;
+}
+
+static void restoreSlotHomes()
+{
+	if (!slotHomeSaved)
+		return;
+	for (Int i = 0; i < NUM_GENERALS; i++)
+	{
+		buttonGeneralPosition[i]->winSetPosition(slotHomePos[i].x, slotHomePos[i].y);
+		if (completedBadge[i])
+			completedBadge[i]->winSetPosition(badgeHomePos[i].x, badgeHomePos[i].y);
+	}
+}
+
+/// centre a position button (and its badge) on a point of the 800x600 layout
+static void placeSlot( Int i, Int ux, Int uy )
+{
+	GameWindow *button = buttonGeneralPosition[i];
+	Int px = 0, py = 0;
+	if (button->winGetParent())
+		button->winGetParent()->winGetScreenPosition(&px, &py);
+	const Real sx = (Real)TheDisplay->getWidth() / 800.0f;
+	const Real sy = (Real)TheDisplay->getHeight() / 600.0f;
+	Int w, h;
+	button->winGetSize(&w, &h);
+	const Int cx = REAL_TO_INT(ux * sx) - px;
+	const Int cy = REAL_TO_INT(uy * sy) - py;
+	button->winSetPosition(cx - w / 2, cy - h / 2);
+	if (completedBadge[i])
+		completedBadge[i]->winSetPosition(cx + badgeOffset[i].x, cy + badgeOffset[i].y);
+}
+
+static void tourSetBio( const char *portrait, const UnicodeString& l1, const UnicodeString& l2,
+	const UnicodeString& l3, const UnicodeString& l4, const UnicodeString& status )
+{
+	bioParent->winHide(FALSE);
+	bioPortrait->winSetEnabledImage( 0, portrait ? TheMappedImageCollection->findImageByName(portrait) : nullptr );
+	bioPortrait->winSetStatus( WIN_STATUS_IMAGE );
+	bioTextPosition = 0;
+	bioLine1 = l1;
+	bioLine2 = l2;
+	bioLine3 = l3;
+	bioLine4 = l4;
+	bioTotalLength = bioLine1.getLength() + bioLine2.getLength() + bioLine3.getLength() + bioLine4.getLength();
+	GadgetStaticTextSetText(bioLine1Entry, UnicodeString::TheEmptyString);
+	GadgetStaticTextSetText(bioLine2Entry, UnicodeString::TheEmptyString);
+	GadgetStaticTextSetText(bioLine3Entry, UnicodeString::TheEmptyString);
+	GadgetStaticTextSetText(bioLine4Entry, UnicodeString::TheEmptyString);
+	if (bioCompletedEntry)
+		GadgetStaticTextSetText(bioCompletedEntry, status);
+}
+
+static UnicodeString tourStatusText()
+{
+	UnicodeString text;
+	switch (tourStatus())
+	{
+		case TOUR_STATUS_ACTIVE:
+		{
+			text.format(TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Status", L"%ls: lives %d/3, targets left %d"),
+				tourNationName(tourNation()).str(), tourLivesLeft(), tourTargetsLeft() + (tourIsBeaten(tourGeneralCount() - 1) ? 0 : 1));
+			break;
+		}
+		case TOUR_STATUS_WON: text = TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Won", L"TOUR COMPLETE"); break;
+		case TOUR_STATUS_LOST: text = TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Lost", L"TOUR FAILED"); break;
+		default: text = TheGameText->FETCH_OR_SUBSTITUTE("TOUR:PickNation", L"Pick a nation bottom left"); break;
+	}
+	return text;
+}
+
+/// the bio panel for a tour target (or the tour overview for -1)
+static void tourShowBio( Int buttonIndex )
+{
+	const Int status = tourStatus();
+	const Int target = (buttonIndex >= 0 && buttonIndex < NUM_GENERALS) ? slotTarget[buttonIndex] : -1;
+	const Int leang = tourGeneralCount() - 1;
+
+	if (status == TOUR_STATUS_NONE)
+	{
+		if (tourPickedNation == TOUR_NATION_NONE)
+		{
+			tourSetBio(tourGeneral(leang).portrait,
+				TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Title", L"NATION TOUR"),
+				UnicodeString::TheEmptyString,
+				TheGameText->FETCH_OR_SUBSTITUTE("TOUR:PickNation", L"Pick a nation bottom left"),
+				TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Rules", L"3 generals = 3 lives."),
+				tourStatusText());
+			return;
+		}
+		UnicodeString title, roster, targets;
+		title.format(TheGameText->FETCH_OR_SUBSTITUTE("TOUR:NationTitle", L"%ls tour"), tourNationName(tourPickedNation).str());
+		for (Int r = 0; r < TOUR_ROSTER_SIZE; r++)
+		{
+			if (r > 0)
+				roster.concat(L", ");
+			roster.concat(tourGeneralName(tourRosterGeneral(tourPickedNation, r)));
+		}
+		targets.format(TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Targets", L"Targets: %d, then Gen. Leang"), tourTargetCountForNation(tourPickedNation));
+		tourSetBio(tourGeneral(leang).portrait, title, roster, targets,
+			TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Rules", L"3 generals = 3 lives."), tourStatusText());
+		return;
+	}
+
+	if (target < 0 || status != TOUR_STATUS_ACTIVE)
+	{
+		// overview: who is still standing
+		UnicodeString title, roster;
+		title.format(TheGameText->FETCH_OR_SUBSTITUTE("TOUR:NationTitle", L"%ls tour"), tourNationName(tourNation()).str());
+		for (Int r = 0; r < TOUR_ROSTER_SIZE; r++)
+		{
+			const Int g = tourRosterGeneral(tourNation(), r);
+			if (r > 0)
+				roster.concat(L", ");
+			roster.concat(tourGeneralName(g));
+			if (!tourIsAlive(g))
+				roster.concat(TheGameText->FETCH_OR_SUBSTITUTE("TOUR:MarkLost", L" (lost)"));
+			else if (status == TOUR_STATUS_ACTIVE && !tourCanDeploy(g))
+				roster.concat(TheGameText->FETCH_OR_SUBSTITUTE("TOUR:MarkResting", L" (resting)"));
+		}
+		const UnicodeString hint = status == TOUR_STATUS_ACTIVE
+			? TheGameText->FETCH_OR_SUBSTITUTE("TOUR:PickTarget", L"Pick a target on the map, then your general bottom left.")
+			: TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Finished", L"Press NEW TOUR to start again.");
+		tourSetBio(tourGeneral(leang).portrait, title, roster, hint,
+			TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Rules", L"3 generals = 3 lives."), tourStatusText());
+		return;
+	}
+
+	// a target: the deployed general against it
+	const GeneralPersona *mine = tourPersona(tourDeployed);
+	UnicodeString vs;
+	const char *theater = tourTargetTheaterLabel(tourNation(), target);
+	vs.format(TheGameText->FETCH_OR_SUBSTITUTE("TOUR:VsLine", L"%ls  -  vs %ls"),
+		theater ? TheGameText->fetch(theater).str() : L"", tourGeneralName(target).str());
+	UnicodeString status2 = tourStatusText();
+	if (tourIsBeaten(target))
+		status2 = TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Beaten", L"Defeated");
+	else if (!tourIsTargetAvailable(target))
+		status2 = TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Locked", L"Finale: beat every other target first");
+	tourSetBio(tourGeneral(target).portrait,
+		mine ? TheGameText->fetch(mine->getBioName()) : TheGameText->FETCH_OR_SUBSTITUTE("TOUR:PickGeneral", L"Pick your general bottom left"),
+		mine ? TheGameText->fetch(mine->getBioRank()) : UnicodeString::TheEmptyString,
+		vs,
+		mine ? TheGameText->fetch(mine->getBioStrategy()) : UnicodeString::TheEmptyString,
+		status2);
+}
+
+static void tourUpdatePlayButton()
+{
+	Bool canPlay = FALSE;
+	if (tourMode)
+	{
+		const Int status = tourStatus();
+		if (status == TOUR_STATUS_NONE)
+			canPlay = tourPickedNation != TOUR_NATION_NONE;
+		else if (status == TOUR_STATUS_ACTIVE && lastButtonIndex >= 0)
+			canPlay = tourIsTargetAvailable(slotTarget[lastButtonIndex]) && tourCanDeploy(tourDeployed);
+	}
+	else
+	{
+		canPlay = lastButtonIndex >= 0;
+	}
+	buttonPlay->winHide(!canPlay);
+}
+
+static void tourSetupRoster()
+{
+	const Int status = tourStatus();
+	if (status == TOUR_STATUS_ACTIVE && !tourCanDeploy(tourDeployed))
+	{
+		tourDeployed = -1;
+		for (Int r = 0; r < TOUR_ROSTER_SIZE && tourDeployed < 0; r++)
+		{
+			const Int g = tourRosterGeneral(tourNation(), r);
+			if (tourCanDeploy(g))
+				tourDeployed = g;
+		}
+	}
+
+	tourRosterUpdating = TRUE;
+	for (Int r = 0; r < TOUR_ROSTER_SIZE; r++)
+	{
+		GameWindow *button = tourRoster[r];
+		if (button == nullptr)
+			continue;
+		if (!tourMode)
+		{
+			button->winHide(TRUE);
+			continue;
+		}
+		button->winHide(FALSE);
+		if (status == TOUR_STATUS_NONE)
+		{
+			// transparent buttons over the nation emblems
+			tourSetMedallion(button, -1);
+			button->winEnable(TRUE);
+			GadgetCheckBoxSetChecked(button, r == tourPickedNation);
+		}
+		else
+		{
+			const Int g = tourRosterGeneral(tourNation(), r);
+			tourSetMedallion(button, tourIsAlive(g) ? g : -1);
+			button->winEnable(tourCanDeploy(g));
+			GadgetCheckBoxSetChecked(button, g == tourDeployed);
+		}
+	}
+	tourRosterUpdating = FALSE;
+}
+
+static void tourSetupTargets()
+{
+	Int i;
+	for (i = 0; i < NUM_GENERALS; i++)
+	{
+		slotTarget[i] = -1;
+		buttonGeneralPosition[i]->winHide(TRUE);
+		if (completedBadge[i])
+			completedBadge[i]->winHide(TRUE);
+	}
+	if (tourStatus() == TOUR_STATUS_NONE)
+		return;
+
+	Int targets[NUM_GENERALS];
+	const Int count = tourListTargets(targets, NUM_GENERALS);
+	for (i = 0; i < count; i++)
+	{
+		const Int g = targets[i];
+		Int x, y;
+		if (!tourTargetPosition(tourNation(), g, &x, &y))
+			continue;
+		slotTarget[i] = g;
+		placeSlot(i, x, y);
+		tourSetMedallion(buttonGeneralPosition[i], g);
+		buttonGeneralPosition[i]->winEnable(tourIsTargetAvailable(g));
+		buttonGeneralPosition[i]->winHide(FALSE);
+		if (completedBadge[i] && tourIsBeaten(g))
+		{
+			const Image *image = TheMappedImageCollection->findImageByName("SSChevron1S");
+			completedBadge[i]->winSetEnabledImage(0, image);
+			completedBadge[i]->winSetStatus(WIN_STATUS_IMAGE);
+			completedBadge[i]->winHide(image == nullptr);
+		}
+	}
+}
+
+static void tourUpdateModeButtons()
+{
+	if (buttonMode)
+	{
+		GadgetButtonSetText(buttonMode, tourMode
+			? TheGameText->FETCH_OR_SUBSTITUTE("TOUR:ButtonOps", L"OPERATIONS")
+			: TheGameText->FETCH_OR_SUBSTITUTE("TOUR:ButtonTour", L"NATION TOUR"));
+	}
+	if (buttonAbandon)
+	{
+		const Int status = tourStatus();
+		buttonAbandon->winHide(!tourMode || status == TOUR_STATUS_NONE);
+		if (status == TOUR_STATUS_ACTIVE)
+		{
+			GadgetButtonSetText(buttonAbandon, tourAbandonArmed
+				? TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Confirm", L"CONFIRM?")
+				: TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Abandon", L"ABANDON TOUR"));
+		}
+		else
+		{
+			GadgetButtonSetText(buttonAbandon, TheGameText->FETCH_OR_SUBSTITUTE("TOUR:NewTour", L"NEW TOUR"));
+		}
+	}
+}
+
+/// rebuild the whole menu for the current mode
+static void refreshMenuMode()
+{
+	if (lastButtonIndex != -1)
+	{
+		isAutoSelecting = TRUE;
+		GadgetCheckBoxSetChecked(buttonGeneralPosition[lastButtonIndex], FALSE);
+		isAutoSelecting = FALSE;
+		lastButtonIndex = -1;
+	}
+
+	if (tourMode)
+	{
+		tourSetupTargets();
+		tourSetupRoster();
+		tourShowBio(-1);
+	}
+	else
+	{
+		restoreSlotHomes();
+		setEnabledButtons();
+		updateCompletionState();
+		tourSetupRoster();
+		bioParent->winHide(TRUE);
+		if (bioCompletedEntry)
+			GadgetStaticTextSetText(bioCompletedEntry, UnicodeString::TheEmptyString);
+	}
+	tourUpdateModeButtons();
+	tourUpdatePlayButton();
+}
+
+/// Play in tour mode: start the tour, or set up the battle. Returns TRUE if a game should start.
+static Bool tourPreparePlay()
+{
+	const Int status = tourStatus();
+	if (status == TOUR_STATUS_NONE)
+	{
+		if (tourPickedNation != TOUR_NATION_NONE)
+		{
+			tourStart(tourPickedNation, TheChallengeGenerals->getCurrentDifficulty());
+			tourDeployed = -1;
+			tourPickedNation = TOUR_NATION_NONE;
+		}
+		refreshMenuMode();
+		return FALSE;
+	}
+	if (status != TOUR_STATUS_ACTIVE || lastButtonIndex < 0)
+		return FALSE;
+
+	const Int target = slotTarget[lastButtonIndex];
+	if (!tourIsTargetAvailable(target) || !tourCanDeploy(tourDeployed))
+		return FALSE;
+
+	TheCampaignManager->setCampaign(tourCampaignName(target));
+	if (TheCampaignManager->getCurrentCampaign() == nullptr || TheCampaignManager->getCurrentMap().isEmpty())
+		return FALSE;	// the mod's Campaign.ini has no tour campaigns
+
+	Int templateNum = ThePlayerTemplateStore->getTemplateNumByName(tourGeneral(tourDeployed).templateName);
+	TheChallengeGenerals->setCurrentPlayerTemplateNum(templateNum);
+	GameSlot slot;
+	const PlayerTemplate *playerTemplate = ThePlayerTemplateStore->getNthPlayerTemplate(templateNum);
+	slot.setState(SLOT_PLAYER, playerTemplate->getDisplayName());
+	slot.setPlayerTemplate(templateNum);
+	TheChallengeGameInfo->setSlot(0, slot);
+
+	tourBeginBattle(target, tourDeployed);
+	return TRUE;
+}
+
+static Int findRosterButton( Int controlID )
+{
+	for (Int r = 0; r < TOUR_ROSTER_SIZE; r++)
+	{
+		if (tourRoster[r] && controlID == tourRosterID[r])
+			return r;
+	}
+	return -1;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** init the challenge mode menu */
 //-------------------------------------------------------------------------------------------------
 void ChallengeMenuInit( WindowLayout *layout, void *userData )
@@ -495,6 +957,27 @@ void ChallengeMenuInit( WindowLayout *layout, void *userData )
 		}
 	}
 
+	buttonModeID = TheNameKeyGenerator->nameToKey( "ChallengeMenu.wnd:ButtonMode" );
+	buttonMode = TheWindowManager->winGetWindowFromId( parentMenu, buttonModeID );
+	buttonAbandonID = TheNameKeyGenerator->nameToKey( "ChallengeMenu.wnd:ButtonAbandon" );
+	buttonAbandon = TheWindowManager->winGetWindowFromId( parentMenu, buttonAbandonID );
+	for (Int r = 0; r < TOUR_ROSTER_SIZE; r++)
+	{
+		strButtonName.format("ChallengeMenu.wnd:TourRoster%d", r);
+		tourRosterID[r] = TheNameKeyGenerator->nameToKey( strButtonName );
+		tourRoster[r] = TheWindowManager->winGetWindowFromId( parentMenu, tourRosterID[r] );
+		if (tourRoster[r])
+		{
+			// square and centred, like the map medallions
+			Int x, y, w, h;
+			tourRoster[r]->winGetPosition( &x, &y );
+			tourRoster[r]->winGetSize( &w, &h );
+			const Int side = (w < h) ? w : h;
+			tourRoster[r]->winSetPosition( x + (w - side) / 2, y + (h - side) / 2 );
+			tourRoster[r]->winSetSize( side, side );
+		}
+	}
+
 	buttonSpeedID = TheNameKeyGenerator->nameToKey( "ChallengeMenu.wnd:ButtonSpeed" );
 	buttonSpeed = TheWindowManager->winGetWindowFromId( parentMenu, buttonSpeedID );
 	bioCompletedEntry = TheWindowManager->winGetWindowFromId( parentMenu, TheNameKeyGenerator->nameToKey( "ChallengeMenu.wnd:BioCompletedEntry" ) );
@@ -505,8 +988,18 @@ void ChallengeMenuInit( WindowLayout *layout, void *userData )
 	isAutoSelecting = FALSE;
 	buttonSequenceStep = 0;
 	setEnabledButtons();
+	saveSlotHomes();
 	updateCompletionState();
 	updateSpeedButtonText();
+
+	// Nation Tour: a battle that never reached the score screen was left, which counts as lost
+	if (tourHasPendingBattle())
+		tourResolvePendingBattle(FALSE);
+	tourAbandonArmed = FALSE;
+	tourPickedNation = TOUR_NATION_NONE;
+	tourDeployed = -1;
+	tourMode = buttonMode != nullptr && tourStatus() != TOUR_STATUS_NONE;
+	refreshMenuMode();
 
 	// show menu
 	layout->hide( FALSE );
@@ -754,7 +1247,10 @@ WindowMsgHandledType ChallengeMenuSystem( GameWindow *window, UnsignedInt msg, W
 				TheAudio->removeAudioEvent(lastSelectionSound);
 				TheAudio->removeAudioEvent(lastPreviewSound);
 				const GeneralPersona* generals = TheChallengeGenerals->getChallengeGenerals();
-				AudioEventRTS event( generals[buttonIndex].getPreviewSound() );
+				const GeneralPersona* previewed = &generals[buttonIndex];
+				if (tourMode && tourPersona(slotTarget[buttonIndex]))
+					previewed = tourPersona(slotTarget[buttonIndex]);
+				AudioEventRTS event( previewed->getPreviewSound() );
 				lastPreviewSound = TheAudio->addAudioEvent( &event );
 
 /*
@@ -768,7 +1264,13 @@ WindowMsgHandledType ChallengeMenuSystem( GameWindow *window, UnsignedInt msg, W
 
 				lastButtonIndex = buttonIndex;
 
-				buttonPlay->winHide(FALSE);
+				if (tourMode)
+				{
+					tourShowBio(buttonIndex);
+					tourUpdatePlayButton();
+				}
+				else
+					buttonPlay->winHide(FALSE);
 
 				//@todo: outro transitions
 			}
@@ -781,7 +1283,13 @@ WindowMsgHandledType ChallengeMenuSystem( GameWindow *window, UnsignedInt msg, W
 					return MSG_HANDLED;
 				}
 
-				setGeneralCampaign(lastButtonIndex);
+				if (tourMode)
+				{
+					if (!tourPreparePlay())
+						return MSG_HANDLED;
+				}
+				else
+					setGeneralCampaign(lastButtonIndex);
 				TheWritableGlobalData->m_pendingFile = TheCampaignManager->getCurrentMap();
 				TheChallengeGameInfo->setMap(TheCampaignManager->getCurrentMap());
 
@@ -804,6 +1312,12 @@ WindowMsgHandledType ChallengeMenuSystem( GameWindow *window, UnsignedInt msg, W
 	        TheCampaignManager->setGameDifficulty(TheChallengeGenerals->getCurrentDifficulty());
 					TheScriptEngine->setGlobalDifficulty(TheChallengeGenerals->getCurrentDifficulty());
 				}
+				// Nation Tour: the difficulty is fixed when the tour starts
+				if (tourMode)
+				{
+					TheCampaignManager->setGameDifficulty((GameDifficulty)tourDifficulty());
+					TheScriptEngine->setGlobalDifficulty((GameDifficulty)tourDifficulty());
+				}
 
 				// put a request in the message stream for a new game
 				GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_NEW_GAME );
@@ -822,6 +1336,41 @@ WindowMsgHandledType ChallengeMenuSystem( GameWindow *window, UnsignedInt msg, W
 			else if( buttonSpeed && controlID == buttonSpeedID )
 			{
 				cycleGameSpeed();
+			}
+			else if( buttonMode && controlID == buttonModeID )
+			{
+				tourMode = !tourMode;
+				tourAbandonArmed = FALSE;
+				tourPickedNation = TOUR_NATION_NONE;
+				refreshMenuMode();
+			}
+			else if( buttonAbandon && controlID == buttonAbandonID )
+			{
+				if (tourStatus() == TOUR_STATUS_ACTIVE && !tourAbandonArmed)
+				{
+					tourAbandonArmed = TRUE;
+					tourUpdateModeButtons();
+				}
+				else
+				{
+					tourReset();
+					tourAbandonArmed = FALSE;
+					tourDeployed = -1;
+					refreshMenuMode();
+				}
+			}
+			else if( findRosterButton(controlID) != -1 )
+			{
+				if (tourRosterUpdating)
+					break;
+				const Int r = findRosterButton(controlID);
+				if (tourStatus() == TOUR_STATUS_NONE)
+					tourPickedNation = r;
+				else if (tourCanDeploy(tourRosterGeneral(tourNation(), r)))
+					tourDeployed = tourRosterGeneral(tourNation(), r);
+				tourSetupRoster();	// radio behaviour
+				tourShowBio(lastButtonIndex);
+				tourUpdatePlayButton();
 			}
 			else if( controlID == buttonBackID )
 			{

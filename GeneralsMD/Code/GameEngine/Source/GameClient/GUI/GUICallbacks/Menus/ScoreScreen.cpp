@@ -101,6 +101,7 @@
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ChallengeGenerals.h"
+#include "GameClient/ChallengeTour.h"
 
 
 //-----------------------------------------------------------------------------
@@ -817,6 +818,12 @@ void displayChallengeWinLoss( const Image *imageGeneral, const UnicodeString str
 
 void finishSinglePlayerInit()
 {
+	// ChallengeOps: Nation Tour battles report their result to the tour
+	const Bool isTourBattle = TheCampaignManager->getCurrentCampaign() != nullptr
+		&& isTourCampaignName(TheCampaignManager->getCurrentCampaign()->m_name);
+	if (isTourBattle)
+		tourResolvePendingBattle(TheCampaignManager->isVictorious());
+
 	if(TheCampaignManager->isVictorious())
 	{
 		if (TheCampaignManager->getCurrentCampaign() &&
@@ -979,6 +986,9 @@ void finishSinglePlayerInit()
 		buttonOk->winHide(FALSE);
 	if (buttonContinue)
 		buttonContinue->winHide(FALSE);
+	// ChallengeOps: no retry in a Nation Tour, the general who lost is out
+	if (buttonContinue && isTourBattle && !TheCampaignManager->isVictorious())
+		buttonContinue->winHide(TRUE);
 	if (textEntryChat)
 		textEntryChat->winHide(TRUE);
 	if (buttonChat)

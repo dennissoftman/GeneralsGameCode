@@ -34,6 +34,7 @@
 #include "Common/FramePacer.h"
 #include "Common/GlobalData.h"
 #include "Common/OptionPreferences.h"
+#include "Common/PlayerTemplate.h"
 
 
 ChallengeGenerals *TheChallengeGenerals = nullptr;
@@ -215,6 +216,16 @@ const GeneralPersona* ChallengeGenerals::getPlayerGeneralByCampaignName( AsciiSt
 		if (campaignName.compareNoCase( name.str() ) == 0)
 			return &m_position[i];
 	}
+
+	// ChallengeOps: Nation Tour battles are not tied to a persona, the player general is the deployed one
+	const PlayerTemplate *playerTemplate = ThePlayerTemplateStore->getNthPlayerTemplate( m_PlayerTemplateNum );
+	if (playerTemplate)
+	{
+		const GeneralPersona *persona = getGeneralByTemplateName( playerTemplate->getName() );
+		if (persona)
+			return persona;
+	}
+
 	DEBUG_CRASH(("Can't find General by Campaign Name"));
 	return nullptr;
 }
