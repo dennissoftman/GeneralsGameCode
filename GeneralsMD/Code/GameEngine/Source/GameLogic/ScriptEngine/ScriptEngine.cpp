@@ -56,6 +56,7 @@
 #include "GameLogic/ScriptActions.h"
 #include "GameLogic/ScriptConditions.h"
 #include "GameLogic/ScriptEngine.h"
+#include "GameLogic/ZH2AI.h"
 #include "GameLogic/SidesList.h"
 
 
@@ -6982,6 +6983,8 @@ void ScriptEngine::executeScript( Script *pScript )
 #endif
 
 	Team *pSavConditionTeam = m_conditionTeam;
+	const Script *pSavExecutingScript = zh2GetExecutingScript();	// ZH2: lets actions know their script
+	zh2SetExecutingScript(pScript);
 	TeamPrototype *pProto = nullptr;
 
 	if (!pScript->getConditionTeamName().isEmpty()) {
@@ -7048,6 +7051,7 @@ void ScriptEngine::executeScript( Script *pScript )
 #endif
 
 	m_conditionTeam = pSavConditionTeam;
+	zh2SetExecutingScript(pSavExecutingScript);	// ZH2
 }
 
 //-------------------------------------------------------------------------------------------------

@@ -85,22 +85,55 @@ Int getChallengeRenderFps()
 	return (renderFps > logicFps) ? renderFps : logicFps;	// the logic can't run faster than the renderer
 }
 
-static Bool s_challengeSpeedActive = FALSE;
+static Bool s_challengeSpeedActive = FALSE;	// the render/logic split runs (any single player game)
+static Bool s_challengeSpeedIsChallenge = FALSE;
 static Bool s_savedLogicTimeScaleEnabled = FALSE;
 static Int s_savedLogicTimeScaleFps = 0;
+static Int s_requestedGameFps = 0;
 
-void beginChallengeGameSpeed()
+/// logic at logicFps, render at the display refresh rate (never slower than the logic)
+static void beginGameSpeedSplit( Int logicFps, Bool challenge )
 {
+	if (logicFps < 1 || logicFps > 1000)
+		logicFps = TheGlobalData->m_framesPerSecondLimit;
 	if (!s_challengeSpeedActive)
 	{
 		s_savedLogicTimeScaleEnabled = TheFramePacer->isLogicTimeScaleEnabled();
 		s_savedLogicTimeScaleFps = TheFramePacer->getLogicTimeScaleFps();
 		s_challengeSpeedActive = TRUE;
 	}
-	TheFramePacer->setFramesPerSecondLimit(getChallengeRenderFps());
+	s_challengeSpeedIsChallenge = challenge;
+	const Int refresh = getDisplayRefreshRate();
+	TheFramePacer->setFramesPerSecondLimit(refresh > logicFps ? refresh : logicFps);
 	TheWritableGlobalData->m_useFpsLimit = TRUE;
-	TheFramePacer->setLogicTimeScaleFps(getChallengeGameSpeedFps());
+	TheFramePacer->setLogicTimeScaleFps(logicFps);
 	TheFramePacer->enableLogicTimeScale(TRUE);
+}
+
+void beginChallengeGameSpeed()
+{
+	beginGameSpeedSplit(getChallengeGameSpeedFps(), TRUE);
+}
+
+void setRequestedGameFps( Int fps )
+{
+	s_requestedGameFps = fps;
+}
+
+void beginSinglePlayerGameSpeed( Bool challenge )
+{
+	if (challenge)
+		beginChallengeGameSpeed();
+	else
+		beginGameSpeedSplit(s_requestedGameFps > 0 ? s_requestedGameFps : TheGlobalData->m_framesPerSecondLimit, FALSE);
+}
+
+void scriptSetGameSpeedFps( Int fps )
+{
+	if (s_challengeSpeedIsChallenge)
+		beginChallengeGameSpeed();	// the challenge speed owns the logic rate
+	else
+		beginGameSpeedSplit(fps > 0 ? fps : TheGlobalData->m_framesPerSecondLimit, FALSE);
 }
 
 void endChallengeGameSpeed()

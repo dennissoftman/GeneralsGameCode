@@ -79,6 +79,7 @@
 #include "GameClient/Water.h"
 #include "GameClient/CampaignManager.h"
 #include "GameClient/ChallengeGenerals.h"
+#include "GameLogic/ZH2AI.h"
 #include "GameClient/GameWindowTransitions.h"
 
 #include "GameLogic/AI.h"
@@ -2210,10 +2211,13 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	// ChallengeOps: challenge games run at the speed chosen in the challenge menu, for new and loaded games.
 	// This runs after the script engine reset the frame cap to the GameData value.
 	// Render at the display refresh rate, step the logic at the chosen speed.
-	if (isChallengeCampaign && TheNetwork == nullptr)
-		beginChallengeGameSpeed();
+	// ZH2: the same for skirmish and campaign: logic at the chosen game speed, render at the display
+	// refresh rate. Not for network games or replay playback.
+	if (TheNetwork == nullptr && !(TheRecorder && TheRecorder->isPlaybackMode()))
+		beginSinglePlayerGameSpeed(isChallengeCampaign);
 	else
 		endChallengeGameSpeed();
+	zh2ResetAIDebts();	// ZH2
 
 	updateLoadProgress(LOAD_PROGRESS_END);
 

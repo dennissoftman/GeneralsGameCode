@@ -84,6 +84,7 @@
 #include "GameClient/LookAtXlat.h"
 
 #include "GameNetwork/NetworkInterface.h"
+#include "GameClient/ChallengeGenerals.h"	// ZH2: game speed split
 
 
 
@@ -882,6 +883,7 @@ bool GameLogic::onNewGame(MAYBE_UNUSED GameMessage *msg)
 	if ( msg->getArgumentCount() >= 3 )
 		rankPoints = msg->getArgument( 2 )->integer;
 
+	setRequestedGameFps(0);	// ZH2
 	if ( msg->getArgumentCount() >= 4 )
 	{
 		Int maxFPS = msg->getArgument( 3 )->integer;
@@ -890,6 +892,7 @@ bool GameLogic::onNewGame(MAYBE_UNUSED GameMessage *msg)
 		DEBUG_LOG(("Setting max FPS limit to %d FPS", maxFPS));
 		TheFramePacer->setFramesPerSecondLimit(maxFPS);
 		TheWritableGlobalData->m_useFpsLimit = true;
+		setRequestedGameFps(maxFPS);	// ZH2: the game speed picked in the menu (skirmish slider)
 	}
 
 	// prepare for new game

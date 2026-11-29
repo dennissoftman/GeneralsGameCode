@@ -48,6 +48,7 @@
 
 #include "GameClient/Anim2D.h"
 #include "GameClient/CampaignManager.h"
+#include "GameLogic/ZH2AI.h"
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/CommandXlat.h"
 #include "GameClient/ControlBar.h"
@@ -4092,6 +4093,14 @@ void ScriptActions::doGiveMoney(const AsciiString& playerName, Int money)
 	if (!m)
 		return;
 
+	// ZH2: no free money for the skirmish AI: gifts are dropped, build money becomes a loan (ZH2AI.cpp)
+	switch (zh2ClassifyScriptMoneyGrant(player, money))
+	{
+		case ZH2_GRANT_BLOCK: return;
+		case ZH2_GRANT_LOAN: zh2DepositLoan(player, m, money); return;
+		default: break;
+	}
+
 	if (money < 0)
 		m->withdraw(-money);
 	else
@@ -7200,8 +7209,8 @@ void ScriptActions::executeAction( ScriptAction *pAction )
 		case ScriptAction::SET_FPS_LIMIT:
 			if (isChallengeGameSpeedActive())
 			{
-				// ChallengeOps: the challenge speed owns the frame cap; a script cap would slow the logic down
-				beginChallengeGameSpeed();
+				// ChallengeOps / ZH2: render runs at the display rate; a script cap sets the logic speed instead
+				scriptSetGameSpeedFps(pAction->getParameter(0)->getInt());
 				return;
 			}
 			if (!pAction->getParameter(0)->getInt())

@@ -169,5 +169,9 @@ void setChallengeGameSpeedFps( Int fps );
 Int getDisplayRefreshRate();
 Int getChallengeRenderFps();
 void beginChallengeGameSpeed();
+// ZH2: the same split for every single player game (skirmish, campaign)
+void setRequestedGameFps( Int fps );										///< game speed from the new game message, 0 = none
+void beginSinglePlayerGameSpeed( Bool challenge );
+void scriptSetGameSpeedFps( Int fps );									///< a script frame cap while the split runs
 void endChallengeGameSpeed();
 Bool isChallengeGameSpeedActive();

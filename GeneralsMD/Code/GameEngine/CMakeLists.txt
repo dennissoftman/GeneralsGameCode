@@ -1135,6 +1135,8 @@ target_sources(z_gameengine PRIVATE ${GAMEENGINE_SRC})
 target_sources(z_gameengine PRIVATE
     Include/GameLogic/ZH2Movement.h
     Source/GameLogic/Object/ZH2Movement.cpp
+    Include/GameLogic/ZH2AI.h
+    Source/GameLogic/AI/ZH2AI.cpp
 )
 
 target_include_directories(z_gameengine PUBLIC

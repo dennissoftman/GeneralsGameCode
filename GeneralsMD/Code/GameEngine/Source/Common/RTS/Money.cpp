@@ -52,6 +52,7 @@
 #include "Common/PlayerList.h"
 #include "Common/Xfer.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/ZH2AI.h"
 
 // ------------------------------------------------------------------------------------------------
 UnsignedInt Money::withdraw(UnsignedInt amountToWithdraw, Bool playSound)
@@ -81,6 +82,9 @@ UnsignedInt Money::withdraw(UnsignedInt amountToWithdraw, Bool playSound)
 // ------------------------------------------------------------------------------------------------
 void Money::deposit(UnsignedInt amountToDeposit, Bool playSound, Bool trackIncome)
 {
+	// ZH2: an AI repays its script loans from income first (ZH2AI.cpp)
+	amountToDeposit = zh2RepayAIDebt(m_playerIndex, amountToDeposit);
+
 	if (amountToDeposit == 0)
 		return;
 
