@@ -73,6 +73,7 @@
 #include "GameNetwork/GameSpy/MainMenuUtils.h"
 
 #include "GameClient/InGameUI.h"
+#include "GameClient/CampaignProgress.h"
 
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -989,6 +990,23 @@ void PrintOffsetsFromControlBarParent();
 //-------------------------------------------------------------------------------------------------
 /** Main menu window system callback */
 //-------------------------------------------------------------------------------------------------
+// ZH2: campaign hub, with Menus/CampaignHub.wnd installed, the USA/China/GLA buttons open the campaign hub
+// on that campaign instead of the difficulty buttons.
+static Bool openCampaignHub( const char *campaign, const char *factionGroup, const char *backGroup )
+{
+	if (!campaignHubIsAvailable())
+		return FALSE;
+	buttonPushed = TRUE;
+	campaignSelected = TRUE;
+	if (dropDownWindows[DROPDOWN_SINGLE])
+		dropDownWindows[DROPDOWN_SINGLE]->winHide(FALSE);
+	TheTransitionHandler->remove(factionGroup);
+	TheTransitionHandler->reverse(backGroup);
+	campaignHubSetInitialCampaign(campaign);
+	TheShell->push( "Menus/CampaignHub.wnd" );
+	return TRUE;
+}
+
 WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 										 WindowMsgData mData1, WindowMsgData mData2 )
 {
@@ -1526,6 +1544,8 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				if(campaignSelected || dontAllowTransitions)
 					break;
 				TheCampaignManager->setCampaign( "USA" );
+				if (openCampaignHub("USA", "MainMenuFactionUS", "MainMenuSinglePlayerMenuBackUS"))
+					break;
 #ifdef _CAMPEA_DEMO
 				TheCampaignManager->setCampaign( "MD_USA_1_DEMO" );
 #endif
@@ -1554,6 +1574,8 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				if(campaignSelected || dontAllowTransitions)
 					break;
 				TheCampaignManager->setCampaign( "GLA" );
+				if (openCampaignHub("GLA", "MainMenuFactionGLA", "MainMenuSinglePlayerMenuBackGLA"))
+					break;
 #ifdef _CAMPEA_DEMO
 				TheCampaignManager->setCampaign( "MD_USA_2_DEMO" );
 #endif
@@ -1582,6 +1604,8 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				if(campaignSelected || dontAllowTransitions)
 					break;
 				TheCampaignManager->setCampaign( "China" );
+				if (openCampaignHub("China", "MainMenuFactionChina", "MainMenuSinglePlayerMenuBackChina"))
+					break;
 #ifdef _CAMPEA_DEMO
 				TheCampaignManager->setCampaign( "MD_GLA_3_DEMO" );
 #endif

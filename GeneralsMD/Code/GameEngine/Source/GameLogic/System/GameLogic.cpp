@@ -135,6 +135,8 @@ FILE *g_UT_commaLog=nullptr;
 extern void externalAddTree(Coord3D location, Real scale, Real angle, AsciiString name);
 #endif
 
+#include "Common/MapLoadTest.h" // ZH2: -mapLoadTest
+
 
 
 
@@ -3745,6 +3747,7 @@ void GameLogic::update()
 
 	// send the current time to the GameClient
 	UnsignedInt now = getFrame();
+	mapLoadTestUpdate(now); // ZH2: -mapLoadTest
 	TheGameClient->setFrame(now);
 
 	PROFILER_PLOT("LogicFrame", static_cast<int64_t>(now));
