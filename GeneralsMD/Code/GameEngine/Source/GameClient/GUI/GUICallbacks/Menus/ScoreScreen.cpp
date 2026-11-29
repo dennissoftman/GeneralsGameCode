@@ -847,7 +847,11 @@ void finishSinglePlayerInit()
 
 		if(TheCampaignManager->getCurrentMap().isEmpty())
 		{
-			GadgetButtonSetText(buttonContinue, TheGameText->fetch("GUI:EndCampaign"));
+			// ChallengeOps: a finished challenge battle goes back to the Spec Ops map
+			if (TheCampaignManager->getCurrentCampaign() && TheCampaignManager->getCurrentCampaign()->isChallengeCampaign())
+				GadgetButtonSetText(buttonContinue, TheGameText->FETCH_OR_SUBSTITUTE("OPS:BackToMap", L"BACK TO MAP"));
+			else
+				GadgetButtonSetText(buttonContinue, TheGameText->fetch("GUI:EndCampaign"));
 			buttonIsFinishCampaign = TRUE;
 			// mark us as having completed the campaign
 			Campaign* campaign = TheCampaignManager->getCurrentCampaign();

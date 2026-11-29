@@ -85,6 +85,7 @@ const char *tourTargetTheaterLabel( Int nation, Int general );
 
 void tourStart( Int nation, Int difficulty );
 void tourReset();								///< abandon or clear a finished tour
+void tourResetAllProgress();				///< tourReset plus every Spec Ops record (completion marks, finished tours)
 void tourBeginBattle( Int target, Int deployed );
 Bool tourHasPendingBattle();
 /// apply the result of the pending battle (victory or not); a battle left without a result counts as lost

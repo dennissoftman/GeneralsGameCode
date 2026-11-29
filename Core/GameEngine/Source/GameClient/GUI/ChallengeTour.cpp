@@ -352,6 +352,29 @@ void tourReset()
 	save();
 }
 
+void tourResetAllProgress()
+{
+	tourReset();
+	// only the mod's own keys: vanilla honors and medals stay
+	SkirmishBattleHonors stats;
+	Bool changed = FALSE;
+	PreferenceMap::iterator it = stats.begin();
+	while (it != stats.end())
+	{
+		if (it->first.startsWith("ChallengeComplete_") || it->first.startsWith("TourComplete_"))
+		{
+			stats.erase(it++);
+			changed = TRUE;
+		}
+		else
+		{
+			++it;
+		}
+	}
+	if (changed)
+		stats.write();
+}
+
 void tourBeginBattle( Int target, Int deployed )
 {
 	ensureLoaded();
