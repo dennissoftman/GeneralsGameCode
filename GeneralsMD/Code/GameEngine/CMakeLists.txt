@@ -1131,6 +1131,12 @@ add_library(z_gameengine STATIC)
 
 target_sources(z_gameengine PRIVATE ${GAMEENGINE_SRC})
 
+# ZH2: fork-only sources, kept out of the upstream list to avoid merge conflicts.
+target_sources(z_gameengine PRIVATE
+    Include/GameLogic/ZH2Movement.h
+    Source/GameLogic/Object/ZH2Movement.cpp
+)
+
 target_include_directories(z_gameengine PUBLIC
     Include
 )

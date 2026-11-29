@@ -45,6 +45,7 @@
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/ZH2Movement.h" // ZH2: smoother movement
 
 
 static const Real DONUT_TIME_DELAY_SECONDS=2.5f;
@@ -1307,6 +1308,9 @@ void Locomotor::moveTowardsPositionTreads(Object* obj, PhysicsBehavior *physics,
 	if (sqr(dx)+sqr(dy)<sqr(2*PATHFIND_CELL_SIZE_F) && angleCoeff > 0.05) {
 		goalSpeed = actualSpeed*0.6f;
 	}
+	// ZH2: steer in an arc instead of stopping to turn in place (see ZH2Movement.cpp).
+	if (zh2SmoothMovement())
+		goalSpeed = zh2TreadsGoalSpeed(obj, goalPos, relAngle, desiredSpeed, getMaxTurnRate(bdt));
 
  	if (onPathDistToGoal < slowDownDist && !getFlag(IS_BRAKING) && !getFlag(NO_SLOW_DOWN_AS_APPROACHING_DEST))
 	{
