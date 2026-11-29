@@ -56,6 +56,7 @@
 #include "Common/file.h"
 #include "Common/FileSystem.h"
 #include "Common/version.h"
+#include "GameClient/GameTextExtra.h" // ZH2: extra string tables
 
 
 
@@ -366,6 +367,7 @@ void GameTextManager::init()
 
 	qsort( m_stringLUT, m_textCount, sizeof(StringLookUp), compareLUT  );
 
+	gameTextExtraLoad(); // ZH2: extra string tables
 }
 
 //============================================================================
@@ -1265,6 +1267,15 @@ UnicodeString GameTextManager::fetch( const Char *label, Bool *exists )
 	if ( lookUp == nullptr && m_mapStringLUT && m_mapTextCount )
 	{
 		lookUp = (StringLookUp *) bsearch( &key, (void*) m_mapStringLUT, m_mapTextCount, sizeof(StringLookUp), compareLUT );
+	}
+
+	// ZH2: labels from the extra string tables (Data\<language>\Strings\*.txt)
+	UnicodeString extraText;
+	if ( lookUp == nullptr && gameTextExtraFetch( label, extraText ) )
+	{
+		if( exists )
+			*exists = TRUE;
+		return extraText;
 	}
 
 	if( lookUp == nullptr )

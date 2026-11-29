@@ -2171,6 +2171,15 @@ Parameter *Parameter::ReadParameter(DataChunkInput &file)
 		}
 	}
 
+	// ZH2: campaign hub, original Generals maps name the bomb truck upgrades by their Generals names
+	if (pParm->getParameterType() == COMMANDBUTTON_ABILITY || pParm->getParameterType() == COMMAND_BUTTON)
+	{
+		if (pParm->m_string == "Command_UpgradeGLABiobombs")
+			pParm->m_string.set("Command_UpgradeGLABombTruckBioBomb");
+		else if (pParm->m_string == "Command_UpgradeGLAHighExplosiveBomb")
+			pParm->m_string.set("Command_UpgradeGLABombTruckHighExplosiveBomb");
+	}
+
 	if (pParm->getParameterType() == OBJECT_STATUS)
 	{
 		// Need to change the string to an ObjectStatusMaskType

@@ -1126,6 +1126,12 @@ set(GAMEENGINE_SRC
 #    Source/Precompiled/PreRTS.cpp
 )
 
+# ZH2: campaign hub
+list(APPEND GAMEENGINE_SRC
+    Include/GameClient/CampaignProgress.h
+    Source/GameClient/GUI/GUICallbacks/Menus/CampaignHubMenu.cpp
+)
+
 
 add_library(z_gameengine STATIC)
 

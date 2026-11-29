@@ -117,6 +117,13 @@ extern void SkirmishMapSelectMenuShutdown( WindowLayout *layout, void *userData 
 extern WindowMsgHandledType SkirmishMapSelectMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 extern WindowMsgHandledType SkirmishMapSelectMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
 
+// ZH2: campaign hub, campaign mission select
+extern void CampaignHubMenuInit( WindowLayout *layout, void *userData );
+extern void CampaignHubMenuUpdate( WindowLayout *layout, void *userData );
+extern void CampaignHubMenuShutdown( WindowLayout *layout, void *userData );
+extern WindowMsgHandledType CampaignHubMenuSystem( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+extern WindowMsgHandledType CampaignHubMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 );
+
 // Generals' Challenge Mode Menu
 extern void ChallengeMenuInit( WindowLayout *layout, void *userData );
 extern void ChallengeMenuUpdate( WindowLayout *layout, void *userData );

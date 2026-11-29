@@ -102,6 +102,7 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/ChallengeTour.h"
+#include "GameClient/CampaignProgress.h"
 
 
 //-----------------------------------------------------------------------------
@@ -841,6 +842,14 @@ void finishSinglePlayerInit()
 			AudioEventRTS event( general->getWinSound() );
 			TheAudio->addAudioEvent( &event );
 			TheAudio->update();
+		}
+
+		// ZH2: campaign hub, remember the won campaign mission and its difficulty for this profile
+		if (TheCampaignManager->getCurrentCampaign() && TheCampaignManager->getCurrentMission() &&
+			!TheCampaignManager->getCurrentCampaign()->isChallengeCampaign())
+		{
+			campaignProgressRecordVictory(TheCampaignManager->getCurrentCampaign()->m_name,
+				TheCampaignManager->getCurrentMission()->m_name, (Int)TheCampaignManager->getGameDifficulty());
 		}
 
 		TheCampaignManager->gotoNextMission();

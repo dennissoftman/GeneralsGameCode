@@ -279,6 +279,25 @@ VideoStreamInterface*	BinkVideoPlayer::open( AsciiString movieTitle )
 			DEBUG_ASSERTLOG(!handle, ("opened bink file %s", localizedFilePath));
 		}
 
+#if RTS_ZEROHOUR
+		// ZH2: campaign hub, movies of the original Generals campaigns are loose files of the Generals install
+		// (or of the ZH_Generals folder next to the game). Look there when the game folder has no such movie.
+		if (!handle)
+		{
+			AsciiString installPath;
+			char filePath[ _MAX_PATH ];
+			snprintf( filePath, ARRAY_SIZE(filePath), "ZH_Generals\\%s\\%s.%s", VIDEO_PATH, pVideo->m_filename.str(), VIDEO_EXT );
+			handle = BinkOpen(filePath , BINKPRELOADALL );
+			if (!handle && GetStringFromGeneralsRegistry("", "InstallPath", installPath) && installPath.isNotEmpty())
+			{
+				if (!installPath.endsWith("\\"))
+					installPath.concat("\\");
+				snprintf( filePath, ARRAY_SIZE(filePath), "%s%s\\%s.%s", installPath.str(), VIDEO_PATH, pVideo->m_filename.str(), VIDEO_EXT );
+				handle = BinkOpen(filePath , BINKPRELOADALL );
+			}
+		}
+#endif
+
 		DEBUG_LOG(("BinkVideoPlayer::createStream() - About to create stream"));
 		stream = createStream( handle );
 	}

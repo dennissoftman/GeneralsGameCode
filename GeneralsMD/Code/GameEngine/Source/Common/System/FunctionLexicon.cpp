@@ -108,6 +108,7 @@ static FunctionLexicon::TableEntry gameWinSystemTable[] =
 	{ NAMEKEY_INVALID, "SkirmishMapSelectMenuSystem",        (void*)SkirmishMapSelectMenuSystem },
 #if !(RTS_GENERALS && RETAIL_COMPATIBLE_CRC)
 	{ NAMEKEY_INVALID, "ChallengeMenuSystem",                (void*)ChallengeMenuSystem }, // Added in Zero Hour
+	{ NAMEKEY_INVALID, "CampaignHubMenuSystem",              (void*)CampaignHubMenuSystem }, // ZH2: campaign hub
 #endif
 	{ NAMEKEY_INVALID, "SaveLoadMenuSystem",                 (void*)SaveLoadMenuSystem },
 	{ NAMEKEY_INVALID, "PopupCommunicatorSystem",            (void*)PopupCommunicatorSystem },
@@ -188,6 +189,7 @@ static FunctionLexicon::TableEntry gameWinInputTable[] =
 	{ NAMEKEY_INVALID, "SkirmishMapSelectMenuInput",        (void*)SkirmishMapSelectMenuInput },
 #if !(RTS_GENERALS && RETAIL_COMPATIBLE_CRC)
 	{ NAMEKEY_INVALID, "ChallengeMenuInput",                (void*)ChallengeMenuInput }, // Added in Zero Hour
+	{ NAMEKEY_INVALID, "CampaignHubMenuInput",              (void*)CampaignHubMenuInput }, // ZH2: campaign hub
 #endif
 	{ NAMEKEY_INVALID, "WOLLadderScreenInput",              (void*)WOLLadderScreenInput },
 	{ NAMEKEY_INVALID, "WOLLoginMenuInput",                 (void*)WOLLoginMenuInput },
@@ -262,6 +264,7 @@ static FunctionLexicon::TableEntry winLayoutInitTable[] =
 	{ NAMEKEY_INVALID, "SkirmishMapSelectMenuInit",     (void*)SkirmishMapSelectMenuInit },
 #if !(RTS_GENERALS && RETAIL_COMPATIBLE_CRC)
 	{ NAMEKEY_INVALID, "ChallengeMenuInit",             (void*)ChallengeMenuInit }, // Added in Zero Hour
+	{ NAMEKEY_INVALID, "CampaignHubMenuInit",           (void*)CampaignHubMenuInit }, // ZH2: campaign hub
 #endif
 	{ NAMEKEY_INVALID, "WOLLadderScreenInit",           (void*)WOLLadderScreenInit },
 	{ NAMEKEY_INVALID, "WOLLoginMenuInit",              (void*)WOLLoginMenuInit },
@@ -313,6 +316,7 @@ static FunctionLexicon::TableEntry winLayoutUpdateTable[] =
 	{ NAMEKEY_INVALID, "SkirmishMapSelectMenuUpdate",     (void*)SkirmishMapSelectMenuUpdate },
 #if !(RTS_GENERALS && RETAIL_COMPATIBLE_CRC)
 	{ NAMEKEY_INVALID, "ChallengeMenuUpdate",             (void*)ChallengeMenuUpdate }, // Added in Zero Hour
+	{ NAMEKEY_INVALID, "CampaignHubMenuUpdate",           (void*)CampaignHubMenuUpdate }, // ZH2: campaign hub
 #endif
 	{ NAMEKEY_INVALID, "WOLLadderScreenUpdate",           (void*)WOLLadderScreenUpdate },
 	{ NAMEKEY_INVALID, "WOLLoginMenuUpdate",              (void*)WOLLoginMenuUpdate },
@@ -359,6 +363,7 @@ static FunctionLexicon::TableEntry winLayoutShutdownTable[] =
 	{ NAMEKEY_INVALID, "SkirmishMapSelectMenuShutdown",     (void*)SkirmishMapSelectMenuShutdown },
 #if !(RTS_GENERALS && RETAIL_COMPATIBLE_CRC)
 	{ NAMEKEY_INVALID, "ChallengeMenuShutdown",             (void*)ChallengeMenuShutdown }, // Added in Zero Hour
+	{ NAMEKEY_INVALID, "CampaignHubMenuShutdown",           (void*)CampaignHubMenuShutdown }, // ZH2: campaign hub
 #endif
 	{ NAMEKEY_INVALID, "WOLLadderScreenShutdown",           (void*)WOLLadderScreenShutdown },
 	{ NAMEKEY_INVALID, "WOLLoginMenuShutdown",              (void*)WOLLoginMenuShutdown },

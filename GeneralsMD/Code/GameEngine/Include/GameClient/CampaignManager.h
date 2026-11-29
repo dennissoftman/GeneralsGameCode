@@ -153,6 +153,8 @@ public:
 	GameDifficulty getGameDifficulty() const { return m_difficulty; }
 	void setGameDifficulty(GameDifficulty d) { m_difficulty = d; }
 
+	Campaign *findCampaign(AsciiString name);	///< ZH2: campaign hub, look up a campaign without making it current
+
 private:
 	typedef std::list< Campaign* > CampaignList;			///< list of Shell Menu schemes
 	typedef CampaignList::iterator CampaignListIt;

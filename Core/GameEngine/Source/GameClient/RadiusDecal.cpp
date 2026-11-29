@@ -63,6 +63,9 @@ void RadiusDecalTemplate::createRadiusDecal(const Coord3D& pos, Real radius, con
 	if (m_name.isEmpty() || radius <= 0.0f)
 		return;
 
+	if (TheProjectedShadowManager == nullptr) // ZH2: no shadow manager in -headless (crashed USA08's map load test)
+		return;
+
 	// it is now considered nonEmpty, regardless of the state of m_decal, etc
 	result.m_empty = false;
 

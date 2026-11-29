@@ -1176,6 +1176,14 @@ set(GAMEENGINE_SRC
     Source/Precompiled/PreRTS.cpp
 )
 
+# ZH2: campaign hub support (extra string tables, map load test)
+list(APPEND GAMEENGINE_SRC
+    Include/Common/MapLoadTest.h
+    Include/GameClient/GameTextExtra.h
+    Source/Common/MapLoadTest.cpp
+    Source/GameClient/GameTextExtra.cpp
+)
+
 
 add_library(corei_gameengine_private INTERFACE)
 add_library(corei_gameengine_public INTERFACE)

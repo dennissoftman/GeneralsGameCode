@@ -517,3 +517,15 @@ Mission::~Mission()
 
 }
 
+//-----------------------------------------------------------------------------
+// ZH2: campaign hub, look up a campaign by name without making it current
+Campaign *CampaignManager::findCampaign(AsciiString name)
+{
+	name.toLower();
+	for (CampaignListIt it = m_campaignList.begin(); it != m_campaignList.end(); ++it)
+	{
+		if ((*it)->m_name.compare(name) == 0)
+			return *it;
+	}
+	return nullptr;
+}
