@@ -55,6 +55,7 @@
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Module/SpecialPowerUpdateModule.h"
 #include "GameLogic/ObjectIter.h"
+#include "GameLogic/ZH2Movement.h"	// ZH2: group lanes and attack-move spread
 
 
 /**
@@ -1435,6 +1436,7 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 
 	curIndex = 0;
 	Int columnFactor[5] = {0,0,0,0,0};
+	const Real zh2LaneSpacing = zh2GroupLaneSpacing(this);	// ZH2: lanes as wide as the vehicles, 3 for big groups
 	PathfindLayerEnum layer = TheTerrainLogic->getLayerForDestination(pos);
 	for (theUnit = iter2->first(); theUnit; theUnit = iter2->next())
 	{
@@ -1442,6 +1444,7 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 		Int tmp = ai->getTmpValue();
 		Int threeColumnDelta = tmp>>16;
 		Int columnDelta = (Short)(tmp & 0xFFFF);
+		if (zh2LaneSpacing > 0 && unitsToPath >= ZH2_THREE_LANE_UNITS) columnDelta = threeColumnDelta;	// ZH2
  		Int factor = columnFactor[threeColumnDelta+2];
 		columnFactor[threeColumnDelta+2] = factor+1;
 
@@ -1472,6 +1475,7 @@ Bool AIGroup::friend_moveVehicleToPos( const Coord3D *pos, CommandSourceType cmd
 			cornerVector.y = nextNode->getPosition()->y - previousNode->getPosition()->y;
 
 			Real offset = PATHFIND_CELL_SIZE_F*1.5f;
+			if (zh2LaneSpacing > 0) offset = zh2LaneSpacing;	// ZH2
 			dest.x += offset * columnDelta * cornerVectorNormal.x;
 			dest.y += offset * columnDelta * cornerVectorNormal.y;
  			if (factor&1) {
@@ -2326,6 +2330,8 @@ void AIGroup::groupAttackPosition( const Coord3D *pos, Int maxShotsToFire, Comma
  */
 void AIGroup::groupAttackMoveToPosition( const Coord3D *pos, Int maxShotsToFire, CommandSourceType cmdSource )
 {
+	if (zh2GroupAttackMove(this, pos, maxShotsToFire, cmdSource))	// ZH2: a wide front, not one file
+		return;
 	std::list<Object *>::iterator i;
 	for( i = m_memberList.begin(); i != m_memberList.end(); ++i )
 	{

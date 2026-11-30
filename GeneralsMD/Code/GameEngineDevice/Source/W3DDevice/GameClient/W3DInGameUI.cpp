@@ -510,6 +510,7 @@ void W3DInGameUI::drawMoveHints( View *view )
 
 				// assign render objects to GUI data
 				m_moveHintRenderObj[ i ] = hint;
+				hint->Set_Hidden( 1 );	// ZH2: start hidden so the show branch below adds it to the scene (retail pre-created and hid every hint during the first 40 frames; the real-time clock starts past that)
 
 				// note that 'anim' is returned from Get_HAnim with an AddRef, so we don't need to addref it again.
 				// however, we do need to release the contents of moveHintAnim (if any)

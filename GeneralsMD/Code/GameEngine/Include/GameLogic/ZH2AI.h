@@ -28,3 +28,25 @@ void zh2DepositLoan( Player *player, Money *money, Int amount );
 UnsignedInt zh2RepayAIDebt( Int playerIndex, UnsignedInt amount );
 /// forget all debts (new or loaded game)
 void zh2ResetAIDebts();
+
+class Object;
+class PartitionFilter;
+
+/// ZH2: auto-targeting without an attack priority list (every human unit, most AI units).
+/// Retail took the closest enemy that passes the filters, so a jet fired at a tank that can't hit it
+/// while a Gattling tank shot it, and units emptied their guns into an unpowered SAM site.
+/// Among the same candidates this picks, closest first:
+///   1. enemies that can hit us (working, armed, with a weapon for our air/ground kind)
+///   2. enemies that can't hurt us (unarmed, or no weapon for our kind)
+///   3. disabled enemies (EMP, unpowered, hacked, ...)
+/// Returns nullptr only when there is no candidate at all. Single player only.
+Bool zh2SmartTargeting();
+Object *zh2FindBestEnemy( const Object *me, Real range, PartitionFilter **filters );
+/// Same ranking for Guard (G): candidates around the guard point, closest to it first within a tier.
+/// Retail guard took the enemy closest to the guard point, harmless or disabled ones included.
+Object *zh2FindBestGuardTarget( const Object *me, const Coord3D *guardPos, Real range, PartitionFilter **filters );
+
+/// ZH2: missions flag some neutral objects "player targetable" (for example civilians in a GLA mission).
+/// Retail let you order an attack on them, but attack-move never picked them, because auto-targeting
+/// takes enemies only. True when `me` is attack-moving and `other` is such a non-allied targetable object.
+Bool zh2AttackMoveMayTarget( const Object *me, const Object *other );

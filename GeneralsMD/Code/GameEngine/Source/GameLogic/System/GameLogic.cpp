@@ -2216,7 +2216,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	// ZH2: the same for skirmish and campaign: logic at the chosen game speed, render at the display
 	// refresh rate. Not for network games or replay playback.
 	if (TheNetwork == nullptr && !(TheRecorder && TheRecorder->isPlaybackMode()))
-		beginSinglePlayerGameSpeed(isChallengeCampaign);
+		beginSinglePlayerGameSpeed(isChallengeCampaign, m_gameMode == GAME_SINGLE_PLAYER && currentCampaign && !isChallengeCampaign);
 	else
 		endChallengeGameSpeed();
 	zh2ResetAIDebts();	// ZH2

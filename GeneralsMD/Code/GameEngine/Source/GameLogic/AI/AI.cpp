@@ -37,6 +37,7 @@
 #include "Common/XferCRC.h"
 
 #include "GameLogic/AI.h"
+#include "GameLogic/ZH2AI.h"	// ZH2: smart auto-targeting
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/ContainModule.h"
@@ -534,7 +535,7 @@ public:
 
 		Relationship r = m_obj->getRelationship(objOther);
 		if (r != ENEMIES)
-			return false;
+			return zh2AttackMoveMayTarget(m_obj, objOther);	// ZH2: attack-move also takes script-targetable neutrals
 
 		return true;
 	}
@@ -687,6 +688,8 @@ Object *AI::findClosestEnemy( const Object *me, Real range, UnsignedInt qualifie
 	if (info == nullptr || info == TheScriptEngine->getDefaultAttackInfo())
 	{
 		// No additional attack info, so just return the closest one.
+		if (zh2SmartTargeting())	// ZH2: closest enemy that can shoot back first, disabled ones last
+			return zh2FindBestEnemy( me, range, filters );
 		Object* o = ThePartitionManager->getClosestObject( me, range, FROM_BOUNDINGSPHERE_2D, filters );
 		return o;
 	}

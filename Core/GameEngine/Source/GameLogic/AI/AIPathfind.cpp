@@ -50,6 +50,7 @@
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Weapon.h"
+#include "GameLogic/ZH2Pathfind.h"	// ZH2: vehicles drive through friendly infantry
 #if RETAIL_COMPATIBLE_PATHFINDING
 #include "GameClient/InGameUI.h"
 #include "GameClient/GameText.h"
@@ -1341,6 +1342,9 @@ Bool Pathfinder::checkForMovement(const Object *obj, TCheckMovementInfo &info)
 			// See if it is an ally.
 			// order matters: we want to know if I consider it to be an ally, not vice versa
 			if (obj->getRelationship(unit) == ALLIES) {
+				if (zh2VehicleIgnoresFriendlyInfantry(obj, unit)) {
+					continue;	// ZH2: soldiers no longer block tanks
+				}
 				if (!unit->getAIUpdateInterface()) {
 					return false; // can't path through not-idle units.
 				}

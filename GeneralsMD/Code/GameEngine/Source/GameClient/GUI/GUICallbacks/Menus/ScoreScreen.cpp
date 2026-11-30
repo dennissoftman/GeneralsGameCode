@@ -849,7 +849,8 @@ void finishSinglePlayerInit()
 			!TheCampaignManager->getCurrentCampaign()->isChallengeCampaign())
 		{
 			campaignProgressRecordVictory(TheCampaignManager->getCurrentCampaign()->m_name,
-				TheCampaignManager->getCurrentMission()->m_name, (Int)TheCampaignManager->getGameDifficulty());
+				TheCampaignManager->getCurrentMission()->m_name, (Int)TheCampaignManager->getGameDifficulty(),
+				(Int)TheGameLogic->getFrame());	// ZH2: in-game time for the best-time record
 		}
 
 		TheCampaignManager->gotoNextMission();
@@ -959,6 +960,7 @@ void finishSinglePlayerInit()
 			if(staticTextGameSaved)
 				staticTextGameSaved->winHide(FALSE);
 		}
+		campaignProgressShowRecord(parent);	// ZH2: mission time / new record line
 	}
 	else
 	{

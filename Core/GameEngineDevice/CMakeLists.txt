@@ -236,3 +236,9 @@ if(RTS_BUILD_OPTION_FFMPEG)
         target_compile_definitions(corei_gameenginedevice_public INTERFACE RTS_HAS_FFMPEG)
     endif()
 endif()
+
+# ZH2: fork-only sources, kept out of the upstream list to avoid merge conflicts.
+target_sources(corei_gameenginedevice_private INTERFACE
+    Include/W3DDevice/GameClient/ZH2TerrainView.h
+    Source/W3DDevice/GameClient/ZH2TerrainView.cpp
+)

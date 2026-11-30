@@ -517,6 +517,7 @@ void MainMenuInit( WindowLayout *layout, void *userData )
 	buttonGLALoadGame = TheWindowManager->winGetWindowFromId( parentMainMenu, buttonGLALoadGameID );
 	buttonChinaRecentSave = TheWindowManager->winGetWindowFromId( parentMainMenu, buttonChinaRecentSaveID );
 	buttonChinaLoadGame = TheWindowManager->winGetWindowFromId( parentMainMenu, buttonChinaLoadGameID );
+	campaignHubSetupMainMenu( parentMainMenu );	// ZH2: one Campaigns button
 
 	dropDownWindows[DROPDOWN_SINGLE] = TheWindowManager->winGetWindowFromId( parentMainMenu, TheNameKeyGenerator->nameToKey( "MainMenu.wnd:MapBorder" ));
 	dropDownWindows[DROPDOWN_MULTIPLAYER] = TheWindowManager->winGetWindowFromId( parentMainMenu, TheNameKeyGenerator->nameToKey( "MainMenu.wnd:MapBorder1" ) );
@@ -1002,7 +1003,7 @@ static Bool openCampaignHub( const char *campaign, const char *factionGroup, con
 		dropDownWindows[DROPDOWN_SINGLE]->winHide(FALSE);
 	TheTransitionHandler->remove(factionGroup);
 	TheTransitionHandler->reverse(backGroup);
-	campaignHubSetInitialCampaign(campaign);
+	campaignHubSetInitialCampaign(AsciiString::TheEmptyString);	// the hub opens on the campaign played last
 	TheShell->push( "Menus/CampaignHub.wnd" );
 	return TRUE;
 }

@@ -27,6 +27,7 @@
 //   HUB:<campaign>_<mission>                     optional mission title label
 //   HUB:<campaign>_<mission>_Desc                optional briefing line
 //   CampaignProgress.ini (user data folder)      <campaign>.<mission> = best difficulty (0 easy, 1 normal, 2 hard)
+//                                                <campaign>.<mission>.time<difficulty> = best in-game time, logic frames
 //                                                UnlockAll = yes unlocks every mission
 ///////////////////////////////////////////////////////////////////////////////
 
@@ -43,8 +44,10 @@
 #include "Common/FileSystem.h"
 #include "GameClient/CampaignManager.h"
 #include "GameClient/CampaignProgress.h"
+#include "GameClient/ChallengeGenerals.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindowManager.h"
+#include "GameClient/GameWindowTransitions.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/GadgetListBox.h"
 #include "GameClient/GadgetPushButton.h"
@@ -84,20 +87,94 @@ Int campaignProgressGetBest( const AsciiString& campaign, const AsciiString& mis
 	return best;
 }
 
-void campaignProgressRecordVictory( const AsciiString& campaign, const AsciiString& mission, Int difficulty )
+static AsciiString timeKey( const AsciiString& campaign, const AsciiString& mission, Int difficulty )
 {
+	AsciiString key;
+	key.format("%s.time%d", progressKey(campaign, mission).str(), difficulty);
+	return key;
+}
+
+// in-game time as h:mm:ss or m:ss
+static UnicodeString formatGameTime( Int frames )
+{
+	const Int seconds = frames / LOGICFRAMES_PER_SECOND;
+	UnicodeString text;
+	if (seconds >= 3600)
+		text.format(L"%d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60);
+	else
+		text.format(L"%d:%02d", seconds / 60, seconds % 60);
+	return text;
+}
+
+static UnicodeString s_pendingRecordLine;
+
+Int campaignProgressGetBestTime( const AsciiString& campaign, const AsciiString& mission, Int difficulty )
+{
+	CampaignProgressPrefs prefs;
+	const Int frames = prefs.getInt(timeKey(campaign, mission, difficulty), 0);
+	return frames > 0 ? frames : 0;
+}
+
+void campaignProgressRecordVictory( const AsciiString& campaign, const AsciiString& mission, Int difficulty, Int frames )
+{
+	s_pendingRecordLine.clear();
 	if (campaign.isEmpty() || mission.isEmpty())
 		return;
 	if (difficulty < DIFFICULTY_EASY || difficulty > DIFFICULTY_HARD)
 		return;
 	CampaignProgressPrefs prefs;
 	const AsciiString key = progressKey(campaign, mission);
+	Bool changed = FALSE;
 	Int best = prefs.getInt(key, CAMPAIGN_PROGRESS_NONE);
 	if (difficulty > best)
 	{
 		prefs.setInt(key, difficulty);
-		prefs.write();
+		changed = TRUE;
 	}
+
+	if (frames > 0)
+	{
+		const AsciiString tkey = timeKey(campaign, mission, difficulty);
+		const Int previous = prefs.getInt(tkey, 0);
+		const UnicodeString now = formatGameTime(frames);
+		if (previous <= 0)
+		{
+			s_pendingRecordLine.format(TheGameText->FETCH_OR_SUBSTITUTE("HUB:TimeFirst", L"Mission time: %s").str(), now.str());
+			prefs.setInt(tkey, frames);
+			changed = TRUE;
+		}
+		else if (frames < previous)
+		{
+			s_pendingRecordLine.format(TheGameText->FETCH_OR_SUBSTITUTE("HUB:TimeRecord", L"New record: %s (previous best %s)").str(),
+				now.str(), formatGameTime(previous).str());
+			prefs.setInt(tkey, frames);
+			changed = TRUE;
+		}
+		else
+		{
+			s_pendingRecordLine.format(TheGameText->FETCH_OR_SUBSTITUTE("HUB:TimeNoRecord", L"Mission time: %s (record %s)").str(),
+				now.str(), formatGameTime(previous).str());
+		}
+	}
+
+	if (changed)
+		prefs.write();
+}
+
+void campaignProgressShowRecord( GameWindow *scoreScreenParent )
+{
+	GameWindow *text = TheWindowManager->winGetWindowFromId( scoreScreenParent,
+		TheNameKeyGenerator->nameToKey("ScoreScreen.wnd:ZH2RecordText") );
+	if (text == nullptr)
+		return;
+	if (s_pendingRecordLine.isEmpty())
+	{
+		text->winHide(TRUE);
+		return;
+	}
+	GadgetStaticTextSetText(text, s_pendingRecordLine);
+	text->winHide(FALSE);
+	s_pendingRecordLine.clear();
 }
 
 Bool campaignHubIsAvailable()
@@ -113,12 +190,83 @@ void campaignHubSetInitialCampaign( const AsciiString& campaign )
 }
 
 //-------------------------------------------------------------------------------------------------
+// Main menu: one Campaigns button instead of USA / GLA / China
+//-------------------------------------------------------------------------------------------------
+static GameWindow *findMainMenuWindow( GameWindow *parent, const char *name )
+{
+	return TheWindowManager->winGetWindowFromId(parent, TheNameKeyGenerator->nameToKey(name));
+}
+
+// Removed for good: the window transitions show their windows again and expect to find them, so the
+// window stays but is parked far off screen, where it can't be seen or clicked.
+enum { MAIN_MENU_PARKED_POS = -20000 };
+
+static void removeMainMenuWindow( GameWindow *parent, const char *name )
+{
+	GameWindow *win = findMainMenuWindow(parent, name);
+	if (!win)
+		return;
+	win->winHide(TRUE);
+	win->winSetPosition(MAIN_MENU_PARKED_POS, MAIN_MENU_PARKED_POS);
+}
+
+static void moveMainMenuWindow( GameWindow *parent, const char *name, Int dx, Int dy )
+{
+	GameWindow *win = findMainMenuWindow(parent, name);
+	if (!win)
+		return;
+	Int x, y;
+	win->winGetPosition(&x, &y);
+	win->winSetPosition(x + dx, y + dy);
+}
+
+void campaignHubSetupMainMenu( GameWindow *parent )
+{
+	if (!parent || !campaignHubIsAvailable())
+		return;
+	GameWindow *usa = findMainMenuWindow(parent, "MainMenu.wnd:ButtonUSA");
+	GameWindow *gla = findMainMenuWindow(parent, "MainMenu.wnd:ButtonGLA");
+	GameWindow *china = findMainMenuWindow(parent, "MainMenu.wnd:ButtonChina");
+	if (!usa || !gla || !china)
+		return;
+
+	Int x, usaY, glaY;
+	usa->winGetPosition(&x, &usaY);
+	gla->winGetPosition(&x, &glaY);
+	if (x == MAIN_MENU_PARKED_POS)
+		return;	// already set up
+	const Int rowsRemoved = 2 * (glaY - usaY);
+
+	GadgetButtonSetText(usa, TheGameText->FETCH_OR_SUBSTITUTE("HUB:MenuButton", L"CAMPAIGNS"));
+	usa->winSetTooltip(TheGameText->FETCH_OR_SUBSTITUTE("HUB:MenuButtonTip", L"Every campaign mission, on any difficulty"));
+
+	// The three faction medallions under the menu stay: together they are the campaign's emblem.
+	// WindowTransitions.ini (ZH2 data) makes hovering Campaigns grow all three.
+	removeMainMenuWindow(parent, "MainMenu.wnd:ButtonGLA");
+	removeMainMenuWindow(parent, "MainMenu.wnd:ButtonChina");
+
+	// close the gap the two buttons leave
+	moveMainMenuWindow(parent, "MainMenu.wnd:ButtonChallenge", 0, -rowsRemoved);
+	moveMainMenuWindow(parent, "MainMenu.wnd:ButtonSkirmish", 0, -rowsRemoved);
+	moveMainMenuWindow(parent, "MainMenu.wnd:ButtonSingleBack", 0, -rowsRemoved);
+	GameWindow *border = findMainMenuWindow(parent, "MainMenu.wnd:MapBorder");
+	if (border)
+	{
+		Int w, h;
+		border->winGetSize(&w, &h);
+		border->winSetSize(w, h - rowsRemoved);
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 // Screen state
 //-------------------------------------------------------------------------------------------------
-enum { HUB_NUM_TABS = 6, HUB_MAX_MISSIONS = 32, HUB_NUM_DIFFICULTIES = 3 };
+enum { HUB_NUM_TABS = 6, HUB_MAX_MISSIONS = 32, HUB_NUM_DIFFICULTIES = 3, HUB_NUM_SPEEDS = CHALLENGE_SPEED_PRESET_COUNT };
 
-// Original Generals campaigns first, then Zero Hour (Campaign.ini names). Missing campaigns are hidden.
-static const char *const s_tabCampaignNames[HUB_NUM_TABS] = { "GEN_USA", "GEN_CHINA", "GEN_GLA", "USA", "China", "GLA" };
+// Original Generals campaigns first, then Zero Hour (Campaign.ini names), each game in its story order:
+// Generals China -> GLA -> USA, Zero Hour USA -> GLA -> China. Missing campaigns are hidden.
+// The tab buttons in CampaignHub.wnd use the same order.
+static const char *const s_tabCampaignNames[HUB_NUM_TABS] = { "GEN_CHINA", "GEN_GLA", "GEN_USA", "USA", "GLA", "China" };
 
 static Campaign *s_tabCampaign[HUB_NUM_TABS];
 static Int s_currentTab = -1;
@@ -131,6 +279,10 @@ static Int s_selectedMission = -1;
 static Int s_difficulty = DIFFICULTY_NORMAL;
 
 static GameWindow *parentMenu = nullptr;
+// fade in/out like the challenge menu: the controls live in GadgetParent, hidden until the fade shows them
+static const char *const HUB_FADE_GROUP = "CampaignHubFade";
+static Int s_fadeDelay = 0;
+static Bool s_isShuttingDown = FALSE;
 static GameWindow *buttonPlay = nullptr;
 static GameWindow *buttonBack = nullptr;
 static GameWindow *listMissions = nullptr;
@@ -139,14 +291,19 @@ static GameWindow *textMissionTitle = nullptr;
 static GameWindow *textBest = nullptr;
 static GameWindow *textProgress = nullptr;
 static GameWindow *buttonTab[HUB_NUM_TABS];
-static GameWindow *radioDifficulty[HUB_NUM_DIFFICULTIES];
+static GameWindow *buttonDifficulty[HUB_NUM_DIFFICULTIES];
+static GameWindow *buttonSpeed[HUB_NUM_SPEEDS];
 
 static NameKeyType buttonPlayID = NAMEKEY_INVALID;
 static NameKeyType buttonBackID = NAMEKEY_INVALID;
 static NameKeyType listMissionsID = NAMEKEY_INVALID;
 static NameKeyType buttonTabID[HUB_NUM_TABS];
-static NameKeyType radioDifficultyID[HUB_NUM_DIFFICULTIES];
+static NameKeyType buttonDifficultyID[HUB_NUM_DIFFICULTIES];
+static NameKeyType buttonSpeedID[HUB_NUM_SPEEDS];
 
+static const Color COLOR_TOGGLE_ON = GameMakeColor(186, 255, 12, 255);
+static const Color COLOR_TOGGLE_OFF = GameMakeColor(255, 255, 255, 255);
+static const Color COLOR_TOGGLE_BORDER = GameMakeColor(0, 0, 0, 255);
 static const Color COLOR_UNLOCKED = GameMakeColor(255, 255, 255, 255);
 static const Color COLOR_BEATEN = GameMakeColor(186, 255, 12, 255);
 static const Color COLOR_LOCKED = GameMakeColor(110, 110, 120, 255);
@@ -244,14 +401,40 @@ static void collectMissions( Campaign *campaign )
 	}
 }
 
-static void updateDifficultyRadios()
+// Tabs, difficulty and speed are push buttons that stay lit while chosen. The button template has no
+// "selected" images, and a check-like button without them draws nothing, so use its hilite images.
+static void setupToggle( GameWindow *button )
+{
+	if (!button)
+		return;
+	GadgetButtonEnableCheckLike(button, TRUE, FALSE);
+	GadgetButtonSetLeftEnabledSelectedImage(button, GadgetButtonGetLeftHiliteImage(button));
+	GadgetButtonSetMiddleEnabledSelectedImage(button, GadgetButtonGetMiddleHiliteImage(button));
+	GadgetButtonSetRightEnabledSelectedImage(button, GadgetButtonGetRightHiliteImage(button));
+}
+
+static void markToggle( GameWindow *button, Bool on )
+{
+	if (!button)
+		return;
+	GadgetCheckLikeButtonSetVisualCheck(button, on);
+	button->winSetEnabledTextColors(on ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF, COLOR_TOGGLE_BORDER);
+}
+
+static void updateDifficultyButtons()
 {
 	for (Int d = 0; d < HUB_NUM_DIFFICULTIES; ++d)
-	{
-		if (radioDifficulty[d] && d == s_difficulty)
-			GadgetRadioSetSelection(radioDifficulty[d], FALSE);
-	}
+		markToggle(buttonDifficulty[d], DIFFICULTY_EASY + d == s_difficulty);
 }
+
+static void updateSpeedButtons()
+{
+	const Int fps = getCampaignGameSpeedFps();
+	for (Int i = 0; i < HUB_NUM_SPEEDS; ++i)
+		markToggle(buttonSpeed[i], ChallengeSpeedPresetFps[i] == fps);
+}
+
+static void updateBestLine();
 
 static void updateMissionDetails()
 {
@@ -279,7 +462,15 @@ static void updateMissionDetails()
 	if (textMissionTitle)
 		GadgetStaticTextSetText(textMissionTitle, title);
 
-	if (listBriefing)
+	// a locked mission keeps its briefing secret: the story unfolds one mission at a time
+	if (listBriefing && !s_missionUnlocked[s_selectedMission])
+	{
+		UnicodeString rest = TheGameText->FETCH_OR_SUBSTITUTE("HUB:BriefingLocked", L"Classified.\nComplete the previous mission to receive the briefing.");
+		UnicodeString row;
+		while (rest.nextToken(&row, L"\n"))
+			GadgetListBoxAddEntryText(listBriefing, row, COLOR_LOCKED, -1, 0);
+	}
+	else if (listBriefing)
 	{
 		Bool exists = FALSE;
 		UnicodeString line;
@@ -303,6 +494,17 @@ static void updateMissionDetails()
 		if (exists && !line.isEmpty())
 			GadgetListBoxAddEntryText(listBriefing, line, COLOR_INFO, -1, 0);
 
+		// briefing for missions without objective lines in Campaign.ini (Zero Hour), one row per line
+		label.format("HUB:%s_%s_Brief", campaign->m_name.str(), mission->m_name.str());
+		line = TheGameText->fetch(label, &exists);
+		if (exists && !line.isEmpty())
+		{
+			UnicodeString rest = line;
+			UnicodeString row;
+			while (rest.nextToken(&row, L"\n"))
+				GadgetListBoxAddEntryText(listBriefing, row, COLOR_INFO, -1, 0);
+		}
+
 		for (Int i = 0; i < MAX_OBJECTIVE_LINES; ++i)
 		{
 			if (mission->m_missionObjectivesLabel[i].isEmpty())
@@ -313,6 +515,18 @@ static void updateMissionDetails()
 		}
 	}
 
+	updateBestLine();
+
+	if (buttonPlay)
+		buttonPlay->winEnable(s_missionUnlocked[s_selectedMission]);
+}
+
+// "Beaten on: Hard   Best time on Normal: 15:02" (the time for the difficulty chosen below)
+static void updateBestLine()
+{
+	Campaign *campaign = (s_currentTab >= 0) ? s_tabCampaign[s_currentTab] : nullptr;
+	if (!campaign || s_selectedMission < 0 || s_selectedMission >= s_missionCount || !textBest)
+		return;
 	UnicodeString best;
 	if (!s_missionUnlocked[s_selectedMission])
 		best = TheGameText->FETCH_OR_SUBSTITUTE("HUB:Locked", L"Locked: beat the previous mission first");
@@ -320,11 +534,18 @@ static void updateMissionDetails()
 		best = TheGameText->FETCH_OR_SUBSTITUTE("HUB:NotBeaten", L"Not beaten yet");
 	else
 		best.format(TheGameText->FETCH_OR_SUBSTITUTE("HUB:BestResult", L"Beaten on: %s").str(), difficultyName(s_missionBest[s_selectedMission]).str());
-	if (textBest)
-		GadgetStaticTextSetText(textBest, best);
 
-	if (buttonPlay)
-		buttonPlay->winEnable(s_missionUnlocked[s_selectedMission]);
+	const Mission *mission = s_missions[s_selectedMission];
+	const Int frames = mission ? campaignProgressGetBestTime(campaign->m_name, mission->m_name, s_difficulty) : 0;
+	if (frames > 0)
+	{
+		UnicodeString time;
+		time.format(TheGameText->FETCH_OR_SUBSTITUTE("HUB:BestTime", L"Best time on %s: %s").str(),
+			difficultyName(s_difficulty).str(), formatGameTime(frames).str());
+		best.concat(L"     ");
+		best.concat(time);
+	}
+	GadgetStaticTextSetText(textBest, best);
 }
 
 static void fillMissionList()
@@ -389,10 +610,7 @@ static void selectTab( Int tab )
 	s_currentTab = tab;
 
 	for (Int t = 0; t < HUB_NUM_TABS; ++t)
-	{
-		if (buttonTab[t])
-			GadgetCheckLikeButtonSetVisualCheck(buttonTab[t], t == tab);
-	}
+		markToggle(buttonTab[t], t == tab);
 
 	collectMissions(s_tabCampaign[tab]);
 	fillMissionList();
@@ -477,7 +695,7 @@ void CampaignHubMenuInit( WindowLayout *layout, void *userData )
 		s_tabCampaign[t] = TheCampaignManager->findCampaign(s_tabCampaignNames[t]);
 		if (buttonTab[t])
 		{
-			GadgetButtonEnableCheckLike(buttonTab[t], TRUE, FALSE);
+			setupToggle(buttonTab[t]);
 			buttonTab[t]->winHide(s_tabCampaign[t] == nullptr);
 		}
 		if (s_tabCampaign[t] && s_initialCampaign.isNotEmpty() && s_initialCampaign.compareNoCase(s_tabCampaignNames[t]) == 0)
@@ -490,17 +708,34 @@ void CampaignHubMenuInit( WindowLayout *layout, void *userData )
 	if (groupGenerals)
 		groupGenerals->winHide(s_tabCampaign[0] == nullptr && s_tabCampaign[1] == nullptr && s_tabCampaign[2] == nullptr);
 
-	static const char *const radioNames[HUB_NUM_DIFFICULTIES] = { "RadioEasy", "RadioNormal", "RadioHard" };
+	static const char *const difficultyNames[HUB_NUM_DIFFICULTIES] = { "ButtonEasy", "ButtonNormal", "ButtonHard" };
 	for (Int d = 0; d < HUB_NUM_DIFFICULTIES; ++d)
 	{
-		radioDifficulty[d] = findChild(radioNames[d], &radioDifficultyID[d]);
+		buttonDifficulty[d] = findChild(difficultyNames[d], &buttonDifficultyID[d]);
+		setupToggle(buttonDifficulty[d]);
+	}
+
+	// game speed presets, the same as in the challenge menu: 1.0x 1.2x 1.5x 2.0x
+	for (Int i = 0; i < HUB_NUM_SPEEDS; ++i)
+	{
+		AsciiString name;
+		name.format("ButtonSpeed%d", i);
+		buttonSpeed[i] = findChild(name.str(), &buttonSpeedID[i]);
+		if (!buttonSpeed[i])
+			continue;
+		setupToggle(buttonSpeed[i]);
+		const Int tenths = (ChallengeSpeedPresetFps[i] * 10 + LOGICFRAMES_PER_SECOND / 2) / LOGICFRAMES_PER_SECOND;
+		UnicodeString text;
+		text.format(L"%d.%d\x00D7", tenths / 10, tenths % 10);
+		GadgetButtonSetText(buttonSpeed[i], text);
 	}
 
 	OptionPreferences optionPref;
 	s_difficulty = optionPref.getCampaignDifficulty();
 	if (s_difficulty < DIFFICULTY_EASY || s_difficulty > DIFFICULTY_HARD)
 		s_difficulty = DIFFICULTY_NORMAL;
-	updateDifficultyRadios();
+	updateDifficultyButtons();
+	updateSpeedButtons();
 
 	// return to the tab we left from (after a mission), else the requested or remembered one
 	if (initialTab < 0 && s_currentTab >= 0 && s_tabCampaign[s_currentTab])
@@ -524,16 +759,40 @@ void CampaignHubMenuInit( WindowLayout *layout, void *userData )
 	layout->hide( FALSE );
 	if (parentMenu)
 		TheWindowManager->winSetFocus( parentMenu );
+
+	GameWindow *gadgetParent = findChild("GadgetParent");
+	if (gadgetParent)
+		gadgetParent->winHide(TRUE);
+	s_fadeDelay = 2;	// same two-update delay as the challenge menu, so the shell settles first
+	s_isShuttingDown = FALSE;
 }
 
 void CampaignHubMenuUpdate( WindowLayout *layout, void *userData )
 {
+	if (s_fadeDelay > 0 && --s_fadeDelay == 0)
+		TheTransitionHandler->setGroup(HUB_FADE_GROUP);
+
+	if (s_isShuttingDown && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
+	{
+		s_isShuttingDown = FALSE;
+		TheShell->shutdownComplete( layout );
+	}
 }
 
 void CampaignHubMenuShutdown( WindowLayout *layout, void *userData )
 {
-	layout->hide( TRUE );
-	TheShell->shutdownComplete( layout );
+	const Bool popImmediate = userData ? *(Bool *)userData : TRUE;
+	if (popImmediate)
+	{
+		s_fadeDelay = 0;
+		s_isShuttingDown = FALSE;
+		layout->hide( TRUE );
+		TheShell->shutdownComplete( layout );
+		return;
+	}
+	s_fadeDelay = 0;
+	TheTransitionHandler->reverse(HUB_FADE_GROUP);
+	s_isShuttingDown = TRUE;
 }
 
 WindowMsgHandledType CampaignHubMenuInput( GameWindow *window, UnsignedInt msg, WindowMsgData mData1, WindowMsgData mData2 )
@@ -623,9 +882,20 @@ WindowMsgHandledType CampaignHubMenuSystem( GameWindow *window, UnsignedInt msg,
 			}
 			for (Int d = 0; d < HUB_NUM_DIFFICULTIES; ++d)
 			{
-				if (controlID == radioDifficultyID[d])
+				if (controlID == buttonDifficultyID[d])
 				{
 					s_difficulty = DIFFICULTY_EASY + d;
+					updateDifficultyButtons();
+					updateBestLine();
+					return MSG_HANDLED;
+				}
+			}
+			for (Int i = 0; i < HUB_NUM_SPEEDS; ++i)
+			{
+				if (controlID == buttonSpeedID[i])
+				{
+					setCampaignGameSpeedFps(ChallengeSpeedPresetFps[i]);
+					updateSpeedButtons();
 					return MSG_HANDLED;
 				}
 			}

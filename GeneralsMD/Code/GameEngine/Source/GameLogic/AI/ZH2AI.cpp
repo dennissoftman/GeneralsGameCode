@@ -22,6 +22,14 @@
 #include "Common/Player.h"
 #include "GameClient/CampaignManager.h"
 #include "GameLogic/Scripts.h"
+#include "GameLogic/AI.h"
+#include "GameLogic/Object.h"
+#include "GameLogic/PartitionManager.h"
+#include "GameLogic/WeaponSet.h"
+#include "GameLogic/ZH2Movement.h"
+#include "GameLogic/Module/ContainModule.h"
+#include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/AIStateMachine.h"
 
 static const Script *s_executingScript = nullptr;
 static UnsignedInt s_aiDebt[MAX_PLAYER_COUNT];
@@ -82,4 +90,94 @@ UnsignedInt zh2RepayAIDebt( Int playerIndex, UnsignedInt amount )
 	const UnsignedInt repay = (amount < s_aiDebt[playerIndex]) ? amount : s_aiDebt[playerIndex];
 	s_aiDebt[playerIndex] -= repay;
 	return amount - repay;
+}
+
+//-------------------------------------------------------------------------------------------------
+// ZH2: auto-targeting. See ZH2AI.h.
+//-------------------------------------------------------------------------------------------------
+Bool zh2SmartTargeting()
+{
+	return zh2SmoothMovement();	// every game without a network; multiplayer keeps retail targeting
+}
+
+enum ZH2TargetTier
+{
+	ZH2_TARGET_DISABLED = 0,
+	ZH2_TARGET_HARMLESS = 1,
+	ZH2_TARGET_THREAT = 2
+};
+
+static Bool zh2CanHit( const Object *shooter, const Object *victim )
+{
+	if (!shooter->isAbleToAttack())
+		return FALSE;
+	const CanAttackResult r = shooter->getAbleToAttackSpecificObject( ATTACK_NEW_TARGET, victim, CMD_FROM_AI );
+	return r == ATTACKRESULT_POSSIBLE || r == ATTACKRESULT_POSSIBLE_AFTER_MOVING;
+}
+
+static ZH2TargetTier zh2TargetTier( const Object *me, const Object *enemy )
+{
+	if (enemy->isDisabled())
+		return ZH2_TARGET_DISABLED;
+	if (zh2CanHit( enemy, me ))
+		return ZH2_TARGET_THREAT;
+
+	// garrisons and fire ports: the building or vehicle is unarmed, the people inside shoot
+	const ContainModuleInterface *contain = enemy->getContain();
+	if (contain && contain->getContainCount() > 0 && contain->isPassengerAllowedToFire())
+	{
+		const ContainedItemsList *items = contain->getContainedItemsList();
+		if (items)
+		{
+			for (ContainedItemsList::const_iterator it = items->begin(); it != items->end(); ++it)
+			{
+				if (*it && !(*it)->isDisabled() && zh2CanHit( *it, me ))
+					return ZH2_TARGET_THREAT;
+			}
+		}
+	}
+	return ZH2_TARGET_HARMLESS;
+}
+
+static Object *zh2PickBest( const Object *me, SimpleObjectIterator *iter )
+{
+	MemoryPoolObjectHolder holder( iter );
+
+	Object *best = nullptr;
+	Int bestTier = -1;
+	for (Object *enemy = iter->first(); enemy; enemy = iter->next())
+	{
+		const Int tier = zh2TargetTier( me, enemy );
+		if (tier > bestTier)	// near to far: the first of each tier is its closest
+		{
+			best = enemy;
+			bestTier = tier;
+			if (tier == ZH2_TARGET_THREAT)
+				break;
+		}
+	}
+	return best;
+}
+
+Object *zh2FindBestEnemy( const Object *me, Real range, PartitionFilter **filters )
+{
+	return zh2PickBest( me, ThePartitionManager->iterateObjectsInRange( me, range, FROM_BOUNDINGSPHERE_2D, filters, ITER_SORTED_NEAR_TO_FAR ) );
+}
+
+Object *zh2FindBestGuardTarget( const Object *me, const Coord3D *guardPos, Real range, PartitionFilter **filters )
+{
+	return zh2PickBest( me, ThePartitionManager->iterateObjectsInRange( guardPos, range, FROM_CENTER_2D, filters, ITER_SORTED_NEAR_TO_FAR ) );
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool zh2AttackMoveMayTarget( const Object *me, const Object *other )
+{
+	if (!zh2SmartTargeting())
+		return FALSE;
+	if (!other->testScriptStatusBit( OBJECT_STATUS_SCRIPT_TARGETABLE ))
+		return FALSE;
+	if (me->getRelationship( other ) == ALLIES)
+		return FALSE;
+	const AIUpdateInterface *ai = me->getAI();
+	return ai && ai->getCurrentStateID() == AI_ATTACK_MOVE_TO;
 }

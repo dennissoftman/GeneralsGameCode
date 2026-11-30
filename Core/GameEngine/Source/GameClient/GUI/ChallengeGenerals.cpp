@@ -50,21 +50,44 @@ AsciiString getChallengeCompletionKey( const AsciiString& campaignName, Int diff
 	return key;
 }
 
-Int getChallengeGameSpeedFps()
+static Int readGameSpeedFps( const char *key )
 {
 	OptionPreferences pref;
 	Int fallback = TheGlobalData ? TheGlobalData->m_framesPerSecondLimit : LOGICFRAMES_PER_SECOND;
-	Int fps = pref.getInt(ChallengeSpeedKey, fallback);
+	Int fps = pref.getInt(key, fallback);
 	if (fps < LOGICFRAMES_PER_SECOND || fps > 1000)
 		fps = LOGICFRAMES_PER_SECOND;
 	return fps;
 }
 
-void setChallengeGameSpeedFps( Int fps )
+static void writeGameSpeedFps( const char *key, Int fps )
 {
 	OptionPreferences pref;
-	pref.setInt(ChallengeSpeedKey, fps);
+	pref.setInt(key, fps);
 	pref.write();
+}
+
+Int getChallengeGameSpeedFps()
+{
+	return readGameSpeedFps(ChallengeSpeedKey);
+}
+
+void setChallengeGameSpeedFps( Int fps )
+{
+	writeGameSpeedFps(ChallengeSpeedKey, fps);
+}
+
+// ZH2: story campaign speed, chosen in the campaign hub
+static const char *const CampaignSpeedKey = "CampaignGameSpeedFPS";
+
+Int getCampaignGameSpeedFps()
+{
+	return readGameSpeedFps(CampaignSpeedKey);
+}
+
+void setCampaignGameSpeedFps( Int fps )
+{
+	writeGameSpeedFps(CampaignSpeedKey, fps);
 }
 
 Int getDisplayRefreshRate()
@@ -86,13 +109,14 @@ Int getChallengeRenderFps()
 }
 
 static Bool s_challengeSpeedActive = FALSE;	// the render/logic split runs (any single player game)
-static Bool s_challengeSpeedIsChallenge = FALSE;
+enum SpeedOwner { SPEED_OWNER_GAME, SPEED_OWNER_CHALLENGE, SPEED_OWNER_CAMPAIGN };
+static Int s_speedOwner = SPEED_OWNER_GAME;	// who chose the logic rate; a chosen speed wins over script frame caps
 static Bool s_savedLogicTimeScaleEnabled = FALSE;
 static Int s_savedLogicTimeScaleFps = 0;
 static Int s_requestedGameFps = 0;
 
 /// logic at logicFps, render at the display refresh rate (never slower than the logic)
-static void beginGameSpeedSplit( Int logicFps, Bool challenge )
+static void beginGameSpeedSplit( Int logicFps, Int owner )
 {
 	if (logicFps < 1 || logicFps > 1000)
 		logicFps = TheGlobalData->m_framesPerSecondLimit;
@@ -102,7 +126,7 @@ static void beginGameSpeedSplit( Int logicFps, Bool challenge )
 		s_savedLogicTimeScaleFps = TheFramePacer->getLogicTimeScaleFps();
 		s_challengeSpeedActive = TRUE;
 	}
-	s_challengeSpeedIsChallenge = challenge;
+	s_speedOwner = owner;
 	const Int refresh = getDisplayRefreshRate();
 	TheFramePacer->setFramesPerSecondLimit(refresh > logicFps ? refresh : logicFps);
 	TheWritableGlobalData->m_useFpsLimit = TRUE;
@@ -112,7 +136,7 @@ static void beginGameSpeedSplit( Int logicFps, Bool challenge )
 
 void beginChallengeGameSpeed()
 {
-	beginGameSpeedSplit(getChallengeGameSpeedFps(), TRUE);
+	beginGameSpeedSplit(getChallengeGameSpeedFps(), SPEED_OWNER_CHALLENGE);
 }
 
 void setRequestedGameFps( Int fps )
@@ -120,20 +144,25 @@ void setRequestedGameFps( Int fps )
 	s_requestedGameFps = fps;
 }
 
-void beginSinglePlayerGameSpeed( Bool challenge )
+void beginSinglePlayerGameSpeed( Bool challenge, Bool storyCampaign )
 {
 	if (challenge)
 		beginChallengeGameSpeed();
+	else if (storyCampaign)
+		beginGameSpeedSplit(getCampaignGameSpeedFps(), SPEED_OWNER_CAMPAIGN);
 	else
-		beginGameSpeedSplit(s_requestedGameFps > 0 ? s_requestedGameFps : TheGlobalData->m_framesPerSecondLimit, FALSE);
+		beginGameSpeedSplit(s_requestedGameFps > 0 ? s_requestedGameFps : TheGlobalData->m_framesPerSecondLimit, SPEED_OWNER_GAME);
 }
 
 void scriptSetGameSpeedFps( Int fps )
 {
-	if (s_challengeSpeedIsChallenge)
-		beginChallengeGameSpeed();	// the challenge speed owns the logic rate
+	// a speed the player chose owns the logic rate
+	if (s_speedOwner == SPEED_OWNER_CHALLENGE)
+		beginChallengeGameSpeed();
+	else if (s_speedOwner == SPEED_OWNER_CAMPAIGN)
+		beginGameSpeedSplit(getCampaignGameSpeedFps(), SPEED_OWNER_CAMPAIGN);
 	else
-		beginGameSpeedSplit(fps > 0 ? fps : TheGlobalData->m_framesPerSecondLimit, FALSE);
+		beginGameSpeedSplit(fps > 0 ? fps : TheGlobalData->m_framesPerSecondLimit, SPEED_OWNER_GAME);
 }
 
 void endChallengeGameSpeed()

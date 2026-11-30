@@ -163,6 +163,9 @@ enum { CHALLENGE_SPEED_PRESET_COUNT = 4 };
 extern const Int ChallengeSpeedPresetFps[CHALLENGE_SPEED_PRESET_COUNT];
 Int getChallengeGameSpeedFps();
 void setChallengeGameSpeedFps( Int fps );
+// ZH2: remembered game speed for story campaign games (chosen in the campaign hub), same presets
+Int getCampaignGameSpeedFps();
+void setCampaignGameSpeedFps( Int fps );
 
 // ChallengeOps: while a single player challenge game runs, the renderer runs at the display refresh rate
 // and the logic at the chosen game speed (FramePacer logic time scale). Any other game restores the setup.
@@ -171,7 +174,7 @@ Int getChallengeRenderFps();
 void beginChallengeGameSpeed();
 // ZH2: the same split for every single player game (skirmish, campaign)
 void setRequestedGameFps( Int fps );										///< game speed from the new game message, 0 = none
-void beginSinglePlayerGameSpeed( Bool challenge );
+void beginSinglePlayerGameSpeed( Bool challenge, Bool storyCampaign );	///< story campaigns run at the campaign speed
 void scriptSetGameSpeedFps( Int fps );									///< a script frame cap while the split runs
 void endChallengeGameSpeed();
 Bool isChallengeGameSpeedActive();

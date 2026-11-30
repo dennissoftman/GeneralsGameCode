@@ -1,0 +1,106 @@
+# ZH 2.0: developer guide
+
+Everything a fresh session needs to keep working on "Zero Hour 2.0". Merge rules are in `FORK_GUIDELINES.md` (same folder); read both before you change anything.
+
+## 1. Where things live
+
+| What | Where |
+|---|---|
+| Engine fork (git) | `<repo>`, branch `challenge-ops` (the ZH 2.0 trunk), upstream `origin/main` = TheSuperHackers/GeneralsGameCode |
+| Build script | `<dev>\build_zh.ps1`, output `build\vc6-weekly\GeneralsMD\generalszh.exe` |
+| Game folder (not git) | `<game>` |
+| Data mods (in the game folder) | `ChallengeOps_mod\` (Spec Ops screen), `CampaignHub_mod\` (campaign hub), `ZH2_mod\` (packages both into one install) |
+| AI plans | `ZH2_AI_Roadmap.md` in the game folder |
+| Generals (vanilla) install, read by the hub build | `<generals>\` |
+
+## 2. The user and how they work
+
+- They play single player in **Russian** (`00RussianZH.big`, which puts a Russian `generals.csf` at the `Data\English` path), at **4K, 120 Hz**. They also use GenLauncher/GenTool.
+- **Multiplayer compatibility is not a goal.** ZH 2.0 logic changes are gated on `TheNetwork == nullptr` (`zh2SmoothMovement()`, `zh2SmartTargeting()`), so multiplayer keeps retail logic. Replays recorded with retail single player desync.
+- **Preview before replacing anything installed.** That means rendered UI previews (`CampaignHub_mod\preview.py`) and translations shown before they ship.
+- **Install only after the user approves, with the game closed.** Never overwrite the user's `generalszh.exe`: the test exe is `generalszh_test.exe`, and the previous one is kept as `generalszh_test.prev.exe`.
+- **Commit only when asked, locally; never push.**
+- **No off switches** for ZH 2.0 features (see `FORK_GUIDELINES.md` §3). That includes the campaign hub: the user explicitly wants it always on. The only fallback is the hub data missing (no `CampaignHub.wnd`), and then the old menu is used.
+- They like testing in game themselves. If they take over the desktop during automated testing, stop.
+- Naming: the challenge screen is "Spec Ops" / «Спецзадания». Avoid «Спецоперации» (politically loaded).
+- Challenge maps stay scripted: don't strip their scripts or economy when changing AI.
+
+## 3. Build, install, test
+
+### Engine
+- Build: `<dev>\build_zh.ps1`. It occasionally fails transiently, so run it again once before you investigate.
+- **The VC6 ninja build has no header dependency tracking.** After editing a header, delete the `.obj` files of every `.cpp` that includes it (`git grep -l "Header.h" -- '*.cpp'`, objects under `build\vc6-weekly\GeneralsMD\Code\GameEngine\CMakeFiles\z_gameengine.dir\...`). A class layout change needs a full rebuild. After editing a precompiled header, also delete `cmake_pch.cxx.pch`.
+- VC6: no C++11 in compiled code (`CPP_11(...)` macros exist), and a `for (Int i…)` variable stays in scope after the loop.
+- Install: copy the exe to `<game>\generalszh_test.exe` (back up the old one to `generalszh_test.prev.exe` first), then compare hashes.
+- **The exe must run from the game folder.** Run from the build dir, it crashes in `INI::loadFileDirectory`.
+
+### Data
+- `python -I ZH2_mod\package.py` runs every feature's `build.py`, then merges the results into `ZH2_mod\staging\!ZH2.big.staged` and `!00RussianZH2.big.staged`.
+- `python -I ZH2_mod\package.py --install` (game closed) replaces `!ZH2.big` and `!00RussianZH2.big` in the game folder. Afterwards, compare the staged and installed hashes.
+- `!ZH2.big` overrides vanilla files (first file wins; the `!` sorts first). `!00RussianZH2.big` sorts before it, so the Russian strings win.
+- Feature builds read **vanilla** archives only (`WindowZH.big`, `INIZH.big`, `EnglishZH.big`, `00RussianZH.big`), never installed ZH2 files, so nothing gets patched twice.
+- Python from the sandbox: use `-I`. `-I` ignores `PYTHONIOENCODING`, so scripts call `sys.stdout.reconfigure(encoding='utf-8')`.
+
+### Running and debugging
+- Windowed test run: `generalszh_test.exe -win -xres 1280 -yres 720 -quickstart`.
+- Crash info goes to `%USERPROFILE%\Documents\Command and Conquer Generals Zero Hour Data\`: `ReleaseCrashInfo.txt`, `CrashDumps\`, and the user's screenshots in `Screenshots\`.
+- cdb: `C:\Program Files (x86)\Windows Kits\10\Debuggers\x86\cdb.exe`, with symbols from the build dir.
+  - Break on first-chance AV and print the stack: `sxe -c ".echo FIRSTCHANCE_AV;r;kp 40;.echo END" av`. Add `sxe ... eh` for C++ exceptions and `sxd ld`, then `g`.
+  - For a hang, get a non-invasive stack: `cdb -pv -pn generalszh_test.exe -c "~0s;kb 30;qd"`.
+- Screen automation helper from earlier sessions (DPI aware, client coordinates): `gw.ps1` with shot/click. It's in the session scratchpad, so recreate it if it's gone.
+
+## 4. Engine and data gotchas we hit
+
+### WND parser
+- `TEXT = "";` crashes `parseText` (`strtok` returns null). Omit the TEXT line instead.
+- Each child list must end with `ENDALLCHILDREN` before the parent's `END`. Without it, the parser loops forever at end of file.
+- A plain `FONT` size doesn't scale with resolution; a `HEADERTEMPLATE` does. Use templates such as `Arial14Template`, or define your own in `Data\English\HeaderTemplate\*.ini`.
+- Check-like push buttons (`GadgetButtonEnableCheckLike`) draw the "enabled selected" images (enabled image indices 1, 3, 4). Template buttons have none there, so copy the hilite images (0, 5, 6) into them or the selected state disappears.
+
+### Window transitions
+- Defined in `Data\INI\WindowTransitions.ini`. ZH2 ships a patched copy: the hub build appends groups to it.
+- `TransitionGroup::init` looks windows up by name every time a group starts. `ButtonFlashTransition::draw` doesn't null-check `m_win`, so any window a transition names must exist. To get rid of a main-menu window, park it off-screen (-20000); never clear its ID.
+- Screen fade pattern (challenge menu, campaign hub):
+  - The controls live in a `GadgetParent` window that starts hidden.
+  - Two updates later, call `setGroup("<X>Fade")` with a `FULLFADE` group.
+  - On a non-immediate shutdown, `reverse()` the group, then call `shutdownComplete` from Update once the transition and shell animations finish.
+  - `GadgetParent` needs `SYSTEMCALLBACK = "PassMessagesToParentSystem"`.
+
+### Shell and text
+- The shellmap shows behind a menu unless the menu draws an opaque full-screen window. The hub uses none.
+- `GameTextExtra` reads `Data\<lang>\Strings\*.txt` (labels such as `HUB:Title`), and `\n` in a string becomes a line break.
+
+### Client timers
+- `FramePacer::getBaseFrame()` is a ZH2 real-time 30 Hz clock that starts at 1000. It drives move-hint lifetime and flashes. Retail code sometimes relied on the client frame starting at 0: during the first 40 frames it pre-created and hid every move-hint model. With the clock starting at 1000, models are created on demand, so they must start hidden or they're never added to the scene. That was the 2026-11-30 "no move marker" bug (fix in `W3DInGameUI::drawMoveHints`).
+
+### Pathfinding and AI
+- Group moves: `AIGroup::friend_moveVehicleToPos` puts vehicles in lanes along a 6-cell `findGroundPath`.
+- Attack-move: `AIGroup::groupAttackMoveToPosition`.
+- Auto-target choice: `AI::findClosestEnemy`. It is called from `AIUpdateInterface::getNextMoodTarget`.
+
+## 5. What ZH 2.0 has (engine + data)
+
+| Feature | Code | Data / settings |
+|---|---|---|
+| Spec Ops screen (challenge menu reworked): operations on the world map, speed button, completion badges | `ChallengeMenu.cpp`, `ChallengeGenerals.*` | `ChallengeOps_mod` (`ChallengeMenu.wnd`, `ChallengeMode.ini`, header templates, CSF EN and RU). `Options.ini ChallengeGameSpeedFPS`. `SkirmishStats.ini ChallengeComplete_<campaign>_<diff>` |
+| Nation Tour (pick a nation, generals are your lives, Leang is the finale) | `ChallengeTour.*` and tour mode in `ChallengeMenu.cpp` | `TOUR_<GENERAL>` campaigns, `TOUR:*` strings (RU «Поход»). State in `SpecOpsTour.ini` |
+| Game speed presets 1.0/1.2/1.5/2.0× (30/36/45/60 logic FPS; rendering stays at the display refresh rate) | `ChallengeGenerals.cpp` (`beginSinglePlayerGameSpeed`, speed owner), FramePacer time scale | `ChallengeGameSpeedFPS`, `CampaignGameSpeedFPS` |
+| Camera heights | | `Options.ini CameraDefaultHeight`/`CameraMaxHeight` (310/520) |
+| Terrain window fits the camera: retail built terrain only in a 129×129-cell window, cut off on wide screens and with a high camera. Now sized from the camera's ground footprint (grows only, per map) | `ZH2TerrainView.*` (Core/GameEngineDevice), hook in `W3DView::updateTerrain` | |
+| Native refresh rate rendering in all single-player games | engine | |
+| Fair skirmish AI money: script gifts blocked, build grants turned into loans | `ZH2AI.*` | |
+| Smoother tank movement (no stop-and-wiggle before driving off) | `ZH2Movement.*`, hooks in `Locomotor.cpp`, `AIUpdate.cpp` | |
+| Group lanes: lanes as wide as the vehicles, 3 lanes for 6+ vehicles. Attack-move spreads into a wide front | `ZH2Movement.*`, hooks in `AIGroup.cpp` | |
+| Vehicles drive through friendly infantry instead of stopping behind soldiers who are walking, shooting or busy (retail only moved idle ones aside) | `ZH2Pathfind.h` (Core), hook in `Pathfinder::checkForMovement` | |
+| Smart auto-targeting: enemies that can hit us first, harmless ones next, disabled ones (EMP, unpowered) last | `ZH2AI.*`, hooks in `AI.cpp` (`findClosestEnemy`) and `AIGuard.cpp` (Guard used its own closest-to-the-guard-point search) | |
+| Attack-move also auto-targets neutral objects a mission flags "player targetable" (e.g. civilians in a GLA mission); idle units still ignore them | `zh2AttackMoveMayTarget` in `ZH2AI.*`, hook in `PartitionFilterLiveMapEnemies` (`AI.cpp`) | |
+| Campaign hub: one "Campaigns" button (all three faction emblems animate); tabs for every campaign in story order; mission list with locked briefings; difficulty and speed; per-profile progress; the Generals campaigns playable inside ZH | `CampaignHubMenu.cpp`, `CampaignProgress.h`, hooks in `MainMenu.cpp` | `CampaignHub_mod` (`CampaignHub.wnd`, Generals campaign/speech/video INI, `Strings\CampaignHub.txt`, patched `WindowTransitions.ini`). Progress in `CampaignProgress.ini`: `<campaign>.<mission>` = best difficulty, `<campaign>.<mission>.time<difficulty>` = best in-game time (logic frames). The score screen shows the mission time / "New record" in `ScoreScreen.wnd:ZH2RecordText` (a label the hub build adds to `ScoreScreen.wnd`) |
+
+The "story order" of the hub tabs is Generals China, GLA, USA, then Zero Hour USA, GLA, China.
+
+## 6. Ideas and open items
+- Nation Tour v1 has not been playtested. The original vision adds pick/counterpick of generals (draft 1 of 2, or a thematic counter), a saved RNG seed, and "real decisions". The user wants Juhziz (`GC_DemolitionGeneral`) used as an enemy.
+- `ChallengeMenu.cpp` hard-codes 12 general slots, and the enemy is found by persona BioName, so every enemy must also be a player persona.
+- Possible clean-up: move the Nation Tour UI out of `ChallengeMenu.cpp` into its own file.
+- Mid-attack retargeting (dropping a harmless target when a threat appears) isn't done. Only the next target choice is smart.
+- Group lanes and the attack-move front have not been verified in game yet (2026-11-30).

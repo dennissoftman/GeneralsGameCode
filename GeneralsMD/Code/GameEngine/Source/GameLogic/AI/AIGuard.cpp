@@ -52,6 +52,7 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/PolygonTrigger.h"
+#include "GameLogic/ZH2AI.h"	// ZH2: guard uses the smart target ranking
 
 const Real CLOSE_ENOUGH = (25.0f);
 
@@ -300,7 +301,11 @@ Bool AIGuardMachine::lookForInnerTarget()
 // just ask for that; the above has to find ALL objects in range, but we ignore all
 // but the first (closest).
 //
-	Object* target = ThePartitionManager->getClosestObject(&pos, visionRange, FROM_CENTER_2D, filters);
+	Object* target = nullptr;
+	if (zh2SmartTargeting() && !owner->getTemplate()->isEnterGuard())	// ZH2: same target ranking as attack-move
+		target = zh2FindBestGuardTarget(owner, &pos, visionRange, filters);
+	else
+		target = ThePartitionManager->getClosestObject(&pos, visionRange, FROM_CENTER_2D, filters);
 	if (target)
 	{
 		setNemesisID(target->getID());

@@ -1,6 +1,7 @@
 # ZH 2.0 fork of GeneralsGameCode
 
 This checkout is a personal fork ("Zero Hour 2.0") that keeps merging upstream TheSuperHackers/GeneralsGameCode.
+Start with `ZH2/DEVELOPMENT.md`: project layout, the user's preferences, build/install/debug steps, known engine gotchas and the feature list.
 Before changing code, read and follow `ZH2/FORK_GUIDELINES.md`. In short:
 - logic goes in new files; upstream files only get short hooks tagged `// ZH2:`
 - never reformat upstream code

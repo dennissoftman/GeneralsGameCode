@@ -85,6 +85,7 @@
 #include "W3DDevice/GameClient/W3DDisplay.h"
 #include "W3DDevice/GameClient/W3DScene.h"
 #include "W3DDevice/GameClient/W3DView.h"
+#include "W3DDevice/GameClient/ZH2TerrainView.h"	// ZH2: terrain window fits the camera
 #include "d3dx8math.h"
 #include "W3DDevice/GameClient/W3DShaderManager.h"
 #include "W3DDevice/GameClient/Module/W3DModelDraw.h"
@@ -3750,6 +3751,8 @@ void W3DView::updateTerrain()
 
 	if (getDesiredTerrainDrawSize(drawSize))
 	{
+		if (!TheGlobalData->m_drawEntireTerrain)	// ZH2: wide screens and high cameras see past the default window
+			zh2FitTerrainDrawSize(m_3DCamera, Vector3(m_pos.x, m_pos.y, m_pos.z), TheTerrainRenderObject->getMap(), drawSize);
 		TheTerrainRenderObject->setTerrainDrawSize(drawSize.x, drawSize.y);
 	}
 
