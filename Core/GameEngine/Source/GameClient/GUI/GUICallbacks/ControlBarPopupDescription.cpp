@@ -91,6 +91,7 @@
 #include "GameLogic/Module/OverchargeBehavior.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/ScriptEngine.h"
+#include "GameLogic/ZH2PowerCost.h"	// ZH2: paid special powers
 
 #include "GameNetwork/NetworkInterface.h"
 
@@ -598,6 +599,7 @@ void ControlBar::populateBuildTooltipLayout( const CommandButton *commandButton,
 		}
 
 	}
+	zh2AddSpecialPowerCostToTooltip( commandButton, player, costToBuild, cost, descrip );	// ZH2: paid special powers
 	GameWindow *win = TheWindowManager->winGetWindowFromId(m_buildToolTipLayout->getFirstWindow(), TheNameKeyGenerator->nameToKey("ControlBarPopupDescription.wnd:StaticTextName"));
 	if(win)
 	{

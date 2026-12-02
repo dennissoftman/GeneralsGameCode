@@ -60,6 +60,7 @@
 #include "GameClient/Color.h"
 #include "GameClient/Display.h"
 #include "GameClient/TerrainVisual.h"
+#include "GameLogic/ZH2PowerCost.h"	// ZH2: skirmish AI scripts for paid powers
 
 #include "GameNetwork/FirewallHelper.h"
 
@@ -1310,7 +1311,7 @@ UnsignedInt GlobalData::generateExeCRC()
 		exeCRC.computeCRC( &version, sizeof(UnsignedInt) );
 	}
 	// Add in MP scripts to the EXE CRC, since the game will go out of sync if they change
-	fp = TheFileSystem->openFile("Data\\Scripts\\SkirmishScripts.scb", File::READ | File::BINARY);
+	fp = TheFileSystem->openFile(zh2SkirmishScriptsPath(), File::READ | File::BINARY);	// ZH2: was "Data\\Scripts\\SkirmishScripts.scb"
 	if (fp != nullptr) {
 		unsigned char crcBlock[blockSize];
 		Int amtRead = 0;

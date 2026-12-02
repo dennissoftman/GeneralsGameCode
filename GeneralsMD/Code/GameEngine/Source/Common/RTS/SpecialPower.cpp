@@ -36,6 +36,7 @@
 #include "Common/SpecialPower.h"
 #include "GameLogic/Object.h"
 #include "Common/BitFlagsIO.h"
+#include "GameLogic/ZH2PowerCost.h"	// ZH2: paid special powers
 
 
 // GLOBAL /////////////////////////////////////////////////////////////////////////////////////////
@@ -204,6 +205,7 @@ void SpecialPowerStore::parseSpecialPowerDefinition( INI *ini )
 	{ "RadiusCursorRadius",				INI::parseReal,										nullptr,	offsetof( SpecialPowerTemplate, m_radiusCursorRadius ) },
 	{ "ShortcutPower",						INI::parseBool,										nullptr, offsetof( SpecialPowerTemplate, m_shortcutPower ) },
 	{ "AcademyClassify",					INI::parseIndexList,			TheAcademyClassificationTypeNames, offsetof( SpecialPowerTemplate, m_academyClassificationType ) },
+	{ "ZH2Cost",									zh2ParsePowerCost,								nullptr, 0 },	// ZH2: paid special powers
 	{ nullptr,	nullptr, nullptr,	0 }
 
 };
