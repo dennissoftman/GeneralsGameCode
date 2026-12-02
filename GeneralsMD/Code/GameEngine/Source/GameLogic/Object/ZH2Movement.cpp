@@ -8,7 +8,6 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/Module/AIUpdate.h"
-#include "GameNetwork/NetworkInterface.h"
 
 #include <algorithm>
 #include <vector>
@@ -16,7 +15,7 @@
 //-------------------------------------------------------------------------------------------------
 Bool zh2SmoothMovement()
 {
-	return TheNetwork == nullptr;
+	return TRUE;	// every game, multiplayer too (LAN only between identical builds: ZH2NetworkTag.h)
 }
 
 //-------------------------------------------------------------------------------------------------

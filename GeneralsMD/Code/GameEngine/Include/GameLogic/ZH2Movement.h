@@ -5,8 +5,8 @@ class Object;
 class AIGroup;
 enum CommandSourceType CPP_11(: Int);
 
-// True when the ZH2 movement changes apply: every game without a network (campaign, skirmish,
-// Spec Ops). Multiplayer keeps the retail logic so it stays CRC compatible.
+// True when the ZH2 movement changes apply: every game, multiplayer included. ZH 2.0 is not
+// compatible with retail in multiplayer; LAN games only list identical builds (ZH2NetworkTag.h).
 Bool zh2SmoothMovement();
 
 // Treads: forward speed to aim for while steering towards goalPos.

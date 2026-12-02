@@ -32,6 +32,7 @@
 #include "GameClient/GameText.h"
 #include "GameClient/GadgetListBox.h"
 #include "GameNetwork/LANGameInfo.h"
+#include "GameNetwork/ZH2NetworkTag.h"	// ZH2
 #include "GameNetwork/LANAPICallbacks.h"
 #include "Common/MultiplayerSettings.h"
 #include "WWLib/strtok_r.h"
@@ -252,6 +253,8 @@ Bool ParseGameOptionsString(LANGameInfo *game, AsciiString options)
 {
 	if (!TheLAN || !game)
 		return false;
+	if (!zh2HasMatchingNetworkTag(options))
+		return false;	// ZH2: retail or another ZH 2.0 build: the game logic differs, it would desync
 
 	Int oldLocalSlotNum = (game->isInGame()) ? game->getLocalSlotNum() : -1;
 	Bool wasInGame = oldLocalSlotNum >= 0;

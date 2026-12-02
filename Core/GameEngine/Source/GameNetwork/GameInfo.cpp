@@ -43,6 +43,7 @@
 #include "GameNetwork/GameSpy/StagingRoomGameInfo.h"
 #include "GameNetwork/LANAPI.h"						// for testing packet size
 #include "GameNetwork/LANAPICallbacks.h"	// for testing packet size
+#include "GameNetwork/ZH2NetworkTag.h"	// ZH2
 #include "WWLib/strtok_r.h"
 #include "WWLib/utf8.h"
 
@@ -1053,6 +1054,7 @@ static AsciiString buildGameInfoAsciiString(const GameInfo& game, const AsciiStr
 		optionsString.concat(str);
 	}
 	optionsString.concat(';');
+	optionsString.concat(zh2NetworkTagOption());	// ZH2: build tag, only identical ZH 2.0 builds play LAN games together
 
 	return optionsString;
 }
@@ -1163,6 +1165,8 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 			break;
 		}
 
+		if (key.compare("Z2") == 0)
+			continue;	// ZH2: build tag, checked by the LAN code (zh2HasMatchingNetworkTag)
 		if (key.compare("US") == 0)
 		{
 			useStats = atoi(val.str());

@@ -64,7 +64,7 @@ ZH2MoneyGrant zh2ClassifyScriptMoneyGrant( Player *player, Int money )
 {
 	if (money <= 0 || player == nullptr || !player->isSkirmishAIPlayer())
 		return ZH2_GRANT_ALLOW;
-	if (TheCampaignManager && TheCampaignManager->getCurrentCampaign())
+	if (TheGameLogic->getGameMode() == GAME_SINGLE_PLAYER)
 		return ZH2_GRANT_ALLOW;	// campaign and Generals' Challenge / Spec Ops maps keep their scripted economy
 	const Script *script = s_executingScript;
 	const char *name = script ? script->getName().str() : "";
@@ -106,7 +106,7 @@ UnsignedInt zh2RepayAIDebt( Int playerIndex, UnsignedInt amount )
 //-------------------------------------------------------------------------------------------------
 Bool zh2SmartTargeting()
 {
-	return zh2SmoothMovement();	// every game without a network; multiplayer keeps retail targeting
+	return zh2SmoothMovement();	// every game, multiplayer included
 }
 
 enum ZH2TargetTier
@@ -267,8 +267,10 @@ enum
 static Bool zh2FairKnowledgeGame()
 {
 	if (!zh2SmartTargeting())
-		return FALSE;	// multiplayer keeps retail
-	return !(TheCampaignManager && TheCampaignManager->getCurrentCampaign());	// campaign and challenge maps are scripted
+		return FALSE;
+	// Campaign and challenge maps (GAME_SINGLE_PLAYER) are scripted. The game mode is the same on every
+	// machine; TheCampaignManager can keep a campaign from an earlier single-player game.
+	return TheGameLogic->getGameMode() != GAME_SINGLE_PLAYER;
 }
 
 Bool zh2AIUsesFairKnowledge( Player *observer, const Player *other )

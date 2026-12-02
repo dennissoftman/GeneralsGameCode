@@ -1184,6 +1184,12 @@ list(APPEND GAMEENGINE_SRC
     Source/GameClient/GameTextExtra.cpp
 )
 
+# ZH2: LAN games only between identical ZH 2.0 builds
+list(APPEND GAMEENGINE_SRC
+    Include/GameNetwork/ZH2NetworkTag.h
+    Source/GameNetwork/ZH2NetworkTag.cpp
+)
+
 
 add_library(corei_gameengine_private INTERFACE)
 add_library(corei_gameengine_public INTERFACE)

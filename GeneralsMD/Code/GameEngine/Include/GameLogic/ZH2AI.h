@@ -73,7 +73,7 @@ Bool zh2AttackMoveMayTarget( const Object *me, const Object *other );
 // Retail read the human's whole army through the shroud: script conditions counted every tank and
 // superweapon to pick counters, superweapons aimed at the richest spot the AI had never seen, hunt
 // teams drove to the closest enemy anywhere on the map, and expansions checked for unseen enemies.
-// Now, for a skirmish AI in a game without network (not campaign or challenge maps):
+// Now, for a skirmish AI (skirmish and LAN games, not campaign or challenge maps):
 // - positions: the AI knows an enemy object while it sees it, and a building it saw before
 //   (the same ghost buildings the human sees under fog);
 // - numbers ("does the enemy have 15 tanks"): it also remembers units it saw in the last 2 minutes;
