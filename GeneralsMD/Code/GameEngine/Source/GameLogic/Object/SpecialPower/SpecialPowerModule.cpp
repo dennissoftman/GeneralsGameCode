@@ -53,6 +53,7 @@
 #include "GameClient/Eva.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/ControlBar.h"
+#include "GameLogic/ZH2PowerCost.h"	// ZH2: paid special powers
 
 
 
@@ -501,6 +502,10 @@ Bool SpecialPowerModule::initiateIntentToDoSpecialPower( const Object *targetObj
 	}
 #endif
 
+	// ZH2: paid special powers, charged when the power is used
+	if( valid || !getSpecialPowerModuleData()->m_updateModuleStartsAttack )
+		zh2PayForSpecialPower( getObject(), getSpecialPowerModuleData()->m_specialPowerTemplate );
+
 	getObject()->getControllingPlayer()->getAcademyStats()->recordSpecialPowerUsed( getSpecialPowerModuleData()->m_specialPowerTemplate );
 
 	//If we depend on our update module to trigger the special power, make sure we have the
@@ -715,6 +720,10 @@ Bool SpecialPowerModule::canDoSpecialPower() const
 	if (getObject()->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION))
 		return false;
 #endif
+
+	// ZH2: paid special powers can't be used without the money
+	if (!zh2PowerCostAllows(getObject(), getSpecialPowerModuleData()->m_specialPowerTemplate))
+		return false;
 
 	return true;
 }

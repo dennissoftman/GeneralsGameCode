@@ -89,6 +89,7 @@
 #include "GameLogic/Weapon.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameLogic/AIPathfind.h"
+#include "GameLogic/ZH2PowerCost.h"	// ZH2: paid special powers
 
 
 // Kind of hacky, but we need to dance on the guts of the terrain.
@@ -4256,6 +4257,10 @@ void ScriptActions::doSkirmishFireSpecialPowerAtMostCost( const AsciiString &pla
 	if (pPlayer==nullptr)
 		return;
 
+	// ZH2: paid special powers, the AI only fires what it can pay for
+	if (!zh2CanAffordSpecialPower(pPlayer, power))
+		return;
+
 
 	for (it = pPlayer->getPlayerTeams()->begin(); it != pPlayer->getPlayerTeams()->end(); ++it)
 	{
@@ -6624,6 +6629,7 @@ void ScriptActions::doNamedSetTrainHeld( const AsciiString &locoName, const Bool
 //-------------------------------------------------------------------------------------------------
 void ScriptActions::executeAction( ScriptAction *pAction )
 {
+	ZH2ScriptPowerScope zh2PowerScope;	// ZH2: mission-script powers stay free
 	switch (pAction->getActionType()) {
 		default:
 			DEBUG_CRASH(("Unknown ScriptAction type %d", pAction->getActionType())); return;

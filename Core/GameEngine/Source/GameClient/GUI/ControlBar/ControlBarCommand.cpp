@@ -58,6 +58,7 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetPushButton.h"
+#include "GameLogic/ZH2PowerCost.h"	// ZH2: paid special powers
 
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -1436,6 +1437,10 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 					return COMMAND_ACTIVE;
 				}
 			}
+
+			// ZH2: a ready paid power the player can't afford is greyed, like an unaffordable unit
+			if( mod && !zh2CanAffordSpecialPower( player, command->getSpecialPowerTemplate() ) )
+				return COMMAND_RESTRICTED;
 
 			break;
 		}
