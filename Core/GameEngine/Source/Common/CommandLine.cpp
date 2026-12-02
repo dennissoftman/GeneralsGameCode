@@ -36,6 +36,7 @@
 #include "GameClient/GameText.h"
 #include "GameNetwork/NetworkDefs.h"
 #include "Common/MapLoadTest.h" // ZH2: -mapLoadTest
+#include "Common/ZH2MatchRunner.h" // ZH2: -zh2match
 
 
 
@@ -1190,6 +1191,9 @@ static CommandLineParam paramsForStartup[] =
 	// (If you have 4 cores, call it with -jobs 4)
 	// If you do not call this, all replays will be simulated in sequence in the same process.
 	{ "-jobs", parseJobs },
+
+	// ZH2: headless AI-vs-AI skirmish match, see ZH2MatchRunner.h
+	{ "-zh2match", parseZH2Match },
 
 	// TheSuperHackers @feature CryoTheRenegade 14/08/2026
 	// Use the current working directory as provided by the OS, or an explicit path.

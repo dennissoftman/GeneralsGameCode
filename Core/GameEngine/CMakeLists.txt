@@ -1181,6 +1181,8 @@ list(APPEND GAMEENGINE_SRC
     Include/Common/MapLoadTest.h
     Include/GameClient/GameTextExtra.h
     Source/Common/MapLoadTest.cpp
+    Include/Common/ZH2MatchRunner.h
+    Source/Common/ZH2MatchRunner.cpp
     Source/GameClient/GameTextExtra.cpp
 )
 
