@@ -59,6 +59,7 @@
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/Scripts.h"
 #include "GameLogic/VictoryConditions.h"
+#include "GameLogic/ZH2AI.h"	// ZH2
 
 
 class ObjectTypesTemp
@@ -440,6 +441,11 @@ Bool ScriptConditions::evaluatePlayerHasUnitTypeInArea(Condition *pCondition, Pa
 	if (!pPlayer) {
 		return false;
 	}
+	// ZH2: the skirmish AI counts only the enemy objects it sees. Never cached: that changes all the time.
+	Player *zh2Observer = TheScriptEngine->getCurrentPlayer();
+	const Bool zh2Fair = zh2AIUsesFairKnowledge(zh2Observer, pPlayer);
+	if (zh2Fair)
+		pCondition->setCustomData(0);
 	Player::PlayerTeamList::const_iterator it;
 	Bool anyChanges = false;
 
@@ -484,6 +490,8 @@ Bool ScriptConditions::evaluatePlayerHasUnitTypeInArea(Condition *pCondition, Pa
 				if (!pObj) {
 					continue;
 				}
+				if (zh2Fair && !zh2AIKnowsObjectNow(zh2Observer, pObj))
+					continue;	// ZH2
 
 				if (types.m_types->isInSet(pObj->getTemplate())) {
 					if (pObj->isInside(pTrig)) {
@@ -1783,6 +1791,12 @@ Bool ScriptConditions::evaluateMultiplayerPlayerDefeat()
 //-------------------------------------------------------------------------------------------------
 Bool ScriptConditions::evaluatePlayerUnitCondition(Condition *pCondition, Parameter *pPlayerParm, Parameter *pComparisonParm, Parameter *pCountParm, Parameter *pUnitTypeParm)
 {
+	// ZH2: the skirmish AI counts only enemy objects it has seen (units: within the last 2 minutes).
+	// Never cached: that changes without objects being added or removed.
+	Player *zh2Observer = TheScriptEngine->getCurrentPlayer();
+	const Bool zh2Fair = zh2AIUsesFairKnowledge(zh2Observer, playerFromParam(pPlayerParm));
+	if (zh2Fair)
+		pCondition->setCustomData(0);
 	if (pCondition->getCustomData()!=0)
 	{
 		// We have a cached value.
@@ -1820,6 +1834,8 @@ Bool ScriptConditions::evaluatePlayerUnitCondition(Condition *pCondition, Parame
 		pPlayer->countObjectsByThingTemplate(numObjs, &(*templates.begin()), false, &(*counts.begin()));
 		count = rts::sum(counts);
 	}
+	if (zh2Fair && numObjs > 0)
+		count = zh2CountRememberedObjects(zh2Observer, pPlayer, numObjs, &(*templates.begin()));	// ZH2
 
 	Bool comparison = false;
 	switch (pComparisonParm->getInt())
@@ -2125,6 +2141,11 @@ Bool ScriptConditions::evaluateSkirmishValueInArea(Condition *pCondition, Parame
 	if (!pTrig) {
 		return false;
 	}
+	// ZH2: the skirmish AI values only the enemy objects it sees. Never cached: that changes all the time.
+	Player *zh2Observer = TheScriptEngine->getCurrentPlayer();
+	const Bool zh2Fair = zh2AIUsesFairKnowledge(zh2Observer, player);
+	if (zh2Fair)
+		pCondition->setCustomData(0);
 
 	Player::PlayerTeamList::const_iterator it;
 	Bool anyChanges = false;
@@ -2163,6 +2184,8 @@ Bool ScriptConditions::evaluateSkirmishValueInArea(Condition *pCondition, Parame
 				if (!pObj) {
 					continue;
 				}
+				if (zh2Fair && !zh2AIKnowsObjectNow(zh2Observer, pObj))
+					continue;	// ZH2
 				if (!pObj->isKindOf(KINDOF_INERT) && pObj->isInside(pTrig)) {
 					if (!pObj->isEffectivelyDead()) {
 						const ThingTemplate *tt = pObj->getTemplate();

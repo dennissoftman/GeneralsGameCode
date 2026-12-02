@@ -2220,6 +2220,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	else
 		endChallengeGameSpeed();
 	zh2ResetAIDebts();	// ZH2
+	zh2ResetAIKnowledge();	// ZH2
 
 	updateLoadProgress(LOAD_PROGRESS_END);
 
@@ -3920,6 +3921,7 @@ void GameLogic::update()
 	{
 		TheAI->UPDATE();
 	}
+	zh2UpdateAIKnowledge();	// ZH2: what each skirmish AI has seen
 
 	// production updates
 	{

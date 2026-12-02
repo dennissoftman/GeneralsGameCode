@@ -68,6 +68,7 @@
 #include "GameLogic/Module/JetAIUpdate.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/StealthUpdate.h"
+#include "GameLogic/ZH2AI.h"	// ZH2
 
 
 static Bool cannotPossiblyAttackObject( State *thisState, void* userData );
@@ -7250,6 +7251,8 @@ StateReturnType AIHuntState::update()
 		else
 		{
 			// do NOT do line of sight check - we want to find everything
+			victim = zh2FairHuntVictim( owner, info );	// ZH2: the skirmish AI hunts what it has seen, else scouts the enemy base
+			if (victim == nullptr)	// ZH2
 			victim = TheAI->findClosestEnemy( owner, 9999.9f, AI::CAN_ATTACK, info );
 			if (victim==nullptr && owner->getControllingPlayer() && owner->getControllingPlayer()->getUnitsShouldHunt()) {
 				// If we are doing an all hunt, try hunting without the attack priority info. jba.

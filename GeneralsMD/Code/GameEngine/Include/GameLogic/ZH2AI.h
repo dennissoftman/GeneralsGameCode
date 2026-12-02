@@ -50,3 +50,41 @@ Object *zh2FindBestGuardTarget( const Object *me, const Coord3D *guardPos, Real 
 /// Retail let you order an attack on them, but attack-move never picked them, because auto-targeting
 /// takes enemies only. True when `me` is attack-moving and `other` is such a non-allied targetable object.
 Bool zh2AttackMoveMayTarget( const Object *me, const Object *other );
+
+//-------------------------------------------------------------------------------------------------
+// ZH2: the skirmish AI only knows what it has seen (no map hack). See ZH2_AI_Roadmap.md, Phase 0.
+// Retail read the human's whole army through the shroud: script conditions counted every tank and
+// superweapon to pick counters, superweapons aimed at the richest spot the AI had never seen, hunt
+// teams drove to the closest enemy anywhere on the map, and expansions checked for unseen enemies.
+// Now, for a skirmish AI in a game without network (not campaign or challenge maps):
+// - positions: the AI knows an enemy object while it sees it, and a building it saw before
+//   (the same ghost buildings the human sees under fog);
+// - numbers ("does the enemy have 15 tanks"): it also remembers units it saw in the last 2 minutes;
+// - enemy start positions are public on skirmish maps: blind superweapon shots and hunts go there.
+//-------------------------------------------------------------------------------------------------
+class AttackPriorityInfo;
+class SpecialPowerTemplate;
+class ThingTemplate;
+
+/// The rules above apply: `observer` is a skirmish AI and `other` is its enemy.
+Bool zh2AIUsesFairKnowledge( Player *observer, const Player *other );
+/// `observer` sees `obj` now or saw the building before (it shows as a ghost under fog).
+Bool zh2AIKnowsObjectNow( Player *observer, const Object *obj );
+/// zh2AIKnowsObjectNow, or a unit `observer` saw within the last 2 minutes, or a superweapon (their
+/// countdowns are on everyone's screen). For counts, not positions.
+Bool zh2AIRemembersObject( Player *observer, const Object *obj );
+/// Each logic frame: lets every skirmish AI look around (records the units and buildings it sees).
+void zh2UpdateAIKnowledge();
+/// Forget everything (new or loaded game).
+void zh2ResetAIKnowledge();
+/// Count `owner`'s objects of the given templates that `observer` remembers (as Player::countObjectsByThingTemplate).
+Int zh2CountRememberedObjects( Player *observer, const Player *owner, Int numTemplates, const ThingTemplate * const *templates );
+/// Superweapon / general's power target for the skirmish AI: the most valuable spot among what it
+/// knows, or the enemy start position if it knows nothing there. FALSE = rules don't apply, use retail.
+Bool zh2FairSuperweaponTarget( Player *ai, const SpecialPowerTemplate *power, Coord3D *retPos, Int playerNdx, Real weaponRadius, Bool *found );
+/// Hunt target for a skirmish AI unit: the closest enemy it knows, else the enemy closest to an enemy
+/// start position (scouting the base). nullptr = rules don't apply or nothing to attack: use retail.
+Object *zh2FairHuntVictim( Object *owner, const AttackPriorityInfo *info );
+/// A partition filter for zh2AIKnowsObjectNow (objects of non-enemies always pass), or nullptr when
+/// the rules don't apply to `observer`. One shared instance: finish using it before asking again.
+PartitionFilter *zh2KnownToFilter( Player *observer );

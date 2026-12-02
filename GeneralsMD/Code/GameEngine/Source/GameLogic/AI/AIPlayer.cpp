@@ -61,6 +61,7 @@
 #include "GameLogic/Module/SupplyTruckAIUpdate.h"
 #include "GameLogic/Module/SupplyWarehouseDockUpdate.h"
 #include "GameLogic/PartitionManager.h"
+#include "GameLogic/ZH2AI.h"	// ZH2
 
 
 #define SUPPLY_CENTER_CLOSE_DIST (20*PATHFIND_CELL_SIZE_F)
@@ -1045,6 +1046,9 @@ Bool AIPlayer::isLocationSafe(const Coord3D *pos, const ThingTemplate *tthing )
 	filters[numFilters++] = &filterInsignificant;
 	filters[numFilters++] = &filterHarvesters;
 	filters[numFilters++] = &filterDozer;
+	PartitionFilter *zh2FilterKnown = zh2KnownToFilter(m_player);	// ZH2: only enemies the skirmish AI has seen
+	if (zh2FilterKnown)
+		filters[numFilters++] = zh2FilterKnown;
 	filters[numFilters] = nullptr;
 
 	Object *enemy = ThePartitionManager->getClosestObject(  pos, radius, FROM_BOUNDINGSPHERE_2D, filters );
@@ -1173,6 +1177,9 @@ void AIPlayer::onUnitProduced( Object *factory, Object *unit )
  */
 Bool AIPlayer::computeSuperweaponTarget(const SpecialPowerTemplate *power, Coord3D *retPos, Int playerNdx, Real weaponRadius)
 {
+	Bool zh2Found;	// ZH2: the skirmish AI aims only at what it has seen (or blind at the enemy start)
+	if (zh2FairSuperweaponTarget(m_player, power, retPos, playerNdx, weaponRadius, &zh2Found))
+		return zh2Found;
 
   Bool success = FALSE;
 

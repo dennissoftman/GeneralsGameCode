@@ -30,6 +30,13 @@
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/AIStateMachine.h"
+#include "GameLogic/GameLogic.h"
+#include "Common/PlayerList.h"
+#include "Common/SpecialPower.h"
+#include "Common/Team.h"
+#include "Common/ThingTemplate.h"
+#include "GameLogic/TerrainLogic.h"
+#include "GameLogic/AIPathfind.h"
 
 static const Script *s_executingScript = nullptr;
 static UnsignedInt s_aiDebt[MAX_PLAYER_COUNT];
@@ -180,4 +187,416 @@ Bool zh2AttackMoveMayTarget( const Object *me, const Object *other )
 		return FALSE;
 	const AIUpdateInterface *ai = me->getAI();
 	return ai && ai->getCurrentStateID() == AI_ATTACK_MOVE_TO;
+}
+
+//-------------------------------------------------------------------------------------------------
+// ZH2: the skirmish AI only knows what it has seen. See ZH2AI.h.
+//-------------------------------------------------------------------------------------------------
+typedef std::map<ObjectID, UnsignedInt> ZH2SightingMap;
+// enemy unit -> last frame seen, per AI player. Allocated on first use: a static std::map would
+// allocate before the engine's memory manager exists.
+static ZH2SightingMap *s_sightings[MAX_PLAYER_COUNT];
+
+enum
+{
+	ZH2_AI_LOOK_INTERVAL = LOGICFRAMES_PER_SECOND / 2,
+	ZH2_AI_MEMORY_FRAMES = 120 * LOGICFRAMES_PER_SECOND
+};
+
+static Bool zh2FairKnowledgeGame()
+{
+	if (!zh2SmartTargeting())
+		return FALSE;	// multiplayer keeps retail
+	return !(TheCampaignManager && TheCampaignManager->getCurrentCampaign());	// campaign and challenge maps are scripted
+}
+
+Bool zh2AIUsesFairKnowledge( Player *observer, const Player *other )
+{
+	if (observer == nullptr || other == nullptr || observer == other)
+		return FALSE;
+	if (!observer->isSkirmishAIPlayer() || !zh2FairKnowledgeGame())
+		return FALSE;
+	const Team *team = other->getDefaultTeam();
+	return team != nullptr && observer->getRelationship(team) == ENEMIES;
+}
+
+/// garrisoned and transported units are where their building or transport is
+static const Object *zh2Outermost( const Object *obj )
+{
+	for (const Object *c = obj->getContainedBy(); c != nullptr; c = c->getContainedBy())
+		obj = c;
+	return obj;
+}
+
+static Bool zh2SeesObject( Int playerIndex, const Object *where )
+{
+	const ObjectShroudStatus s = where->getShroudedStatus(playerIndex);
+	if (s != OBJECTSHROUD_CLEAR && s != OBJECTSHROUD_PARTIAL_CLEAR)
+		return FALSE;
+	// stealthed and not detected: in plain sight, but invisible
+	return !(where->testStatus(OBJECT_STATUS_STEALTHED) && !where->testStatus(OBJECT_STATUS_DETECTED)
+		&& !where->testStatus(OBJECT_STATUS_DISGUISED));
+}
+
+Bool zh2AIKnowsObjectNow( Player *observer, const Object *obj )
+{
+	const Object *where = zh2Outermost(obj);
+	const Int index = observer->getPlayerIndex();
+	if (zh2SeesObject(index, where))
+		return TRUE;
+	// the engine fogs (instead of shrouding) only buildings this player saw before: the ghost buildings
+	return where->getShroudedStatus(index) == OBJECTSHROUD_FOGGED;
+}
+
+Bool zh2AIRemembersObject( Player *observer, const Object *obj )
+{
+	if (zh2AIKnowsObjectNow(observer, obj))
+		return TRUE;
+	if (obj->isKindOf(KINDOF_FS_SUPERWEAPON))
+		return TRUE;	// every player sees all superweapon countdowns on screen
+	const Int index = observer->getPlayerIndex();
+	if (index < 0 || index >= MAX_PLAYER_COUNT || s_sightings[index] == nullptr)
+		return FALSE;
+	ZH2SightingMap::const_iterator it = s_sightings[index]->find(obj->getID());
+	return it != s_sightings[index]->end() && TheGameLogic->getFrame() - it->second <= ZH2_AI_MEMORY_FRAMES;
+}
+
+void zh2UpdateAIKnowledge()
+{
+	const UnsignedInt now = TheGameLogic->getFrame();
+	if (now % ZH2_AI_LOOK_INTERVAL != 0 || !zh2FairKnowledgeGame())
+		return;
+
+	Player *ais[MAX_PLAYER_COUNT];
+	Int numAIs = 0;
+	Int i;
+	for (i = 0; i < ThePlayerList->getPlayerCount() && numAIs < MAX_PLAYER_COUNT; ++i)
+	{
+		Player *p = ThePlayerList->getNthPlayer(i);
+		const Int index = p ? p->getPlayerIndex() : -1;
+		if (p && p->isSkirmishAIPlayer() && index >= 0 && index < MAX_PLAYER_COUNT)
+		{
+			ais[numAIs++] = p;
+			if (s_sightings[index] == nullptr)
+				s_sightings[index] = new ZH2SightingMap;
+		}
+	}
+	if (numAIs == 0)
+		return;
+
+	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+	{
+		if (obj->isEffectivelyDead())
+			continue;
+		const Player *owner = obj->getControllingPlayer();
+		if (owner == nullptr)
+			continue;
+		const Object *where = zh2Outermost(obj);
+		for (Int k = 0; k < numAIs; ++k)
+		{
+			if (!zh2AIUsesFairKnowledge(ais[k], owner))
+				continue;
+			// Asking also keeps the engine's "ever seen" flag current, so a building that was in view
+			// only briefly still shows as a ghost (known) once fogged. Units are remembered here.
+			if (zh2SeesObject(ais[k]->getPlayerIndex(), where) && !obj->isKindOf(KINDOF_STRUCTURE))
+				(*s_sightings[ais[k]->getPlayerIndex()])[obj->getID()] = now;
+		}
+	}
+
+	// forget old sightings (and units that died since)
+	for (Int k = 0; k < numAIs; ++k)
+	{
+		ZH2SightingMap *m = s_sightings[ais[k]->getPlayerIndex()];
+		for (ZH2SightingMap::iterator it = m->begin(); it != m->end(); )
+		{
+			if (now - it->second > ZH2_AI_MEMORY_FRAMES)
+				m->erase(it++);
+			else
+				++it;
+		}
+	}
+}
+
+void zh2ResetAIKnowledge()
+{
+	for (Int i = 0; i < MAX_PLAYER_COUNT; ++i)
+	{
+		delete s_sightings[i];
+		s_sightings[i] = nullptr;
+	}
+}
+
+Int zh2CountRememberedObjects( Player *observer, const Player *owner, Int numTemplates, const ThingTemplate * const *templates )
+{
+	Int count = 0;
+	for (Player::PlayerTeamList::const_iterator it = owner->getPlayerTeams()->begin(); it != owner->getPlayerTeams()->end(); ++it)
+	{
+		for (DLINK_ITERATOR<Team> iter = (*it)->iterate_TeamInstanceList(); !iter.done(); iter.advance())
+		{
+			Team *team = iter.cur();
+			if (!team)
+				continue;
+			for (DLINK_ITERATOR<Object> oi = team->iterate_TeamMemberList(); !oi.done(); oi.advance())
+			{
+				Object *obj = oi.cur();
+				const ThingTemplate *tmpl = obj->getTemplate();
+				for (Int t = 0; t < numTemplates; ++t)
+				{
+					if (!tmpl->isEquivalentTo(templates[t]))
+						continue;
+					// as Team::countObjectsByThingTemplate: buildings under construction don't count
+					if (!obj->testStatus(OBJECT_STATUS_UNDER_CONSTRUCTION) && zh2AIRemembersObject(observer, obj))
+						++count;
+					break;
+				}
+			}
+		}
+	}
+	return count;
+}
+
+/// Where `player` started. Start positions are public on skirmish maps.
+static Bool zh2GetStartPosition( Player *player, Coord3D *pos )
+{
+	if (player == nullptr || player->getMpStartIndex() < 0)
+		return FALSE;
+	AsciiString name;
+	name.format("Player_%d_Start", player->getMpStartIndex() + 1);	// start waypoints are 1-based
+	for (Waypoint *way = TheTerrainLogic->getFirstWaypoint(); way; way = way->getNext())
+	{
+		if (way->getName() == name)
+		{
+			*pos = *way->getLocation();
+			pos->z = TheTerrainLogic->getGroundHeight(pos->x, pos->y);
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+struct ZH2TargetValue
+{
+	Coord3D pos;
+	Real value;
+	Bool negative;
+};
+
+/// AIPlayer::getPlayerSuperweaponValue over the known objects only
+static Real zh2SuperweaponValue( const std::vector<ZH2TargetValue> &known, const Coord3D &center, Real radius )
+{
+	if (radius < 4*PATHFIND_CELL_SIZE_F)
+		radius = 4*PATHFIND_CELL_SIZE_F;
+	const Real radSqr = radius*radius;
+	Real cash = 0;
+	for (size_t i = 0; i < known.size(); ++i)
+	{
+		const Real dx = center.x - known[i].pos.x;
+		const Real dy = center.y - known[i].pos.y;
+		if (dx*dx + dy*dy >= radSqr)
+			continue;
+		const Real factor = 1.0f - WWMath::Sqrt(dx*dx + dy*dy) / (2*radius);	// 1.0 in the center, 0.5 on the edge
+		if (known[i].negative)
+			cash -= factor * known[i].value * 5.0f;
+		else
+			cash += factor * known[i].value;
+	}
+	return cash;
+}
+
+Bool zh2FairSuperweaponTarget( Player *ai, const SpecialPowerTemplate *power, Coord3D *retPos, Int playerNdx, Real weaponRadius, Bool *found )
+{
+	Player *enemy = ThePlayerList->getNthPlayer(playerNdx);
+	if (!zh2AIUsesFairKnowledge(ai, enemy))
+		return FALSE;
+	*found = FALSE;
+
+	// what the AI knows of the enemy, valued as in AIPlayer::getPlayerSuperweaponValue
+	const Bool includeMilitaryUnits = power->getSpecialPowerType() != SPECIAL_SNEAK_ATTACK;	// sneak attack avoids defences
+	std::vector<ZH2TargetValue> known;
+	Region2D bounds, objBounds;
+	bounds.zero();
+	objBounds.zero();
+	Bool anyStructure = FALSE;
+	for (Player::PlayerTeamList::const_iterator it = enemy->getPlayerTeams()->begin(); it != enemy->getPlayerTeams()->end(); ++it)
+	{
+		for (DLINK_ITERATOR<Team> iter = (*it)->iterate_TeamInstanceList(); !iter.done(); iter.advance())
+		{
+			Team *team = iter.cur();
+			if (!team)
+				continue;
+			for (DLINK_ITERATOR<Object> oi = team->iterate_TeamMemberList(); !oi.done(); oi.advance())
+			{
+				Object *obj = oi.cur();
+				if (obj->isEffectivelyDead() || !zh2AIKnowsObjectNow(ai, obj))
+					continue;
+				Bool negative = FALSE;
+				if (!includeMilitaryUnits)
+				{
+					if (obj->isKindOf(KINDOF_FS_BASE_DEFENSE) || obj->isKindOf(KINDOF_TECH_BASE_DEFENSE))
+						negative = TRUE;
+					else if ((obj->isKindOf(KINDOF_VEHICLE) || obj->isKindOf(KINDOF_INFANTRY))
+						&& !obj->isKindOf(KINDOF_DOZER) && !obj->isKindOf(KINDOF_HARVESTER))
+						negative = TRUE;
+				}
+				else if (obj->isKindOf(KINDOF_AIRCRAFT) && obj->isSignificantlyAboveTerrain())
+					continue;	// don't target flying aircraft
+				Real value = obj->getTemplate()->calcCostToBuild(enemy);
+				if (obj->isKindOf(KINDOF_COMMANDCENTER) || obj->isKindOf(KINDOF_FS_SUPERWEAPON))
+					value = includeMilitaryUnits ? value / 10 : value * 5.0f;	// superweapons can't kill them; sneak attacks love them
+				ZH2TargetValue v;
+				v.pos = *obj->getPosition();
+				v.value = value;
+				v.negative = negative;
+				if (known.empty())
+				{
+					objBounds.lo.x = objBounds.hi.x = v.pos.x;
+					objBounds.lo.y = objBounds.hi.y = v.pos.y;
+				}
+				else
+					objBounds.uniteWith(v.pos.asCoord2D());
+				if (obj->isKindOf(KINDOF_STRUCTURE))
+				{
+					if (!anyStructure)
+					{
+						bounds.lo.x = bounds.hi.x = v.pos.x;
+						bounds.lo.y = bounds.hi.y = v.pos.y;
+					}
+					else
+						bounds.uniteWith(v.pos.asCoord2D());
+					anyStructure = TRUE;
+				}
+				known.push_back(v);
+			}
+		}
+	}
+
+	if (!known.empty())
+	{
+		if (!anyStructure)
+			bounds = objBounds;
+		if (weaponRadius < 1.0f)
+			weaponRadius = 1.0f;
+		Int xCount = REAL_TO_INT_CEIL(bounds.width()/weaponRadius) + 1;
+		Int yCount = REAL_TO_INT_CEIL(bounds.height()/weaponRadius) + 1;
+		if (xCount > 10) xCount = 10;
+		if (yCount > 10) yCount = 10;
+
+		// coarse grid over the known base, then fine-tune around the best spot (as retail)
+		Real best = 0;
+		Coord3D bestPos;
+		bestPos.zero();
+		Int x, y;
+		for (x = 0; x <= xCount; ++x)
+		{
+			for (y = 0; y <= yCount; ++y)
+			{
+				Coord3D pos;
+				pos.set(bounds.lo.x + (bounds.width()*x)/xCount, bounds.lo.y + (bounds.height()*y)/yCount, 0);
+				const Real cash = zh2SuperweaponValue(known, pos, 2*weaponRadius);
+				if (cash > best)
+				{
+					best = cash;
+					bestPos = pos;
+				}
+			}
+		}
+		if (best > 0)
+		{
+			Coord3D veryBestPos = bestPos;
+			Real veryBest = -1;
+			for (x = 0; x < 11; ++x)
+			{
+				for (y = 0; y < 11; ++y)
+				{
+					Coord3D pos;
+					pos.set(bestPos.x + (x-5)*(weaponRadius/10), bestPos.y + (y-5)*(weaponRadius/10), 0);
+					const Real cash = zh2SuperweaponValue(known, pos, weaponRadius);
+					if (cash > veryBest)
+					{
+						veryBest = cash;
+						veryBestPos = pos;
+					}
+				}
+			}
+			veryBestPos.z = TheTerrainLogic->getGroundHeight(veryBestPos.x, veryBestPos.y);
+			*retPos = veryBestPos;
+			*found = TRUE;
+			return TRUE;
+		}
+	}
+
+	// nothing worth it in sight: fire blind at the enemy base, like a human who knows where it started
+	*found = zh2GetStartPosition(enemy, retPos);
+	return TRUE;
+}
+
+class PartitionFilterZH2KnownTo : public PartitionFilter
+{
+public:
+	Player *m_observer;
+	PartitionFilterZH2KnownTo() : m_observer(nullptr) { }
+	virtual Bool allow(Object *objOther) override
+	{
+		return !zh2AIUsesFairKnowledge(m_observer, objOther->getControllingPlayer()) || zh2AIKnowsObjectNow(m_observer, objOther);
+	}
+#if defined(RTS_DEBUG)
+	virtual const char* debugGetName() override { return "PartitionFilterZH2KnownTo"; }
+#endif
+};
+
+static PartitionFilterZH2KnownTo s_knownToFilter;
+
+PartitionFilter *zh2KnownToFilter( Player *observer )
+{
+	if (observer == nullptr || !observer->isSkirmishAIPlayer() || !zh2FairKnowledgeGame())
+		return nullptr;
+	s_knownToFilter.m_observer = observer;
+	return &s_knownToFilter;
+}
+
+Object *zh2FairHuntVictim( Object *owner, const AttackPriorityInfo *info )
+{
+	Player *player = owner->getControllingPlayer();
+	PartitionFilter *known = zh2KnownToFilter(player);
+	if (known == nullptr)
+		return nullptr;
+
+	Object *victim = TheAI->findClosestEnemy(owner, 9999.9f, AI::CAN_ATTACK, info, known);
+	if (victim == nullptr && player->getUnitsShouldHunt())
+		victim = TheAI->findClosestEnemy(owner, 9999.9f, AI::CAN_ATTACK, nullptr, known);
+	if (victim)
+		return victim;
+
+	// Nothing known to attack: scout the enemy base. Go for the enemy object closest to the start
+	// position of the AI's enemy (or the nearest enemy start), which leads the team into the base.
+	Coord3D start;
+	Bool haveStart = zh2GetStartPosition(player->getCurrentEnemy(), &start);
+	if (!haveStart)
+	{
+		Real bestDistSqr = 0;
+		for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
+		{
+			Player *p = ThePlayerList->getNthPlayer(i);
+			Coord3D pos;
+			if (!zh2AIUsesFairKnowledge(player, p) || !zh2GetStartPosition(p, &pos))
+				continue;
+			const Real distSqr = sqr(pos.x - owner->getPosition()->x) + sqr(pos.y - owner->getPosition()->y);
+			if (!haveStart || distSqr < bestDistSqr)
+			{
+				start = pos;
+				bestDistSqr = distSqr;
+				haveStart = TRUE;
+			}
+		}
+	}
+	if (!haveStart)
+		return nullptr;
+
+	PartitionFilterRelationship filterEnemy(owner, PartitionFilterRelationship::ALLOW_ENEMIES);
+	PartitionFilterAlive filterAlive;
+	PartitionFilterPossibleToAttack filterAttack(ATTACK_NEW_TARGET, owner, CMD_FROM_AI);
+	PartitionFilterRejectByObjectStatus filterStealth(MAKE_OBJECT_STATUS_MASK(OBJECT_STATUS_STEALTHED),
+		MAKE_OBJECT_STATUS_MASK2(OBJECT_STATUS_DETECTED, OBJECT_STATUS_DISGUISED));
+	PartitionFilter *filters[] = { &filterEnemy, &filterAlive, &filterAttack, &filterStealth, nullptr };
+	return ThePartitionManager->getClosestObject(&start, HUGE_DIST, FROM_CENTER_2D, filters);
 }

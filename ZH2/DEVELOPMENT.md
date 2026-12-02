@@ -89,6 +89,7 @@ Everything a fresh session needs to keep working on "Zero Hour 2.0". Merge rules
 | Terrain window fits the camera: retail built terrain only in a 129×129-cell window, cut off on wide screens and with a high camera. Now sized from the camera's ground footprint (grows only, per map) | `ZH2TerrainView.*` (Core/GameEngineDevice), hook in `W3DView::updateTerrain` | |
 | Native refresh rate rendering in all single-player games | engine | |
 | Fair skirmish AI money: script gifts blocked, build grants turned into loans | `ZH2AI.*` | |
+| No AI map hack in skirmish: the AI knows only enemies it sees, buildings it saw (ghosts) and, for counts, units seen in the last 2 minutes. It applies to counter-building conditions, area alerts, superweapon/power aim (blind at the enemy start if nothing is known), hunt (scouts the enemy base) and expansion safety. Details and limits in `ZH2_AI_Roadmap.md` | `zh2AIKnowsObjectNow` etc. in `ZH2AI.*`, hooks in `ScriptConditions.cpp`, `AIPlayer.cpp`, `AIStates.cpp` (`AIHuntState::update`), `GameLogic.cpp` | |
 | Smoother tank movement (no stop-and-wiggle before driving off) | `ZH2Movement.*`, hooks in `Locomotor.cpp`, `AIUpdate.cpp` | |
 | Group lanes: lanes as wide as the vehicles, 3 lanes for 6+ vehicles. Attack-move spreads into a wide front | `ZH2Movement.*`, hooks in `AIGroup.cpp` | |
 | Vehicles drive through friendly infantry instead of stopping behind soldiers who are walking, shooting or busy (retail only moved idle ones aside) | `ZH2Pathfind.h` (Core), hook in `Pathfinder::checkForMovement` | |
