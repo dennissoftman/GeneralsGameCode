@@ -56,6 +56,11 @@ Object *zh2FindRetarget( Object *me, Object *victim, Bool ownTarget );
 /// The attack is the unit's main AI state (a direct attack order or an idle auto-attack), not part of
 /// attack-move, Guard or hunt, which choose their own targets.
 Bool zh2IsDirectAttackState( Int stateID );
+/// Hunt re-picks its victim every second (with a team-shared target, the team's target), which undid
+/// the switch above: the unit flip-flopped and kept shooting e.g. a building while a gunship hit it.
+/// Returns `current` when it is an enemy that can shoot back and is in weapon range or hit us in the
+/// last 2 seconds, else `victim`.
+Object *zh2KeepHuntThreat( Object *me, Object *current, Object *victim );
 
 /// ZH2: campaign cutscenes run "idle all player units", which gives every unit a move order to the spot
 /// it stands on. That also cancelled what units were busy with: hackers packed up, dozers dropped their

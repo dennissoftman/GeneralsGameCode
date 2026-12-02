@@ -7293,6 +7293,7 @@ StateReturnType AIHuntState::update()
 				owner->getTeam()->setTeamTargetObject(victim);
 			}
 		}
+		victim = zh2KeepHuntThreat( owner, m_huntMachine->getGoalObject(), victim );	// ZH2: keep fighting what shoots us
 		m_huntMachine->setGoalObject( victim );
 
 		if (m_huntMachine->getCurrentStateID() == AI_IDLE && victim)

@@ -25,10 +25,12 @@
 #include "GameLogic/AI.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
+#include "GameLogic/Weapon.h"
 #include "GameLogic/WeaponSet.h"
 #include "GameLogic/ZH2Movement.h"
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/DozerAIUpdate.h"
 #include "GameLogic/AIStateMachine.h"
 #include "GameLogic/GameLogic.h"
@@ -184,7 +186,34 @@ Bool zh2IsDirectAttackState( Int stateID )
 	return stateID == AI_ATTACK_OBJECT || stateID == AI_FORCE_ATTACK_OBJECT || stateID == AI_ATTACK_AND_FOLLOW_OBJECT;
 }
 
-enum { ZH2_RETARGET_INTERVAL = LOGICFRAMES_PER_SECOND / 2 };
+enum { ZH2_RETARGET_INTERVAL = LOGICFRAMES_PER_SECOND / 2, ZH2_ATTACKER_MEMORY = 2 * LOGICFRAMES_PER_SECOND };
+
+// An enemy that hit us in the last 2 seconds, that we can hurt and that can hurt us. It may be out of
+// our weapon range (a TOW Humvee outranges a tank): then the attack moves us to it.
+static Object *zh2RecentAttacker( Object *me, Real visionRange )
+{
+	BodyModuleInterface *body = me->getBodyModule();
+	if (body == nullptr)
+		return nullptr;
+	const UnsignedInt *stamp = body->getLastDamageTimestamp();
+	const DamageInfo *dmg = body->getLastDamageInfo();
+	if (stamp == nullptr || dmg == nullptr || dmg->in.m_sourceID == INVALID_ID || dmg->in.m_damageType == DAMAGE_HEALING)
+		return nullptr;
+	if (TheGameLogic->getFrame() > *stamp + ZH2_ATTACKER_MEMORY)
+		return nullptr;
+	Object *attacker = TheGameLogic->findObjectByID( dmg->in.m_sourceID );
+	if (attacker == nullptr || attacker->isEffectivelyDead() || me->getRelationship( attacker ) != ENEMIES)
+		return nullptr;
+	if (attacker->testStatus( OBJECT_STATUS_STEALTHED ) && !attacker->testStatus( OBJECT_STATUS_DETECTED ))
+		return nullptr;
+	// not across the map (superweapons, artillery far behind the lines)
+	const Real maxDist = 2.0f * visionRange;
+	if (ThePartitionManager->getDistanceSquared( me, attacker, FROM_BOUNDINGSPHERE_2D ) > maxDist * maxDist)
+		return nullptr;
+	if (!zh2CanHit( me, attacker ) || zh2TargetTier( me, attacker ) != ZH2_TARGET_THREAT)
+		return nullptr;
+	return attacker;
+}
 
 Object *zh2FindRetarget( Object *me, Object *victim, Bool ownTarget )
 {
@@ -217,8 +246,33 @@ Object *zh2FindRetarget( Object *me, Object *victim, Bool ownTarget )
 		return nullptr;
 	Object *threat = TheAI->findClosestEnemy( me, range, flags, nullptr );
 	if (threat == nullptr || threat == victim || zh2TargetTier( me, threat ) != ZH2_TARGET_THREAT)
-		return nullptr;
-	return threat;
+		threat = zh2RecentAttacker( me, range );	// nothing in range: whoever is shooting us from further out
+	return threat != victim ? threat : nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
+Object *zh2KeepHuntThreat( Object *me, Object *current, Object *victim )
+{
+	if (!zh2SmartTargeting() || current == nullptr || current == victim || current->isEffectivelyDead())
+		return victim;
+	if (me->getRelationship( current ) != ENEMIES)
+		return victim;	// a crate, or the victim changed sides
+	AIUpdateInterface *ai = me->getAI();
+	const AttackPriorityInfo *info = ai ? ai->getAttackInfo() : nullptr;
+	if (info != nullptr && info != TheScriptEngine->getDefaultAttackInfo())
+		return victim;	// a mission's attack priority list decides
+	if (!zh2CanHit( me, current ) || zh2TargetTier( me, current ) != ZH2_TARGET_THREAT)
+		return victim;
+	const Real range = TheAI->getAdjustedVisionRangeForObject( me, AI_VISIONFACTOR_OWNERTYPE | AI_VISIONFACTOR_MOOD );
+	if (zh2RecentAttacker( me, range ) == current)
+		return current;
+	for (Int i = 0; i < WEAPONSLOT_COUNT; ++i)
+	{
+		const Weapon *w = me->getWeaponInWeaponSlot( (WeaponSlotType)i );
+		if (w && w->isWithinAttackRange( me, current ))
+			return current;
+	}
+	return victim;
 }
 
 //-------------------------------------------------------------------------------------------------
