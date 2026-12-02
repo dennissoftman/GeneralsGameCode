@@ -78,6 +78,8 @@ Everything a fresh session needs to keep working on "Zero Hour 2.0". Merge rules
 - Attack-move: `AIGroup::groupAttackMoveToPosition`.
 - Auto-target choice: `AI::findClosestEnemy`. It is called from `AIUpdateInterface::getNextMoodTarget`.
 
+- The score screen's single-player code (`finishSinglePlayerInit`) runs after `clearGameData`, so `TheGameLogic->getFrame()` is 0 there. Anything about the finished match (like the mission time) must be captured earlier: the hub notes the frame in `ScriptActions::doVictory`/`doQuickVictory`.
+
 ## 5. What ZH 2.0 has (engine + data)
 
 | Feature | Code | Data / settings |

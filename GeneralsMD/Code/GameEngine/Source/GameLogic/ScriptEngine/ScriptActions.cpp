@@ -49,6 +49,7 @@
 #include "GameClient/Anim2D.h"
 #include "GameClient/CampaignManager.h"
 #include "GameLogic/ZH2AI.h"
+#include "GameClient/CampaignProgress.h"	// ZH2
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/CommandXlat.h"
 #include "GameClient/ControlBar.h"
@@ -192,6 +193,7 @@ void ScriptActions::doQuickVictory()
 	doDisableInput();
 	if(TheCampaignManager)
 		TheCampaignManager->SetVictorious(TRUE);
+	campaignProgressNoteVictoryFrame( (Int)TheGameLogic->getFrame() );	// ZH2: mission time for the campaign hub
 	TheScriptEngine->startQuickEndGameTimer();
 }
 
@@ -225,6 +227,7 @@ void ScriptActions::doVictory()
 	}
 	if(TheCampaignManager)
 		TheCampaignManager->SetVictorious(TRUE);
+	campaignProgressNoteVictoryFrame( (Int)TheGameLogic->getFrame() );	// ZH2: mission time for the campaign hub
 	TheScriptEngine->startEndGameTimer();
 }
 

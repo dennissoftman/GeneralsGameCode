@@ -850,7 +850,7 @@ void finishSinglePlayerInit()
 		{
 			campaignProgressRecordVictory(TheCampaignManager->getCurrentCampaign()->m_name,
 				TheCampaignManager->getCurrentMission()->m_name, (Int)TheCampaignManager->getGameDifficulty(),
-				(Int)TheGameLogic->getFrame());	// ZH2: in-game time for the best-time record
+				campaignProgressTakeVictoryFrame());	// ZH2: in-game time for the best-time record
 		}
 
 		TheCampaignManager->gotoNextMission();

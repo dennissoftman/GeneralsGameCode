@@ -107,6 +107,19 @@ static UnicodeString formatGameTime( Int frames )
 }
 
 static UnicodeString s_pendingRecordLine;
+static Int s_victoryFrame = 0;
+
+void campaignProgressNoteVictoryFrame( Int frame )
+{
+	s_victoryFrame = frame;
+}
+
+Int campaignProgressTakeVictoryFrame()
+{
+	const Int frame = s_victoryFrame;
+	s_victoryFrame = 0;
+	return frame;
+}
 
 Int campaignProgressGetBestTime( const AsciiString& campaign, const AsciiString& mission, Int difficulty )
 {

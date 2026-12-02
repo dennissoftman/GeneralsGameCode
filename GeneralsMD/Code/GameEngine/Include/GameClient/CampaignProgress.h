@@ -35,6 +35,11 @@ Int campaignProgressGetBest( const AsciiString& campaign, const AsciiString& mis
 void campaignProgressRecordVictory( const AsciiString& campaign, const AsciiString& mission, Int difficulty, Int frames );
 
 /// Best in-game time (logic frames) for this mission on this difficulty, or 0 when there is none.
+/// The mission's victory script fired at this logic frame. The score screen runs after the game data
+/// is cleared (frame 0), so the mission time is taken here. Returns and forgets it.
+void campaignProgressNoteVictoryFrame( Int frame );
+Int campaignProgressTakeVictoryFrame();
+
 Int campaignProgressGetBestTime( const AsciiString& campaign, const AsciiString& mission, Int difficulty );
 
 class GameWindow;
