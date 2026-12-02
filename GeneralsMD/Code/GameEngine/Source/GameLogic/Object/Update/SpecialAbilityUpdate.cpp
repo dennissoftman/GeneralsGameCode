@@ -63,6 +63,7 @@
 #include "GameLogic/Module/StickyBombUpdate.h"
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Module/ContainModule.h"
+#include "GameLogic/ZH2AI.h"	// ZH2
 
 
 
@@ -1465,6 +1466,7 @@ void SpecialAbilityUpdate::triggerAbilityEffect()
         TheEva->setShouldPlay( EVA_BuildingStolen );
       }
 
+      zh2NoteBuildingCaptured( object, target );	// ZH2: the skirmish AI keeps or sells what it took
       target->defect( object->getControllingPlayer()->getDefaultTeam(), 1); // one frame of flash!
 
       SpecialPowerModuleInterface *spmInterface = getMySPM();

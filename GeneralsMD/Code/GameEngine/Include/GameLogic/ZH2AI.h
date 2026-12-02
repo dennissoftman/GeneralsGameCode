@@ -107,6 +107,12 @@ Bool zh2FairSuperweaponTarget( Player *ai, const SpecialPowerTemplate *power, Co
 /// Hunt target for a skirmish AI unit: the closest enemy it knows, else the enemy closest to an enemy
 /// start position (scouting the base). nullptr = rules don't apply or nothing to attack: use retail.
 Object *zh2FairHuntVictim( Object *owner, const AttackPriorityInfo *info );
+
+/// ZH2: skirmish AI infantry with the capture upgrade that is shooting a harmless enemy building captures
+/// it instead when no enemy the AI knows of that could hurt it is near (checked every half second in
+/// zh2UpdateAIKnowledge), then hunts again. Buildings taken from an enemy are kept if they are defences
+/// and sold otherwise. Called by SpecialAbilityUpdate just before the building changes hands.
+void zh2NoteBuildingCaptured( Object *captor, Object *building );
 /// A partition filter for zh2AIKnowsObjectNow (objects of non-enemies always pass), or nullptr when
 /// the rules don't apply to `observer`. One shared instance: finish using it before asking again.
 PartitionFilter *zh2KnownToFilter( Player *observer );

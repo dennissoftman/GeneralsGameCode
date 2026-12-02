@@ -41,6 +41,11 @@
 #include "Common/ThingTemplate.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/AIPathfind.h"
+#include "Common/ActionManager.h"
+#include "Common/BuildAssistant.h"
+#include "Common/Upgrade.h"
+#include "GameClient/ControlBar.h"
+#include "GameLogic/Module/SpecialAbilityUpdate.h"
 
 static const Script *s_executingScript = nullptr;
 static UnsignedInt s_aiDebt[MAX_PLAYER_COUNT];
@@ -378,6 +383,149 @@ Bool zh2AIRemembersObject( Player *observer, const Object *obj )
 	return it != s_sightings[index]->end() && TheGameLogic->getFrame() - it->second <= ZH2_AI_MEMORY_FRAMES;
 }
 
+//-------------------------------------------------------------------------------------------------
+// ZH2: skirmish AI infantry captures undefended enemy buildings instead of shooting them. See ZH2AI.h.
+//-------------------------------------------------------------------------------------------------
+typedef std::map<ObjectID, ObjectID> ZH2CaptureMap;
+// capturer -> building, and buildings taken from an enemy -> frame. Allocated on first use, like s_sightings.
+static ZH2CaptureMap *s_captures;
+static ZH2SightingMap *s_capturedBuildings;
+
+enum { ZH2_CAPTURE_SAFE_RADIUS = 300 };
+
+static const CommandButton *zh2CaptureButton( const Object *obj )
+{
+	if (TheControlBar == nullptr)
+		return nullptr;
+	const CommandSet *set = TheControlBar->findCommandSet( obj->getCommandSetString() );
+	if (set == nullptr)
+		return nullptr;
+	for (Int i = 0; i < MAX_COMMANDS_PER_SET; ++i)
+	{
+		const CommandButton *b = set->getCommandButton(i);
+		const SpecialPowerTemplate *sp = b ? b->getSpecialPowerTemplate() : nullptr;
+		if (sp == nullptr || sp->getSpecialPowerType() != SPECIAL_INFANTRY_CAPTURE_BUILDING)
+			continue;
+		const UpgradeTemplate *u = b->getUpgradeTemplate();
+		if ((b->getOptions() & NEED_UPGRADE) && u)
+		{
+			const Bool have = u->getUpgradeType() == UPGRADE_TYPE_PLAYER
+				? obj->getControllingPlayer()->hasUpgradeComplete( u ) : obj->hasUpgrade( u );
+			if (!have)
+				return nullptr;
+		}
+		return b;
+	}
+	return nullptr;
+}
+
+// no enemy the AI knows of that could hurt the capturer near the building
+static Bool zh2CaptureIsSafe( Object *me, Object *building )
+{
+	PartitionFilterRelationship enemies( me, PartitionFilterRelationship::ALLOW_ENEMIES );
+	PartitionFilterAlive alive;
+	PartitionFilter *known = zh2KnownToFilter( me->getControllingPlayer() );
+	PartitionFilter *filters[] = { &enemies, &alive, known, nullptr };
+	ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( building, ZH2_CAPTURE_SAFE_RADIUS, FROM_BOUNDINGSPHERE_2D, filters );
+	MemoryPoolObjectHolder hold( iter );
+	for (Object *o = iter->first(); o; o = iter->next())
+	{
+		if (o != building && zh2TargetTier( me, o ) == ZH2_TARGET_THREAT)
+			return FALSE;
+	}
+	return TRUE;
+}
+
+// defences fight for us where they stand; everything else is worth more as cash (and denied to the enemy)
+static Bool zh2KeepCapturedBuilding( const Object *b )
+{
+	return b->isKindOf( KINDOF_FS_BASE_DEFENSE ) || b->getWeaponInWeaponSlot( PRIMARY_WEAPON ) != nullptr;
+}
+
+static Bool zh2HasCapturer( ObjectID building )
+{
+	for (ZH2CaptureMap::const_iterator it = s_captures->begin(); it != s_captures->end(); ++it)
+		if (it->second == building)
+			return TRUE;
+	return FALSE;
+}
+
+static void zh2UpdateAICaptures()
+{
+	if (s_captures == nullptr)
+		s_captures = new ZH2CaptureMap;
+	if (s_capturedBuildings == nullptr)
+		s_capturedBuildings = new ZH2SightingMap;
+
+	// captures under way: once the unit is idle again (done, interrupted or the target is gone), back to hunting
+	for (ZH2CaptureMap::iterator it = s_captures->begin(); it != s_captures->end(); )
+	{
+		Object *unit = TheGameLogic->findObjectByID( it->first );
+		AIUpdateInterface *ai = unit && !unit->isEffectivelyDead() ? unit->getAI() : nullptr;
+		if (ai == nullptr)
+		{
+			s_captures->erase( it++ );
+			continue;
+		}
+		const SpecialAbilityUpdate *sa = unit->findSpecialAbilityUpdate( SPECIAL_INFANTRY_CAPTURE_BUILDING );
+		if (ai->isIdle() && !(sa && sa->isActive()))
+		{
+			ai->aiHunt( CMD_FROM_AI );
+			s_captures->erase( it++ );
+			continue;
+		}
+		++it;
+	}
+
+	// infantry shooting a harmless enemy building: capture it instead, when nothing nearby can hurt it
+	for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
+	{
+		if (!obj->isKindOf( KINDOF_INFANTRY ) || obj->isEffectivelyDead())
+			continue;
+		Player *owner = obj->getControllingPlayer();
+		if (owner == nullptr || !owner->isSkirmishAIPlayer())
+			continue;
+		AIUpdateInterface *ai = obj->getAI();
+		Object *victim = ai ? ai->getCurrentVictim() : nullptr;
+		if (victim == nullptr || !victim->isKindOf( KINDOF_STRUCTURE ) || obj->getRelationship( victim ) != ENEMIES)
+			continue;
+		if (!obj->hasSpecialPower( SPECIAL_INFANTRY_CAPTURE_BUILDING ) || s_captures->count( obj->getID() ))
+			continue;
+		if (zh2TargetTier( obj, victim ) == ZH2_TARGET_THREAT || zh2HasCapturer( victim->getID() ))
+			continue;
+		if (!TheActionManager->canCaptureBuilding( obj, victim, CMD_FROM_AI ))
+			continue;
+		const CommandButton *button = zh2CaptureButton( obj );
+		if (button == nullptr || !zh2CaptureIsSafe( obj, victim ))
+			continue;
+		obj->doCommandButtonAtObject( button, victim, CMD_FROM_AI );
+		(*s_captures)[obj->getID()] = victim->getID();
+	}
+
+	// buildings taken from an enemy: keep or sell
+	for (ZH2SightingMap::iterator bit = s_capturedBuildings->begin(); bit != s_capturedBuildings->end(); )
+	{
+		Object *b = TheGameLogic->findObjectByID( bit->first );
+		if (b && !b->isEffectivelyDead() && b->getControllingPlayer() && b->getControllingPlayer()->isSkirmishAIPlayer()
+			&& !zh2KeepCapturedBuilding( b ))
+			TheBuildAssistant->sellObject( b );
+		s_capturedBuildings->erase( bit++ );
+	}
+}
+
+void zh2NoteBuildingCaptured( Object *captor, Object *building )
+{
+	if (!zh2FairKnowledgeGame() || captor == nullptr || building == nullptr)
+		return;
+	Player *p = captor->getControllingPlayer();
+	if (p == nullptr || !p->isSkirmishAIPlayer() || captor->getRelationship( building ) != ENEMIES)
+		return;	// tech buildings and oil derricks are neutral: always kept
+	if (s_capturedBuildings == nullptr)
+		s_capturedBuildings = new ZH2SightingMap;
+	(*s_capturedBuildings)[building->getID()] = TheGameLogic->getFrame();
+}
+
+//-------------------------------------------------------------------------------------------------
 void zh2UpdateAIKnowledge()
 {
 	const UnsignedInt now = TheGameLogic->getFrame();
@@ -432,10 +580,16 @@ void zh2UpdateAIKnowledge()
 				++it;
 		}
 	}
+
+	zh2UpdateAICaptures();
 }
 
 void zh2ResetAIKnowledge()
 {
+	delete s_captures;
+	s_captures = nullptr;
+	delete s_capturedBuildings;
+	s_capturedBuildings = nullptr;
 	for (Int i = 0; i < MAX_PLAYER_COUNT; ++i)
 	{
 		delete s_sightings[i];
