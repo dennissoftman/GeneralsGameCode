@@ -67,8 +67,8 @@
 
 #ifdef RTS_ENABLE_CRASHDUMP
 #include "MiniDumper/MiniDumper.h"
-#include "Common/ZH2Mods.h" // ZH2: mods
 #endif
+#include "Common/ZH2Mods.h" // ZH2: mods
 
 
 // GLOBALS ////////////////////////////////////////////////////////////////////

@@ -33,6 +33,9 @@ static UnsignedInt zh2ComputeTag()
 	}
 	const UnsignedInt iniCRC = TheGlobalData->m_iniCRC;
 	crc.computeCRC(&iniCRC, sizeof(iniCRC));
+	// the engine's exe CRC adds the skirmish AI scripts (ZH2SkirmishScripts.scb in !ZH2.big), which the INI CRC misses
+	const UnsignedInt exeCRC = TheGlobalData->m_exeCRC;
+	crc.computeCRC(&exeCRC, sizeof(exeCRC));
 	// a mod's art, maps and strings aren't in the INI CRC: its file list keeps different mods apart (no mod: unchanged tag)
 	const UnsignedInt modCRC = zh2ModContentCRC();
 	if (modCRC != 0)
