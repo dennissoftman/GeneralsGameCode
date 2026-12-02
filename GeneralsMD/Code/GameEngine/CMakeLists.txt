@@ -1151,6 +1151,8 @@ target_sources(z_gameengine PRIVATE
     Source/GameLogic/AI/ZH2AI.cpp
     Include/GameLogic/ZH2PowerCost.h
     Source/GameLogic/Object/SpecialPower/ZH2PowerCost.cpp
+    Include/GameLogic/ZH2CRCDump.h
+    Source/GameLogic/System/ZH2CRCDump.cpp
 )
 
 target_include_directories(z_gameengine PUBLIC

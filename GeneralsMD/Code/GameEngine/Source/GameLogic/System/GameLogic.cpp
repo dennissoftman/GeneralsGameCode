@@ -80,6 +80,7 @@
 #include "GameClient/CampaignManager.h"
 #include "GameClient/ChallengeGenerals.h"
 #include "GameLogic/ZH2AI.h"
+#include "GameLogic/ZH2CRCDump.h"
 #include "GameClient/GameWindowTransitions.h"
 
 #include "GameLogic/AI.h"
@@ -3798,6 +3799,7 @@ void GameLogic::update()
 	if (generateForSolo || generateForMP)
 	{
 		m_CRC = getCRC( CRC_RECALC );
+		zh2DumpCRC( m_frame );	// ZH2: debug breakdown, only with ZH2_CRC_DUMP set
 
 		// TheSuperHackers @tweak Caball009 30/09/2026 Playback CRC is now separate from regular CRC,
 		// removing the need for the second parameter used to distinguish them. Older clients can still

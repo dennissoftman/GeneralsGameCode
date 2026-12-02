@@ -255,14 +255,17 @@ namespace
 
 	// The logic puts its CRCs (and any other network message) into the message stream, which a normal game
 	// passes on to the command list every frame. Do that here, so the replay records them.
-	void passMessagesOn()
+	// Messages from before the match is loaded are dropped (keep = FALSE): with no shell map, the stand-in
+	// local player of that update posts MSG_ENABLE_RETALIATION_MODE, which would be recorded on frame 0
+	// and, in the replay, run before the map loads, one AIGroup ID earlier than here: a frame-0 desync.
+	void passMessagesOn( Bool keep )
 	{
 		GameMessage *msg = TheMessageStream->getFirstMessage();
 		while (msg)
 		{
 			GameMessage *next = msg->next();
 			TheMessageStream->removeMessage( msg );
-			if (msg->getType() > GameMessage::MSG_BEGIN_NETWORK_MESSAGES && msg->getType() < GameMessage::MSG_END_NETWORK_MESSAGES)
+			if (keep && msg->getType() > GameMessage::MSG_BEGIN_NETWORK_MESSAGES && msg->getType() < GameMessage::MSG_END_NETWORK_MESSAGES)
 				TheCommandList->appendMessage( msg );
 			else
 				deleteInstance( msg );
@@ -380,10 +383,13 @@ Int zh2RunMatch()
 	const UnsignedInt limit = (UnsignedInt)spec.minutes * 60 * LOGICFRAMES_PER_SECOND;
 	const char *result = nullptr;
 	Int updatesBeforeGame = 0;
+	Int updates = 0;
 	for (;;)
 	{
-		passMessagesOn();
+		// update 1 handles MSG_NEW_GAME and update 2 loads the map; keep what the logic posts from then on
+		passMessagesOn( updates >= 2 );
 		TheGameLogic->UPDATE();
+		++updates;
 		if (!TheGameLogic->isInGame())
 		{
 			if (++updatesBeforeGame > 100)
@@ -415,7 +421,7 @@ Int zh2RunMatch()
 	const DWORD wall = GetTickCount() - start;
 
 	// End the game the normal way, so the recorder writes and closes the replay.
-	passMessagesOn();
+	passMessagesOn( TRUE );
 	TheCommandList->appendMessage( newInstance(GameMessage)( GameMessage::MSG_CLEAR_GAME_DATA ) );
 	writeResult( spec, result, frames, wall, spec.replay );	// before the clear: it needs the players
 	TheGameLogic->UPDATE();
