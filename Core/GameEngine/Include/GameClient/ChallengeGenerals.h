@@ -157,6 +157,10 @@ extern ChallengeGenerals *createChallengeGenerals();
 // ChallengeOps: completion of any challenge campaign, stored per difficulty in SkirmishStats.ini
 AsciiString getChallengeCompletionKey( const AsciiString& campaignName, Int difficulty );
 
+// ZH2: a general that is locked in retail (StartsEnabled = no) but that the human player may pick in skirmish.
+// Only the Boss general: it has no skirmish AI (no build list or AI scripts), so AI slots and Random never get it.
+Bool zh2HumanSkirmishGeneral( const AsciiString& playerTemplateName );
+
 // ChallengeOps: remembered game speed for challenge games, stored in Options.ini.
 // In single player the game speed follows the frame rate cap: 30 fps = 1.0x.
 enum { CHALLENGE_SPEED_PRESET_COUNT = 4 };

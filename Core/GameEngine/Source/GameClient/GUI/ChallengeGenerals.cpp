@@ -50,6 +50,11 @@ AsciiString getChallengeCompletionKey( const AsciiString& campaignName, Int diff
 	return key;
 }
 
+Bool zh2HumanSkirmishGeneral( const AsciiString& playerTemplateName )
+{
+	return playerTemplateName.compare("FactionBossGeneral") == 0;
+}
+
 static Int readGameSpeedFps( const char *key )
 {
 	OptionPreferences pref;

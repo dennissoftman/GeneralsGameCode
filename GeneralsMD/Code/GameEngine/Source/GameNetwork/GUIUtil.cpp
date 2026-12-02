@@ -262,6 +262,9 @@ void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], Game
 		Bool disallowLockedGenerals = TRUE;
 		const GeneralPersona *general = TheChallengeGenerals->getGeneralByTemplateName(fac->getName());
 		Bool startsLocked = general ? !general->isStartingEnabled() : FALSE;
+		// ZH2: the human player (slot 0) in skirmish may play the Boss general
+		if (startsLocked && myGame == TheSkirmishGameInfo && comboBox == 0 && zh2HumanSkirmishGeneral(fac->getName()))
+			startsLocked = FALSE;
 		if (disallowLockedGenerals && startsLocked)
 			continue;
 

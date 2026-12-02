@@ -2024,6 +2024,9 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 				Bool disallowLockedGenerals = TRUE;
 				const GeneralPersona *general = TheChallengeGenerals->getGeneralByTemplateName(pt->getName());
 				Bool startsLocked = general ? !general->isStartingEnabled() : FALSE;
+				// ZH2: the human player in a skirmish may play the Boss general (see GUIUtil.cpp)
+				if (startsLocked && TheNetwork == nullptr && slot->isHuman() && zh2HumanSkirmishGeneral(pt->getName()))
+					startsLocked = FALSE;
 				if (disallowLockedGenerals && startsLocked)
 					continue;
 
