@@ -45,6 +45,17 @@ Object *zh2FindBestEnemy( const Object *me, Real range, PartitionFilter **filter
 /// Same ranking for Guard (G): candidates around the guard point, closest to it first within a tier.
 /// Retail guard took the enemy closest to the guard point, harmless or disabled ones included.
 Object *zh2FindBestGuardTarget( const Object *me, const Coord3D *guardPos, Real range, PartitionFilter **filters );
+/// ZH2: mid-fight retargeting. The ranking above only ran when a unit picked a target, so a tank that
+/// had started on a harmless target kept at it while an enemy in range shot it. Twice a second, a unit
+/// whose target it chose itself (idle auto-attack, attack-move, Guard, hunt) and that can't hurt it
+/// looks for an enemy within weapon range that can, and returns it. Targets the player or a script
+/// picked, force-attacks and special weapons are never changed. nullptr = keep the current target.
+/// `ownTarget`: the attack runs inside a sub-machine (attack-move, Guard, ...), which always picks
+/// its own targets.
+Object *zh2FindRetarget( Object *me, Object *victim, Bool ownTarget );
+/// The attack is the unit's main AI state (a direct attack order or an idle auto-attack), not part of
+/// attack-move, Guard or hunt, which choose their own targets.
+Bool zh2IsDirectAttackState( Int stateID );
 
 /// ZH2: missions flag some neutral objects "player targetable" (for example civilians in a GLA mission).
 /// Retail let you order an attack on them, but attack-move never picked them, because auto-targeting

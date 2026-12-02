@@ -31,6 +31,7 @@
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/AIStateMachine.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/ScriptEngine.h"
 #include "Common/PlayerList.h"
 #include "Common/SpecialPower.h"
 #include "Common/Team.h"
@@ -174,6 +175,49 @@ Object *zh2FindBestEnemy( const Object *me, Real range, PartitionFilter **filter
 Object *zh2FindBestGuardTarget( const Object *me, const Coord3D *guardPos, Real range, PartitionFilter **filters )
 {
 	return zh2PickBest( me, ThePartitionManager->iterateObjectsInRange( guardPos, range, FROM_CENTER_2D, filters, ITER_SORTED_NEAR_TO_FAR ) );
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool zh2IsDirectAttackState( Int stateID )
+{
+	return stateID == AI_ATTACK_OBJECT || stateID == AI_FORCE_ATTACK_OBJECT || stateID == AI_ATTACK_AND_FOLLOW_OBJECT;
+}
+
+enum { ZH2_RETARGET_INTERVAL = LOGICFRAMES_PER_SECOND / 2 };
+
+Object *zh2FindRetarget( Object *me, Object *victim, Bool ownTarget )
+{
+	if (!zh2SmartTargeting() || victim == nullptr)
+		return nullptr;
+	// spread the checks over frames by object id
+	if ((TheGameLogic->getFrame() + me->getID()) % ZH2_RETARGET_INTERVAL != 0)
+		return nullptr;
+	AIUpdateInterface *ai = me->getAI();
+	if (ai == nullptr)
+		return nullptr;
+	if (!ownTarget && ai->getLastCommandSource() != CMD_FROM_AI)
+		return nullptr;	// the player or a script chose this target
+	if (me->isCurWeaponLocked() || me->testStatus( OBJECT_STATUS_IS_USING_ABILITY ))
+		return nullptr;
+	const AttackPriorityInfo *info = ai->getAttackInfo();
+	if (info != nullptr && info != TheScriptEngine->getDefaultAttackInfo())
+		return nullptr;	// a mission's attack priority list decides
+	if (zh2TargetTier( me, victim ) == ZH2_TARGET_THREAT)
+		return nullptr;
+
+	// only enemies we can shoot from here: switching must not send the unit chasing across the map
+	UnsignedInt flags = AI::CAN_ATTACK | AI::WITHIN_ATTACK_RANGE;
+	if (TheAI->getAiData()->m_attackUsesLineOfSight && me->isKindOf( KINDOF_ATTACK_NEEDS_LINE_OF_SIGHT ))
+		flags |= AI::CAN_SEE;
+	if (me->getControllingPlayer() && me->getControllingPlayer()->getPlayerType() == PLAYER_HUMAN)
+		flags |= AI::UNFOGGED;
+	const Real range = TheAI->getAdjustedVisionRangeForObject( me, AI_VISIONFACTOR_OWNERTYPE | AI_VISIONFACTOR_MOOD );
+	if (range <= 0.0f)
+		return nullptr;
+	Object *threat = TheAI->findClosestEnemy( me, range, flags, nullptr );
+	if (threat == nullptr || threat == victim || zh2TargetTier( me, threat ) != ZH2_TARGET_THREAT)
+		return nullptr;
+	return threat;
 }
 
 //-------------------------------------------------------------------------------------------------

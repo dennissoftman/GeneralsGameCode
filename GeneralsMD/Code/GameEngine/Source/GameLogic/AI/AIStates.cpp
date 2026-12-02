@@ -5697,6 +5697,19 @@ StateReturnType AIAttackState::update()
 			}
 		}
 
+		// ZH2: drop a harmless target for an enemy in range that is shooting us
+		if (!m_isForceAttacking)
+		{
+			Object *threat = zh2FindRetarget( source, victim, !zh2IsDirectAttackState( source->getAI()->getCurrentStateID() ) );
+			if (threat)
+			{
+				notifyNewVictimChosen( threat );
+				m_victimTeam = threat->getTeam();
+				victim = threat;
+				source->getAI()->setCurrentVictim( victim );
+			}
+		}
+
 		if (victim != m_attackMachine->getGoalObject())
 		{
 			// Our parent machine has changed the goal.  We need to reset to the new goal.  jba.
