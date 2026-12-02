@@ -467,6 +467,7 @@ static void startPressed()
 
 	BOOL isReady = FALSE;
 	Int playerCount = TheSkirmishGameInfo->getNumPlayers();
+	playerCount = TheSkirmishGameInfo->getNumNonObserverPlayers();	// ZH2: an observer takes no start position
 	AsciiString lowerMap = TheSkirmishGameInfo->getMap();
 	lowerMap.toLower();
 	std::map<AsciiString, MapMetaData>::iterator it = TheMapCache->find(lowerMap);
@@ -925,6 +926,8 @@ static void handlePlayerTemplateSelection(int index)
 			return;
 
 		slot->setPlayerTemplate(playerTemplate);
+		if (playerTemplate == PLAYERTEMPLATE_OBSERVER)
+			slot->setStartPos(-1);	// ZH2: an observer takes no start position
 	}
   //skirmishUpdateSlotList();
 }

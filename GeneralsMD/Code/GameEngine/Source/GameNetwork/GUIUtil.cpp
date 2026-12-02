@@ -233,6 +233,9 @@ void PopulateColorComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myG
 
 void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], GameInfo *myGame, Bool allowObservers)
 {
+	// ZH2: the human player (slot 0) in skirmish may watch an AI-only game as an observer
+	if (myGame == TheSkirmishGameInfo && comboBox == 0)
+		allowObservers = TRUE;
 	Int numPlayerTemplates = ThePlayerTemplateStore->getPlayerTemplateCount();
 	UnicodeString playerTemplateName;
 
