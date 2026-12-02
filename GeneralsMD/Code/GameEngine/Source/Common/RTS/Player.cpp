@@ -98,6 +98,7 @@
 #include "GameLogic/Module/BattlePlanUpdate.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/VictoryConditions.h"
+#include "GameLogic/ZH2AI.h"	// ZH2
 
 #include "GameNetwork/GameInfo.h"
 
@@ -2315,6 +2316,8 @@ void Player::setUnitsShouldIdleOrResume(Bool idle)
 
 				if (idle)
 				{
+					if (zh2KeepWorkingThroughCutscene(obj))	// ZH2: only walking units are stopped
+						continue;
 					// force it to move to its position to make it stop.
  					ai->aiMoveToPosition(obj->getPosition(), CMD_FROM_SCRIPT);
 				}

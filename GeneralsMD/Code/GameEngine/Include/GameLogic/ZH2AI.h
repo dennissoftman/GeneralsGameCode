@@ -57,6 +57,12 @@ Object *zh2FindRetarget( Object *me, Object *victim, Bool ownTarget );
 /// attack-move, Guard or hunt, which choose their own targets.
 Bool zh2IsDirectAttackState( Int stateID );
 
+/// ZH2: campaign cutscenes run "idle all player units", which gives every unit a move order to the spot
+/// it stands on. That also cancelled what units were busy with: hackers packed up, dozers dropped their
+/// building, units using an ability stopped. True when `obj` should keep working: only units that are
+/// walking get stopped. Single player only.
+Bool zh2KeepWorkingThroughCutscene( const Object *obj );
+
 /// ZH2: missions flag some neutral objects "player targetable" (for example civilians in a GLA mission).
 /// Retail let you order an attack on them, but attack-move never picked them, because auto-targeting
 /// takes enemies only. True when `me` is attack-moving and `other` is such a non-allied targetable object.

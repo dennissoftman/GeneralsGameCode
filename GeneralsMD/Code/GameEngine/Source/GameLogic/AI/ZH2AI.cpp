@@ -29,6 +29,7 @@
 #include "GameLogic/ZH2Movement.h"
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/Module/DozerAIUpdate.h"
 #include "GameLogic/AIStateMachine.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptEngine.h"
@@ -231,6 +232,22 @@ Bool zh2AttackMoveMayTarget( const Object *me, const Object *other )
 		return FALSE;
 	const AIUpdateInterface *ai = me->getAI();
 	return ai && ai->getCurrentStateID() == AI_ATTACK_MOVE_TO;
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool zh2KeepWorkingThroughCutscene( const Object *obj )
+{
+	if (!zh2SmartTargeting())
+		return FALSE;
+	const AIUpdateInterface *ai = obj->getAI();
+	if (ai == nullptr)
+		return FALSE;
+	if (obj->testStatus( OBJECT_STATUS_IS_USING_ABILITY ))
+		return TRUE;
+	const DozerAIInterface *dozer = ai->getDozerAIInterface();
+	if (dozer && dozer->getCurrentTask() != DOZER_TASK_INVALID)
+		return TRUE;	// building, repairing, clearing mines (also on the way there)
+	return !ai->isMoving();	// hacking, firing in place, garrisoned, idle: nothing to stop
 }
 
 //-------------------------------------------------------------------------------------------------
