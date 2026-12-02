@@ -1132,6 +1132,12 @@ list(APPEND GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/CampaignHubMenu.cpp
 )
 
+# ZH2: Mods screen
+list(APPEND GAMEENGINE_SRC
+    Include/GameClient/ZH2ModsMenu.h
+    Source/GameClient/GUI/GUICallbacks/Menus/ZH2ModsMenu.cpp
+)
+
 
 add_library(z_gameengine STATIC)
 

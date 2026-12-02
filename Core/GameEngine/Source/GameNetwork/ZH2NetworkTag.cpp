@@ -11,6 +11,7 @@
 #include "Common/file.h"
 #include "Common/FileSystem.h"
 #include "Common/GlobalData.h"
+#include "Common/ZH2Mods.h"
 
 static UnsignedInt zh2ComputeTag()
 {
@@ -32,6 +33,10 @@ static UnsignedInt zh2ComputeTag()
 	}
 	const UnsignedInt iniCRC = TheGlobalData->m_iniCRC;
 	crc.computeCRC(&iniCRC, sizeof(iniCRC));
+	// a mod's art, maps and strings aren't in the INI CRC: its file list keeps different mods apart (no mod: unchanged tag)
+	const UnsignedInt modCRC = zh2ModContentCRC();
+	if (modCRC != 0)
+		crc.computeCRC(&modCRC, sizeof(modCRC));
 	return crc.get();
 }
 

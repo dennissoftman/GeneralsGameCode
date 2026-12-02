@@ -50,6 +50,7 @@
 #include "Common/OptionPreferences.h"
 #include "Common/version.h"
 #include <Utility/bit_adapter.h>
+#include "Common/ZH2Mods.h" // ZH2: mods
 
 constexpr const char s_genrep[] = "GENREP";
 constexpr const UnsignedInt replayBufferBytes = 8192;
@@ -1629,6 +1630,7 @@ AsciiString RecorderClass::getReplayDir()
 {
 	AsciiString tmp = TheGlobalData->getPath_UserData();
 	tmp.concat("Replays\\");
+	zh2ModsUserSubdir(tmp); // ZH2: each mod keeps its own replays
 	return tmp;
 }
 

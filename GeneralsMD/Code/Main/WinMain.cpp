@@ -67,6 +67,7 @@
 
 #ifdef RTS_ENABLE_CRASHDUMP
 #include "MiniDumper/MiniDumper.h"
+#include "Common/ZH2Mods.h" // ZH2: mods
 #endif
 
 
@@ -895,6 +896,7 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
 		// TheSuperHackers @refactor The instance mutex now lives in its own class.
 
+		zh2ModsWaitForRestartingParent(); // ZH2: switching mods restarts the game; the old process still holds the mutex
 		if (!rts::ClientInstance::initialize())
 		{
 			HWND ccwindow = FindWindow(rts::ClientInstance::getFirstInstanceName(), nullptr);

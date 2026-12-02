@@ -74,6 +74,7 @@
 
 #include "GameClient/InGameUI.h"
 #include "GameClient/CampaignProgress.h"
+#include "GameClient/ZH2ModsMenu.h" // ZH2: Mods button
 
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -518,6 +519,7 @@ void MainMenuInit( WindowLayout *layout, void *userData )
 	buttonChinaRecentSave = TheWindowManager->winGetWindowFromId( parentMainMenu, buttonChinaRecentSaveID );
 	buttonChinaLoadGame = TheWindowManager->winGetWindowFromId( parentMainMenu, buttonChinaLoadGameID );
 	campaignHubSetupMainMenu( parentMainMenu );	// ZH2: one Campaigns button
+	zh2ModsSetupMainMenu( parentMainMenu );	// ZH2: Mods button above Credits
 
 	dropDownWindows[DROPDOWN_SINGLE] = TheWindowManager->winGetWindowFromId( parentMainMenu, TheNameKeyGenerator->nameToKey( "MainMenu.wnd:MapBorder" ));
 	dropDownWindows[DROPDOWN_MULTIPLAYER] = TheWindowManager->winGetWindowFromId( parentMainMenu, TheNameKeyGenerator->nameToKey( "MainMenu.wnd:MapBorder1" ) );
@@ -793,6 +795,7 @@ void MainMenuUpdate( WindowLayout *layout, void *userData )
 	}
 	if(DontShowMainMenu && justEntered)
 		justEntered = FALSE;
+	zh2ModsMainMenuUpdate( parentMainMenu );	// ZH2: the Mods button shows and hides with Credits
 
 	if (TheDownloadManager && !TheDownloadManager->isDone())
 	{
@@ -1346,6 +1349,16 @@ WindowMsgHandledType MainMenuSystem( GameWindow *window, UnsignedInt msg,
 				TheTransitionHandler->setGroup("MainMenuDefaultMenu");
 			}
 
+			else if( zh2ModsIsMainMenuButton( control ) )	// ZH2: Mods screen, opened like Credits
+			{
+				if(dontAllowTransitions)
+					break;
+				dontAllowTransitions = TRUE;
+				buttonPushed = TRUE;
+				TheShell->push( ZH2_MODS_SCREEN );
+				dropDownWindows[DROPDOWN_MAIN]->winHide(FALSE);
+				TheTransitionHandler->reverse("MainMenuDefaultMenu");
+			}
 			else if( control == buttonCredits )
 			{
 				if(dontAllowTransitions)

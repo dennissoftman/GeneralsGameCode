@@ -106,6 +106,7 @@
 #include "GameNetwork/GameSpy/GameResultsThread.h"
 
 #include "Common/version.h"
+#include "Common/ZH2Mods.h" // ZH2: mods
 
 
 //-------------------------------------------------------------------------------------------------
@@ -427,6 +428,7 @@ void GameEngine::init()
 
 
 		initSubsystem(TheArchiveFileSystem, "TheArchiveFileSystem", createArchiveFileSystem(), nullptr); // this MUST come after TheLocalFileSystem creation
+		zh2ModsLoadSelected(); // ZH2: the selected mod goes on top before any INI (GameData.ini included) is read
 
     	#ifdef DUMP_PERF_STATS///////////////////////////////////////////////////////////////////////////
 	GetPrecisionTimer(&endTime64);//////////////////////////////////////////////////////////////////
@@ -476,6 +478,7 @@ void GameEngine::init()
 		// special-case: parse command-line parameters after loading global data
 		CommandLine::parseCommandLineForEngineInit();
 
+		if (!zh2ModsApplyGlobals()) // ZH2: the selected mod is loaded already
 		TheArchiveFileSystem->loadMods();
 
 		// doesn't require resets so just create a single instance here.

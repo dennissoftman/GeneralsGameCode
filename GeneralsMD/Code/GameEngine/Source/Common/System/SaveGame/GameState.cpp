@@ -58,6 +58,7 @@
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/SidesList.h"
 #include "GameLogic/TerrainLogic.h"
+#include "Common/ZH2Mods.h" // ZH2: mods
 
 
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
@@ -808,6 +809,7 @@ AsciiString GameState::getSaveDirectory() const
 {
 	AsciiString tmp = TheGlobalData->getPath_UserData();
 	tmp.concat("Save\\");
+	zh2ModsUserSubdir(tmp); // ZH2: each mod keeps its own saves
 	return tmp;
 }
 

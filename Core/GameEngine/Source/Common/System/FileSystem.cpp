@@ -53,6 +53,7 @@
 #include "Common/GameAudio.h"
 #include "Common/LocalFileSystem.h"
 #include "Common/PerfTimer.h"
+#include "Common/ZH2Mods.h" // ZH2: mods
 
 
 
@@ -209,6 +210,9 @@ File*		FileSystem::openFile( const Char *filename, Int access, size_t bufferSize
 	USE_PERF_TIMER(FileSystem)
 	File *file = nullptr;
 
+	if (instance == 0 && (file = zh2ModOpenFile(filename, access, bufferSize)) != nullptr) // ZH2: the selected mod's files win
+		return file;
+
 #if ENABLE_FILESYSTEM_EXISTENCE_CACHE
 	Char keyBuffer[_MAX_PATH];
 	const Char* key = getFileExistKey(keyBuffer, ARRAY_SIZE(keyBuffer), filename);
@@ -263,6 +267,9 @@ File*		FileSystem::openFile( const Char *filename, Int access, size_t bufferSize
 Bool FileSystem::doesFileExist(const Char *filename, FileInstance instance) const
 {
 	USE_PERF_TIMER(FileSystem)
+
+	if (instance == 0 && zh2ModHasLooseFile(filename)) // ZH2: loose files of the selected mod
+		return TRUE;
 
 #if ENABLE_FILESYSTEM_EXISTENCE_CACHE
 	Char keyBuffer[_MAX_PATH];
@@ -328,6 +335,7 @@ void FileSystem::getFileListInDirectory(const AsciiString& directory, const Asci
 	USE_PERF_TIMER(FileSystem)
 	TheLocalFileSystem->getFileListInDirectory(AsciiString::TheEmptyString, directory, searchName, filenameList, searchSubdirectories);
 	TheArchiveFileSystem->getFileListInDirectory(AsciiString::TheEmptyString, directory, searchName, filenameList, searchSubdirectories);
+	zh2ModAddFilesInDirectory(directory, searchName, filenameList, searchSubdirectories); // ZH2: loose files of the selected mod
 }
 
 //============================================================================
@@ -343,6 +351,9 @@ Bool FileSystem::getFileInfo(const AsciiString& filename, FileInfo *fileInfo, Fi
 		return FALSE;
 	}
 	memset(fileInfo, 0, sizeof(*fileInfo));
+
+	if (instance == 0 && zh2ModGetFileInfo(filename, fileInfo)) // ZH2: the selected mod's files win
+		return TRUE;
 
 	if (TheLocalFileSystem->getFileInfo(filename, fileInfo)) {
 		if (instance == 0) {

@@ -164,6 +164,8 @@ protected:
 
 	ArchiveFileMap m_archiveFileMap;
 	ArchivedDirectoryInfo m_rootDirectory;
+
+	friend class ZH2ModLoader; // ZH2: loads the selected mod's archives on top (ZH2Mods.cpp)
 };
 
 

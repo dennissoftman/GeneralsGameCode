@@ -1190,6 +1190,12 @@ list(APPEND GAMEENGINE_SRC
     Source/GameNetwork/ZH2NetworkTag.cpp
 )
 
+# ZH2: mods (Documents\...\Mods and <game>\Mods)
+list(APPEND GAMEENGINE_SRC
+    Include/Common/ZH2Mods.h
+    Source/Common/ZH2Mods.cpp
+)
+
 
 add_library(corei_gameengine_private INTERFACE)
 add_library(corei_gameengine_public INTERFACE)

@@ -39,6 +39,7 @@
 
 #if RTS_ZEROHOUR
 #include "Common/Registry.h"
+#include "Common/ZH2Mods.h" // ZH2: mods
 #endif
 
 #include "Utility/endian_compat.h"
@@ -246,6 +247,10 @@ Bool BIGFileSystem::loadArchiveFilesFromDirectory(AsciiString dir, AsciiString f
 			continue;
 		}
 #endif
+		if (zh2ModsIsModsFolderPath(dir, *it)) { // ZH2: <game>\Mods\ archives load only when that mod is selected
+			it++;
+			continue;
+		}
 
 		ArchiveFile *archiveFile = openArchiveFile((*it).str());
 

@@ -9,7 +9,8 @@ Everything a fresh session needs to keep working on "Zero Hour 2.0". Merge rules
 | Engine fork (git) | `<repo>`, branch `challenge-ops` (the ZH 2.0 trunk), upstream `origin/main` = TheSuperHackers/GeneralsGameCode |
 | Build script | `<dev>\build_zh.ps1`, output `build\vc6-weekly\GeneralsMD\generalszh.exe` |
 | Game folder (not git) | `<game>` |
-| Data mods (in the game folder) | `ChallengeOps_mod\` (Spec Ops screen), `CampaignHub_mod\` (campaign hub), `ZH2_mod\` (packages both into one install) |
+| Data mods (in the game folder) | `ChallengeOps_mod\` (Spec Ops screen), `CampaignHub_mod\` (campaign hub), `ModsMenu_mod\` (Mods screen), `ZH2_mod\` (packages them all into one install) |
+| Third-party mods the player installs | `<game>\Mods\<Mod>\` and `%USERPROFILE%\Documents\Command and Conquer Generals Zero Hour Data\Mods\<Mod>\` (BIGs and/or loose `Art\`, `Data\`, `Window\`, `Maps\`) |
 | AI plans | `ZH2_AI_Roadmap.md` in the game folder |
 | Generals (vanilla) install, read by the hub build | `<generals>\` |
 
@@ -43,6 +44,7 @@ Everything a fresh session needs to keep working on "Zero Hour 2.0". Merge rules
 
 ### Running and debugging
 - Windowed test run: `generalszh_test.exe -win -xres 1280 -yres 720 -quickstart`.
+- Mods: `-mod "<Name>"` (a folder name in either Mods folder, or a path) runs that mod for one start without saving it; `-mod none` runs without a mod even if one is chosen in the Mods screen. Testing ZH2 data before installing: `-mod <folder holding the staged BIGs>`.
 - Crash info goes to `%USERPROFILE%\Documents\Command and Conquer Generals Zero Hour Data\`: `ReleaseCrashInfo.txt`, `CrashDumps\`, and the user's screenshots in `Screenshots\`.
 - cdb: `C:\Program Files (x86)\Windows Kits\10\Debuggers\x86\cdb.exe`, with symbols from the build dir.
   - Break on first-chance AV and print the stack: `sxe -c ".echo FIRSTCHANCE_AV;r;kp 40;.echo END" av`. Add `sxe ... eh` for C++ exceptions and `sxd ld`, then `g`.
@@ -104,6 +106,7 @@ Everything a fresh session needs to keep working on "Zero Hour 2.0". Merge rules
 | Cutscenes no longer cancel work: retail "idle all player units" (campaign cinematics) gave every unit a move order to its own spot, so hackers packed up, dozers dropped their building and abilities stopped. Now only walking units are stopped | `zh2KeepWorkingThroughCutscene` in `ZH2AI.*`, hook in `Player::setUnitsShouldIdleOrResume` | |
 | Attack-move also auto-targets neutral objects a mission flags "player targetable" (e.g. civilians in a GLA mission); idle units still ignore them | `zh2AttackMoveMayTarget` in `ZH2AI.*`, hook in `PartitionFilterLiveMapEnemies` (`AI.cpp`) | |
 | Campaign hub: one "Campaigns" button (all three faction emblems animate); tabs for every campaign in story order; mission list with locked briefings; difficulty and speed; per-profile progress; the Generals campaigns playable inside ZH | `CampaignHubMenu.cpp`, `CampaignProgress.h`, hooks in `MainMenu.cpp` | `CampaignHub_mod` (`CampaignHub.wnd`, Generals campaign/speech/video INI, `Strings\CampaignHub.txt`, patched `WindowTransitions.ini`). Progress in `CampaignProgress.ini`: `<campaign>.<mission>` = best difficulty, `<campaign>.<mission>.time<difficulty>` = best in-game time (logic frames). The score screen shows the mission time / "New record" in `ScoreScreen.wnd:ZH2RecordText` (a label the hub build adds to `ScoreScreen.wnd`) |
+| Mods: a MODS button (code-made, above Credits, follows Credits' visibility) opens a screen listing the mods in `<game>\Mods\` and `<userdata>\Mods\`; Restart saves the choice and starts the game again with it. Precedence: the mod's loose files, then the mod's BIGs (name order, first wins, so `!A.big` beats `B.big`), then ZH 2.0 and the base game. The mod loads before `GameData.ini`, unlike upstream `-mod`. With no mod chosen nothing changes. Modded games get their own saves and replays (`Save\<Mod>\`, `Replays\<Mod>\`) and a LAN tag that includes the mod's content CRC (file names and sizes). If a mod fails to start, the `ZH2ModStarting.txt` marker makes the next start run without it and say so. `<game>\Mods\` is left out of the base game's recursive BIG scan | `ZH2Mods.*` (Core), `ZH2ModsMenu.*` (screen and button), hooks in `FileSystem.cpp`, `BIGFileSystem.cpp`, `ArchiveFileSystem.h` (friend), `GameEngine.cpp`, `WinMain.cpp` (waits for the old process on restart, `ZH2_RESTART_WAIT_PID`), `GameState.cpp`, `Recorder.cpp`, `ZH2NetworkTag.cpp`, `MainMenu.cpp`, `FunctionLexicon.cpp` | `ModsMenu_mod` (`ZH2Mods.wnd`, `Strings\ZH2Mods.txt` EN and RU). `Options.ini ZH2Mod` = path of the chosen mod. The screen exists only when `ZH2Mods.wnd` does |
 
 The "story order" of the hub tabs is Generals China, GLA, USA, then Zero Hour USA, GLA, China.
 
@@ -112,3 +115,4 @@ The "story order" of the hub tabs is Generals China, GLA, USA, then Zero Hour US
 - `ChallengeMenu.cpp` hard-codes 12 general slots, and the enemy is found by persona BioName, so every enemy must also be a player persona.
 - Possible clean-up: move the Nation Tour UI out of `ChallengeMenu.cpp` into its own file.
 - Group lanes and the attack-move front have not been verified in game yet (2026-11-30).
+- Mods (2026-12-02): Foxtrot Code (loose files) reaches the main menu. Project Raptor War Commanders (a full game copy, 6 GB) crashes during initialization with no stack; the user's copy may be incomplete. A mod that replaces `MainMenu.wnd`, `ChallengeMenu.wnd` or `WindowTransitions.ini` can break or reshape ZH 2.0 screens (with Foxtrot the MODS button leaves a one-row gap above Credits).
