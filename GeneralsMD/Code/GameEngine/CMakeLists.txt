@@ -1153,6 +1153,8 @@ target_sources(z_gameengine PRIVATE
     Source/GameLogic/Object/SpecialPower/ZH2PowerCost.cpp
     Include/GameLogic/ZH2MapAnalysis.h
     Source/GameLogic/AI/ZH2MapAnalysis.cpp
+    Include/GameLogic/ZH2SkirmishSides.h
+    Source/GameLogic/Map/ZH2SkirmishSides.cpp
     Include/GameLogic/ZH2CRCDump.h
     Source/GameLogic/System/ZH2CRCDump.cpp
 )

@@ -158,6 +158,7 @@ public:
 	SidesInfo *findSkirmishSideInfo(AsciiString name, Int* index = nullptr);
 
 	void prepareForMP_or_Skirmish(); // After a map is loaded, save & clear any players.
+	void zh2AdoptSkirmishSide(const Dict *d); // ZH2: see ZH2SkirmishSides.h
 
 	Int getNumTeams() { return m_teamrec.getNumTeams(); }
 	void emptyTeams();

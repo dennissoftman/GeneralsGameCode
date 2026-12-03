@@ -54,6 +54,7 @@
 #include "GameLogic/Scripts.h"
 #include "GameLogic/SidesList.h"
 #include "GameLogic/ZH2PowerCost.h"	// ZH2: skirmish AI scripts for paid powers
+#include "GameLogic/ZH2SkirmishSides.h"	// ZH2: maps without skirmish AI sides
 
 static const Int K_SIDES_DATA_VERSION_1 = 1;
 static const Int K_SIDES_DATA_VERSION_2 = 2;	// includes Team list.
@@ -458,6 +459,8 @@ static Bool ParsePlayersDataChunk(DataChunkInput &file, DataChunkInfo *info, voi
 *	Input: DataChunkInput
 *
 */
+static Bool s_zh2OnlyAdoptedSides = FALSE;	// ZH2: the map has its own AI scripts; load the library into adopted sides only
+
 static Bool ParseTeamsDataChunk(DataChunkInput &file, DataChunkInfo *info, void *userData)
 {
 	SidesList *sides = (SidesList *)userData;
@@ -465,7 +468,7 @@ static Bool ParseTeamsDataChunk(DataChunkInput &file, DataChunkInfo *info, void 
 		Dict teamDict = file.readDict();
 		AsciiString teamName = teamDict.getAsciiString(TheKey_teamName);
 		AsciiString player = teamDict.getAsciiString(TheKey_teamOwner);
-		if (sides->findSkirmishSideInfo(player)) {
+		if (sides->findSkirmishSideInfo(player) && (!s_zh2OnlyAdoptedSides || zh2IsAdoptedSkirmishSide(player))) {	// ZH2
 			// player exists, so just add it.
 			sides->addSkirmishTeam(&teamDict);
 			//DEBUG_LOG(("Adding team %s", teamName.str()));
@@ -505,6 +508,7 @@ void SidesList::prepareForMP_or_Skirmish()
 		removeSide(i);
 		i--;
 	}
+	const Bool zh2Adopted = zh2AdoptMissingSkirmishSides(this);	// ZH2: maps without skirmish AI sides
 	Bool gotScripts = false;
 	for (i=0; i<m_numSkirmishSides; i++) {
 		if (m_skirmishSides[i].getDict()->getAsciiString(TheKey_playerFaction) == "FactionCivilian") {
@@ -517,10 +521,12 @@ void SidesList::prepareForMP_or_Skirmish()
 			gotScripts = true;
 		}
 	}
-	if (!gotScripts) {
+	s_zh2OnlyAdoptedSides = gotScripts && zh2Adopted;	// ZH2
+	if (!gotScripts || zh2Adopted) {	// ZH2: also for adopted sides
 		AsciiString path = zh2SkirmishScriptsPath();	// ZH2: was "data\\Scripts\\SkirmishScripts.scb"
 		DEBUG_LOG(("Skirmish map using standard scripts"));
-		m_skirmishTeamrec.clear();
+		if (!s_zh2OnlyAdoptedSides)	// ZH2: keep the map's own teams
+			m_skirmishTeamrec.clear();
 		CachedFileInputStream theInputStream;
 		if (theInputStream.open(path)) {
 				ChunkInputStream *pStrm = &theInputStream;
@@ -545,7 +551,7 @@ void SidesList::prepareForMP_or_Skirmish()
 							break;
 						}
 					}
-					if (curSide == -1)
+					if (curSide == -1 || (s_zh2OnlyAdoptedSides && !zh2IsAdoptedSkirmishSide(static_readPlayerNames[i])))	// ZH2
 					{
 						deleteInstance(scripts[i]);
 						scripts[i] = nullptr;
