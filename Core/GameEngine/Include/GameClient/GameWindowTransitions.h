@@ -643,6 +643,7 @@ public:
 	Bool isReversed();
 	Bool isFireOnce() { return m_fireOnce; }
 	Bool m_fireOnce;
+	Bool zh2AddWindowLike( const AsciiString& existing, const AsciiString& added ); // ZH2: animate a code-made window like its neighbour
 private:
 	typedef std::list<TransitionWindow *> TransitionWindowList;
 	TransitionWindowList m_transitionWindowList;
@@ -672,6 +673,7 @@ public:
 	void reverse( AsciiString groupName );// reverse the animations for the current group.
 	void remove( AsciiString groupName, Bool skipPending = FALSE );// remove the animation from the current or pending groups.
 	TransitionGroup *getNewGroup( AsciiString name );
+	Int zh2AddWindowLike( const AsciiString& existing, const AsciiString& added ); // ZH2: returns how many groups animate it
 private:
 	TransitionGroup *findGroup( AsciiString groupName );
 	typedef std::list<TransitionGroup *> TransitionGroupList;

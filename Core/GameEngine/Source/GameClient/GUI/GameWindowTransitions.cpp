@@ -381,6 +381,59 @@ void TransitionGroup::addWindow( TransitionWindow *transWin )
 	m_transitionWindowList.push_back(transWin);
 }
 
+// ZH2: a window made in code (the main menu's Mods button, above Credits) joins this group in the slot of the
+// window below it: same style and frame, and the windows from that frame on start one frame later, so a cascade
+// stays in screen order. Returns whether 'added' takes part in this group.
+Bool TransitionGroup::zh2AddWindowLike( const AsciiString& existing, const AsciiString& added )
+{
+	TransitionWindow *src = nullptr;
+	TransitionWindowList::iterator srcIt = m_transitionWindowList.end();
+	TransitionWindowList::iterator it;
+	for (it = m_transitionWindowList.begin(); it != m_transitionWindowList.end(); ++it)
+	{
+		if ((*it)->m_winName.compareNoCase( added ) == 0)
+			return TRUE;
+		if (src == nullptr && (*it)->m_winName.compareNoCase( existing ) == 0)
+		{
+			src = *it;
+			srcIt = it;
+		}
+	}
+	if (src == nullptr)
+		return FALSE;
+
+	const Int delay = src->m_frameDelay;
+	Bool cascade = FALSE;
+	for (it = m_transitionWindowList.begin(); it != m_transitionWindowList.end(); ++it)
+		if ((*it)->m_frameDelay != delay)
+			cascade = TRUE;
+	if (cascade)
+	{
+		for (it = m_transitionWindowList.begin(); it != m_transitionWindowList.end(); ++it)
+		{
+			if ((*it)->m_frameDelay >= delay)
+			{
+				++(*it)->m_frameDelay;
+				++(*it)->m_currentFrameDelay;
+			}
+		}
+	}
+
+	TransitionWindow *transWin = NEW TransitionWindow;
+	transWin->m_winName = added;
+	transWin->m_style = src->m_style;
+	transWin->m_frameDelay = delay;
+	// bind it now, so it has a transition even if this group is already running; binding runs the style's
+	// first frame, which may hide the window, so put its visibility back
+	GameWindow *win = TheWindowManager->winGetWindowFromId( nullptr, TheNameKeyGenerator->nameToKey( added ) );
+	const Bool hidden = win ? win->winIsHidden() : FALSE;
+	transWin->init();
+	if (win && win->winIsHidden() != hidden)
+		win->winHide( hidden );
+	m_transitionWindowList.insert( srcIt, transWin );
+	return TRUE;
+}
+
 //-----------------------------------------------------------------------------
 
 GameWindowTransitionsHandler::GameWindowTransitionsHandler()
@@ -571,6 +624,16 @@ TransitionGroup *GameWindowTransitionsHandler::getNewGroup( AsciiString name )
 	g->setName(name);
 	m_transitionGroupList.push_back(g);
 	return g;
+}
+
+// ZH2: see TransitionGroup::zh2AddWindowLike; safe to call again for the same window
+Int GameWindowTransitionsHandler::zh2AddWindowLike( const AsciiString& existing, const AsciiString& added )
+{
+	Int count = 0;
+	for (TransitionGroupList::iterator it = m_transitionGroupList.begin(); it != m_transitionGroupList.end(); ++it)
+		if ((*it)->zh2AddWindowLike( existing, added ))
+			++count;
+	return count;
 }
 
 Bool GameWindowTransitionsHandler::isFinished()

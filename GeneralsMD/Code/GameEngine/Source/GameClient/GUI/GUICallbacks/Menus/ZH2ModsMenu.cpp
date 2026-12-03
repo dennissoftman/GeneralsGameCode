@@ -40,6 +40,7 @@
 #include "GameClient/GadgetStaticText.h"
 #include "GameClient/GameText.h"
 #include "GameClient/GameWindowManager.h"
+#include "GameClient/GameWindowTransitions.h"
 #include "GameClient/KeyDefs.h"
 #include "GameClient/MessageBox.h"
 #include "GameClient/Shell.h"
@@ -140,6 +141,21 @@ static void skippedModNoteClosed()
 {
 }
 
+static Bool s_modsButtonAnimated = FALSE;	// the button has its own entries in the menu's transitions
+
+static void syncModsButtonWithCredits( GameWindow *parent )
+{
+	if (parent == nullptr)
+		return;
+	GameWindow *mods = findMainMenuWindow( parent, MAIN_MENU_MODS_BUTTON );
+	GameWindow *credits = findMainMenuWindow( parent, "MainMenu.wnd:ButtonCredits" );
+	if (mods == nullptr || credits == nullptr)
+		return;
+	const Bool hidden = credits->winIsHidden();
+	if (mods->winIsHidden() != hidden)
+		mods->winHide( hidden );
+}
+
 void zh2ModsSetupMainMenu( GameWindow *parent )
 {
 	if (parent == nullptr)
@@ -217,21 +233,19 @@ void zh2ModsSetupMainMenu( GameWindow *parent )
 		mods->winSetTooltip( withValue( modsText( "MODS:MenuButtonTipActive", L"Running mod: %s" ), ansiToUnicode( zh2ModActive().name ) ) );
 	else
 		mods->winSetTooltip( modsText( "MODS:MenuButtonTip", L"Play Zero Hour mods such as Project Raptor" ) );
-	zh2ModsMainMenuUpdate( parent );
+
+	// the menu's transitions (WindowTransitions.ini) flash Credits in and out; Mods takes Credits' slot in each
+	// of them, so it animates like the other buttons whatever WindowTransitions.ini is loaded
+	s_modsButtonAnimated = TheTransitionHandler != nullptr
+		&& TheTransitionHandler->zh2AddWindowLike( "MainMenu.wnd:ButtonCredits", MAIN_MENU_MODS_BUTTON ) > 0;
+	syncModsButtonWithCredits( parent );
 }
 
 void zh2ModsMainMenuUpdate( GameWindow *parent )
 {
-	if (parent == nullptr)
-		return;
-	GameWindow *mods = findMainMenuWindow( parent, MAIN_MENU_MODS_BUTTON );
-	GameWindow *credits = findMainMenuWindow( parent, "MainMenu.wnd:ButtonCredits" );
-	if (mods == nullptr || credits == nullptr)
-		return;
-	// the menu's transitions show and hide Credits (and every other button of this menu); follow it
-	const Bool hidden = credits->winIsHidden();
-	if (mods->winIsHidden() != hidden)
-		mods->winHide( hidden );
+	// with its own transitions the button shows and hides itself; follow Credits only when no transition knows it
+	if (!s_modsButtonAnimated)
+		syncModsButtonWithCredits( parent );
 }
 
 Bool zh2ModsIsMainMenuButton( GameWindow *control )
