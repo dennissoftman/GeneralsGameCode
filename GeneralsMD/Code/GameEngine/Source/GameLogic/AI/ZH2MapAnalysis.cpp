@@ -581,6 +581,26 @@ void zh2AddMissingSkirmishAreas()
 }
 
 //-------------------------------------------------------------------------------------------------
+void zh2PeekCachedLanes( std::vector<ZH2CachedLane>& out )
+{
+	out.clear();
+	if (s_lanes == nullptr)
+		return;
+	for (LaneCache::const_iterator it = s_lanes->begin(); it != s_lanes->end(); ++it)
+	{
+		for (size_t k = 0; k < it->second.size(); ++k)
+		{
+			ZH2CachedLane lane;
+			lane.fromStart = it->first / MAX_STARTS;
+			lane.toStart = it->first % MAX_STARTS;
+			lane.index = (Int)k;
+			lane.points = &it->second[k];
+			out.push_back( lane );
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
 void zh2ResetMapAnalysis()
 {
 	delete s_grid;

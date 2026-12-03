@@ -29,6 +29,8 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "GameClient/ZH2AIOverlay.h"	// ZH2
+
 #define DEFINE_SHADOW_NAMES
 
 #include "Common/ActionManager.h"
@@ -1275,6 +1277,7 @@ InGameUI::~InGameUI()
 
 	// free custom ui strings
 	freeCustomUiResources();
+	zh2FreeAIOverlay();	// ZH2
 
 	// delete the array for the drawables
 	delete [] m_placeIcon;
@@ -1822,6 +1825,8 @@ void InGameUI::preDraw()
 
 	// draw world animations
 	updateAndDrawWorldAnimations();
+
+	zh2DrawAIOverlay();	// ZH2: AI debug overlay (Ctrl+Alt+O)
 
 }
 

@@ -670,6 +670,11 @@ static const ThingTemplate *zh2NextQueuedBuilding( Player *player )
 	return bestPlan;
 }
 
+const ThingTemplate *zh2AISavingFor( Int playerIndex )
+{
+	return playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT ? s_saving[playerIndex].building : nullptr;
+}
+
 Bool zh2AIMayTrain( Player *player, const ThingTemplate *unit )
 {
 	const Int index = player ? player->getPlayerIndex() : -1;

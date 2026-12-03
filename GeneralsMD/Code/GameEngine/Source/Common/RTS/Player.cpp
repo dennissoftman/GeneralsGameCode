@@ -1177,6 +1177,12 @@ Player  *Player::getCurrentEnemy()
 	return m_ai?m_ai->getAiEnemy():nullptr;
 }
 
+// ZH2
+Player *Player::zh2PeekCurrentEnemy() const
+{
+	return m_ai?m_ai->zh2PeekAiEnemy():nullptr;
+}
+
 //-------------------------------------------------------------------------------------------------
 // PlayerObjectFindInfo is used to find a player's object. For example, we iterate through
 // to find a player's command center, or a specific building capable of firing the specified

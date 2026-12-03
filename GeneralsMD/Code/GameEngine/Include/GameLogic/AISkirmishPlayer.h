@@ -70,6 +70,7 @@ public:	// AIPlayer interface methods.
 
 	virtual Bool checkBridges(Object *unit, Waypoint *way) override;
 
+	virtual Player *zh2PeekAiEnemy() const override {return m_currentEnemy;}	// ZH2
 	virtual Player *getAiEnemy() override;	///< Solo AI attacks based on scripting.  Only skirmish auto-acquires an enemy at this point.  jba.
 
 protected:

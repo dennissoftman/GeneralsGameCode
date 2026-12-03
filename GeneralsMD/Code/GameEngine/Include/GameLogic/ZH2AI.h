@@ -124,6 +124,8 @@ void zh2NoteBuildingCaptured( Object *captor, Object *building );
 /// the base is under attack (a building hit in the last 10 s). Saving for one building gives up after 90 s
 /// (blocked spot, no dozer) and then pauses for 30 s.
 Bool zh2AIMayTrain( Player *player, const ThingTemplate *unit );
+/// The building the AI is saving for (zh2AIMayTrain), nullptr if none. Read-only, for the AI debug overlay.
+const ThingTemplate *zh2AISavingFor( Int playerIndex );
 
 class BuildListInfo;
 /// ZH2: the skirmish AI builds queued (priority) buildings in the order they were asked for. Retail put

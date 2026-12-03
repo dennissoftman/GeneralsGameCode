@@ -1157,6 +1157,8 @@ target_sources(z_gameengine PRIVATE
     Source/GameLogic/Map/ZH2SkirmishSides.cpp
     Include/GameLogic/ZH2CRCDump.h
     Source/GameLogic/System/ZH2CRCDump.cpp
+    Include/GameClient/ZH2AIOverlay.h
+    Source/GameClient/ZH2AIOverlay.cpp
 )
 
 target_include_directories(z_gameengine PUBLIC

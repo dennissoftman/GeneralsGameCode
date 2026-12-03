@@ -42,5 +42,10 @@ Bool zh2FollowAnalysedApproachPath( AIGroup *group, Int fromStart, Int toStart, 
 /// the combat zone is the band in between (two starts) or a square around the middle.
 void zh2AddMissingSkirmishAreas();
 
+/// The lanes computed so far, for the AI debug overlay (read-only: computes nothing, so drawing them
+/// can't change the game). Each entry: start positions and the lane's index (0 = most direct).
+struct ZH2CachedLane { Int fromStart, toStart, index; const std::vector<Coord3D> *points; };
+void zh2PeekCachedLanes( std::vector<ZH2CachedLane>& out );
+
 /// forget the lanes (new or loaded game)
 void zh2ResetMapAnalysis();

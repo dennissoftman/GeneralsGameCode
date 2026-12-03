@@ -446,6 +446,7 @@ public:
 
 	/// Get the enemy an ai player is currently focused on.  NOTE - Can be nullptr.
 	Player  *getCurrentEnemy();
+	Player *zh2PeekCurrentEnemy() const;	// ZH2: the AI's current enemy without picking a new one (AI debug overlay)
 
 	/// Is this player a skirmish ai player?
 	Bool isSkirmishAIPlayer();
