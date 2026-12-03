@@ -13,6 +13,8 @@
 //   minutes  game-time limit; the match ends as a "timeout" (default 60)
 //   out      results file; one JSON line is appended per match (default: ZH2Matches.jsonl in the user data folder)
 //   replay   copy of the match replay (default: none; the game's LastReplay is written either way)
+//   trace    per-minute trace file: one JSON line per AI player and game minute (money, debt, income,
+//            power, objects owned by template); default: none
 //   superweapons 0 = limited (like the skirmish option), 1 = normal (default 1)
 //
 // The match runs the game logic only, as fast as the machine allows, and records a normal skirmish

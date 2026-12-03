@@ -18,7 +18,11 @@
 #include "Common/Recorder.h"
 #include "Common/ScoreKeeper.h"
 #include "GameClient/MapUtil.h"
+#include "Common/ThingTemplate.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/Object.h"
+#include "GameLogic/ZH2AI.h"
+#include "GameLogic/ZH2MapAnalysis.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameNetwork/GameInfo.h"
 
@@ -43,6 +47,7 @@ namespace
 		Int minutes;
 		AsciiString out;
 		AsciiString replay;
+		AsciiString trace;
 		Bool superweaponsLimited;
 	};
 
@@ -125,6 +130,8 @@ namespace
 				spec.out = value;
 			else if (key.compareNoCase( "replay" ) == 0)
 				spec.replay = value;
+			else if (key.compareNoCase( "trace" ) == 0)
+				spec.trace = value;
 			else if (key.compareNoCase( "superweapons" ) == 0)
 				spec.superweaponsLimited = atoi( value.str() ) == 0;
 			else if (key.compareNoCase( "players" ) == 0)
@@ -273,6 +280,44 @@ namespace
 		}
 	}
 
+	// One JSON line per AI player and game minute: money, debt, income, power and what it owns.
+	void writeTrace( const ZH2MatchSpec& spec, UnsignedInt frame )
+	{
+		FILE *f = fopen( spec.trace.str(), "a" );
+		if (f == nullptr)
+			return;
+		for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
+		{
+			Player *p = ThePlayerList->getNthPlayer( i );
+			const Int slotIndex = p ? ThePlayerList->getSlotIndex( p->getPlayerIndex() ) : -1;
+			if (slotIndex < 1 || slotIndex > (Int)spec.players.size())
+				continue;
+			std::vector< std::pair<const ThingTemplate *, Int> > owned;
+			for (Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject())
+			{
+				if (o->getControllingPlayer() != p || o->isEffectivelyDead())
+					continue;
+				size_t k = 0;
+				while (k < owned.size() && owned[k].first != o->getTemplate())
+					++k;
+				if (k == owned.size())
+					owned.push_back( std::make_pair( o->getTemplate(), 0 ) );
+				++owned[k].second;
+			}
+			ScoreKeeper *s = p->getScoreKeeper();
+			const PlayerTemplate *pt = p->getPlayerTemplate();
+			fprintf( f, "{\"seed\":%d,\"min\":%u,\"slot\":%d,\"faction\":\"%s\",\"money\":%u,\"debt\":%u,\"earned\":%d,\"spent\":%d,"
+				"\"powerProd\":%d,\"powerUse\":%d,\"objects\":{",
+				spec.seed, frame / (60 * LOGICFRAMES_PER_SECOND), slotIndex, pt ? pt->getName().str() : "?",
+				p->getMoney()->countMoney(), zh2GetAIDebt( p->getPlayerIndex() ), s->getTotalMoneyEarned(), s->getTotalMoneySpent(),
+				p->getEnergy()->getProduction(), p->getEnergy()->getConsumption() );
+			for (size_t k = 0; k < owned.size(); ++k)
+				fprintf( f, "%s\"%s\":%d", k ? "," : "", owned[k].first->getName().str(), owned[k].second );
+			fprintf( f, "}}\n" );
+		}
+		fclose( f );
+	}
+
 	void writeResult( const ZH2MatchSpec& spec, const char *result, UnsignedInt frames, DWORD wallMillis, const AsciiString& replay )
 	{
 		FILE *f = fopen( spec.out.str(), "a" );
@@ -410,6 +455,12 @@ Int zh2RunMatch()
 			result = "timeout";
 			break;
 		}
+		// ZH2_LANES_DUMP: work out the lanes once the start buildings are in place, so the dump is written
+		// even on maps whose approach paths mean the scripts never ask for them
+		if (frame == LOGICFRAMES_PER_SECOND && getenv( "ZH2_LANES_DUMP" ) != nullptr)
+			zh2GetLanes( 0, 1 );
+		if (spec.trace.isNotEmpty() && frame % (60 * LOGICFRAMES_PER_SECOND) == 0)
+			writeTrace( spec, frame );
 		if (frame % (5 * 60 * LOGICFRAMES_PER_SECOND) == 0 && frame > 0)
 		{
 			printf( "zh2match: game %u min, wall %lu s\n", frame / (60 * LOGICFRAMES_PER_SECOND), (GetTickCount() - start) / 1000 );

@@ -43,6 +43,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/AISkirmishPlayer.h"
+#include "GameLogic/ZH2AI.h"	// ZH2
 #include "GameLogic/SidesList.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
@@ -199,7 +200,7 @@ void AISkirmishPlayer::processBaseBuilding()
 			}
 			if (info->isPriorityBuild()) {
 				// Always take priority build, unless we already have priority build.
-				if (!isPriority) {
+				if (!isPriority || zh2QueuedBefore( info, bldgInfo )) {	// ZH2: the oldest request first
 					bldgPlan = curPlan;
 					bldgInfo = info;
 					isPriority = true;
@@ -324,6 +325,8 @@ void AISkirmishPlayer::onUnitProduced( Object *factory, Object *unit )
  */
 Bool AISkirmishPlayer::startTraining( WorkOrder *order, Bool busyOK, AsciiString teamName)
 {
+	if (!zh2AIMayTrain( m_player, order->m_thing ))
+		return FALSE;	// ZH2: saving up for a queued building
 	Object *factory = findFactory(order->m_thing, busyOK);
 	if( factory )
 	{
@@ -433,6 +436,7 @@ void AISkirmishPlayer::buildSpecificAIBuilding(const AsciiString &thingName)
 			}
 			foundUnbuilt = true;
 			info->markPriorityBuild();
+			zh2NotePriorityBuild( info );	// ZH2: build queued buildings in request order
 			break;
 		}
 	}

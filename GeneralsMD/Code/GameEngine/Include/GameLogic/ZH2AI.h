@@ -24,8 +24,10 @@ enum ZH2MoneyGrant
 ZH2MoneyGrant zh2ClassifyScriptMoneyGrant( Player *player, Int money );
 /// pay a loan and remember the debt
 void zh2DepositLoan( Player *player, Money *money, Int amount );
-/// called from Money::deposit: repays the player's debt first, returns what is left to deposit
+/// called from Money::deposit: repays the player's debt from half of the income, returns what is left to deposit
 UnsignedInt zh2RepayAIDebt( Int playerIndex, UnsignedInt amount );
+/// what the AI still owes (match runner trace)
+UnsignedInt zh2GetAIDebt( Int playerIndex );
 /// forget all debts (new or loaded game)
 void zh2ResetAIDebts();
 
@@ -113,6 +115,24 @@ Object *zh2FairHuntVictim( Object *owner, const AttackPriorityInfo *info );
 /// zh2UpdateAIKnowledge), then hunts again. Buildings taken from an enemy are kept if they are defences
 /// and sold otherwise. Called by SpecialAbilityUpdate just before the building changes hands.
 void zh2NoteBuildingCaptured( Object *captor, Object *building );
+
+/// ZH2: the skirmish AI saves up for the building it has queued. Retail spent every dollar on units as it
+/// came in, so a queued building waited for cash that never piled up: a USA expansion (Supply Center $2000)
+/// could wait 10 minutes and block every building queued after it (Strategy Center, Supply Drop Zones).
+/// Called by AISkirmishPlayer::startTraining: while the next queued (priority) building in the build list
+/// isn't built, a unit is started only if the money covers both, and dozers and harvesters always. Not while
+/// the base is under attack (a building hit in the last 10 s). Saving for one building gives up after 90 s
+/// (blocked spot, no dozer) and then pauses for 30 s.
+Bool zh2AIMayTrain( Player *player, const ThingTemplate *unit );
+
+class BuildListInfo;
+/// ZH2: the skirmish AI builds queued (priority) buildings in the order they were asked for. Retail put
+/// new requests at the head of the build list and took the first one, so a stream of Patriot and expansion
+/// requests kept a Strategy Center asked for at minute 5 waiting until minute 13.
+/// Called when a build list entry is queued (Player::addToPriorityBuildList, buildSpecificAIBuilding).
+void zh2NotePriorityBuild( const BuildListInfo *info );
+/// true if a was queued before b (AISkirmishPlayer::processBaseBuilding picks the oldest)
+Bool zh2QueuedBefore( const BuildListInfo *a, const BuildListInfo *b );
 /// A partition filter for zh2AIKnowsObjectNow (objects of non-enemies always pass), or nullptr when
 /// the rules don't apply to `observer`. One shared instance: finish using it before asking again.
 PartitionFilter *zh2KnownToFilter( Player *observer );

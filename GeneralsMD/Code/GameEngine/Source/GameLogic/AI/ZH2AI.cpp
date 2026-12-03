@@ -17,6 +17,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameLogic/ZH2AI.h"
+#include "GameLogic/ZH2MapAnalysis.h"
 
 #include "Common/Money.h"
 #include "Common/Player.h"
@@ -39,6 +40,8 @@
 #include "Common/SpecialPower.h"
 #include "Common/Team.h"
 #include "Common/ThingTemplate.h"
+#include "Common/ThingFactory.h"
+#include "GameLogic/SidesList.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/AIPathfind.h"
 #include "Common/ActionManager.h"
@@ -99,11 +102,19 @@ void zh2DepositLoan( Player *player, Money *money, Int amount )
 		s_aiDebt[index] += (UnsignedInt)amount;
 }
 
+UnsignedInt zh2GetAIDebt( Int playerIndex )
+{
+	return (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) ? s_aiDebt[playerIndex] : 0;
+}
+
 UnsignedInt zh2RepayAIDebt( Int playerIndex, UnsignedInt amount )
 {
 	if (s_payingLoan || playerIndex < 0 || playerIndex >= MAX_PLAYER_COUNT || s_aiDebt[playerIndex] == 0)
 		return amount;
-	const UnsignedInt repay = (amount < s_aiDebt[playerIndex]) ? amount : s_aiDebt[playerIndex];
+	// half of each income goes to the debt: repaying all of it left an AI that had just been lent the money
+	// for an expansion with no income for minutes, right when it had to save up for the building
+	const UnsignedInt share = (amount + 1) / 2;
+	const UnsignedInt repay = (share < s_aiDebt[playerIndex]) ? share : s_aiDebt[playerIndex];
 	s_aiDebt[playerIndex] -= repay;
 	return amount - repay;
 }
@@ -584,8 +595,126 @@ void zh2UpdateAIKnowledge()
 	zh2UpdateAICaptures();
 }
 
+//-------------------------------------------------------------------------------------------------
+// ZH2: the skirmish AI saves up for a building it has queued. See ZH2AI.h.
+//-------------------------------------------------------------------------------------------------
+enum
+{
+	ZH2_SAVE_MAX_FRAMES = 90 * LOGICFRAMES_PER_SECOND,		///< give up saving after this long...
+	ZH2_SAVE_PAUSE_FRAMES = 30 * LOGICFRAMES_PER_SECOND,	///< ...and spend freely for this long
+	ZH2_SAVE_ATTACK_FRAMES = 10 * LOGICFRAMES_PER_SECOND	///< a building hit this recently means the base is under attack
+};
+
+struct ZH2Saving
+{
+	const ThingTemplate *building;	///< the queued building the AI saves for
+	UnsignedInt since;				///< frame it started saving for it
+	UnsignedInt pauseUntil;			///< no saving before this frame
+};
+static ZH2Saving s_saving[MAX_PLAYER_COUNT];
+
+static Bool zh2BaseUnderAttack( const Player *player, UnsignedInt now )
+{
+	for (Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject())
+	{
+		if (o->getControllingPlayer() != player || !o->isKindOf( KINDOF_STRUCTURE ) || o->getBodyModule() == nullptr)
+			continue;
+		const UnsignedInt *stamp = o->getBodyModule()->getLastDamageTimestamp();
+		if (stamp && *stamp != 0 && *stamp + ZH2_SAVE_ATTACK_FRAMES > now)
+			return TRUE;
+	}
+	return FALSE;
+}
+
+// when each build list entry was queued; looked up by entry, never iterated, so pointer order doesn't matter
+typedef std::map<const BuildListInfo *, UnsignedInt> ZH2QueueMap;
+static ZH2QueueMap *s_queued;
+
+void zh2NotePriorityBuild( const BuildListInfo *info )
+{
+	if (s_queued == nullptr)
+		s_queued = new ZH2QueueMap;
+	(*s_queued)[info] = TheGameLogic->getFrame();
+}
+
+Bool zh2QueuedBefore( const BuildListInfo *a, const BuildListInfo *b )
+{
+	if (b == nullptr)
+		return TRUE;
+	if (a == nullptr || s_queued == nullptr || !zh2FairKnowledgeGame())
+		return FALSE;
+	ZH2QueueMap::const_iterator ia = s_queued->find( a );
+	ZH2QueueMap::const_iterator ib = s_queued->find( b );
+	const UnsignedInt fa = ia == s_queued->end() ? 0 : ia->second;
+	const UnsignedInt fb = ib == s_queued->end() ? 0 : ib->second;
+	return fa < fb;
+}
+
+// The building AISkirmishPlayer::processBaseBuilding takes next: the oldest queued (priority) build list
+// entry that has no building and isn't waiting out a rebuild delay.
+static const ThingTemplate *zh2NextQueuedBuilding( Player *player )
+{
+	BuildListInfo *best = nullptr;
+	const ThingTemplate *bestPlan = nullptr;
+	for (BuildListInfo *info = player->getBuildList(); info; info = info->getNext())
+	{
+		if (!info->isPriorityBuild() || info->getObjectID() != INVALID_ID || info->getObjectTimestamp() != 0)
+			continue;
+		const ThingTemplate *t = TheThingFactory->findTemplate( info->getTemplateName() );
+		if (t && (best == nullptr || zh2QueuedBefore( info, best )))
+		{
+			best = info;
+			bestPlan = t;
+		}
+	}
+	return bestPlan;
+}
+
+Bool zh2AIMayTrain( Player *player, const ThingTemplate *unit )
+{
+	const Int index = player ? player->getPlayerIndex() : -1;
+	if (index < 0 || index >= MAX_PLAYER_COUNT || unit == nullptr || !player->isSkirmishAIPlayer() || !zh2FairKnowledgeGame())
+		return TRUE;
+	if (unit->isKindOf( KINDOF_DOZER ) || unit->isKindOf( KINDOF_HARVESTER ))
+		return TRUE;	// the economy itself
+
+	ZH2Saving& s = s_saving[index];
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const ThingTemplate *building = zh2NextQueuedBuilding( player );
+	if (building == nullptr || now < s.pauseUntil)
+	{
+		s.building = nullptr;
+		return TRUE;
+	}
+	if (building != s.building)
+	{
+		s.building = building;
+		s.since = now;
+	}
+	else if (now - s.since > ZH2_SAVE_MAX_FRAMES)
+	{
+		s.building = nullptr;	// it doesn't get built (blocked, no dozer): spend for a while
+		s.pauseUntil = now + ZH2_SAVE_PAUSE_FRAMES;
+		return TRUE;
+	}
+	const UnsignedInt reserve = (UnsignedInt)building->calcCostToBuild( player );
+	if (player->getMoney()->countMoney() >= reserve + (UnsignedInt)unit->calcCostToBuild( player ))
+		return TRUE;
+	return zh2BaseUnderAttack( player, now );
+}
+
 void zh2ResetAIKnowledge()
 {
+	zh2ResetMapAnalysis();
+	zh2AddMissingSkirmishAreas();
+	delete s_queued;
+	s_queued = nullptr;
+	for (Int si = 0; si < MAX_PLAYER_COUNT; ++si)
+	{
+		s_saving[si].building = nullptr;
+		s_saving[si].since = 0;
+		s_saving[si].pauseUntil = 0;
+	}
 	delete s_captures;
 	s_captures = nullptr;
 	delete s_capturedBuildings;

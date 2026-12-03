@@ -49,6 +49,7 @@
 #include "GameClient/Anim2D.h"
 #include "GameClient/CampaignManager.h"
 #include "GameLogic/ZH2AI.h"
+#include "GameLogic/ZH2MapAnalysis.h"	// ZH2: analysed lanes
 #include "GameClient/CampaignProgress.h"	// ZH2
 #include "GameClient/ChallengeGenerals.h"
 #include "GameClient/CommandXlat.h"
@@ -1748,6 +1749,15 @@ void ScriptActions::doTeamFollowSkirmishApproachPath(const AsciiString& teamName
 	pathLabel.format("%s%d", waypointPathLabel.str(), mpNdx);
 	Waypoint *way = TheTerrainLogic->getClosestWaypointOnPath( &pos, pathLabel );
 	if (!way) {
+		// ZH2: the map has no such path; use the lane worked out from the pathfinder grid
+		Player *zh2Me = TheScriptEngine->getCurrentPlayer();
+#if RETAIL_COMPATIBLE_AIGROUP
+		AIGroup *zh2Group = theGroup;
+#else
+		AIGroup *zh2Group = theGroup.Peek();
+#endif
+		if (zh2Me)
+			zh2FollowAnalysedApproachPath( zh2Group, zh2Me->getMpStartIndex(), mpNdx - 1, waypointPathLabel, pos, FALSE );
 		return;
 	}
 
@@ -1811,6 +1821,15 @@ void ScriptActions::doTeamMoveToSkirmishApproachPath(const AsciiString& teamName
 	pathLabel.format("%s%d", waypointPathLabel.str(), mpNdx);
 	Waypoint *way = TheTerrainLogic->getClosestWaypointOnPath( &pos, pathLabel );
 	if (!way) {
+		// ZH2: the map has no such path; use the lane worked out from the pathfinder grid
+		Player *zh2Me = TheScriptEngine->getCurrentPlayer();
+#if RETAIL_COMPATIBLE_AIGROUP
+		AIGroup *zh2Group = theGroup;
+#else
+		AIGroup *zh2Group = theGroup.Peek();
+#endif
+		if (zh2Me)
+			zh2FollowAnalysedApproachPath( zh2Group, zh2Me->getMpStartIndex(), mpNdx - 1, waypointPathLabel, pos, TRUE );
 		return;
 	}
 	DEBUG_ASSERTLOG(TheTerrainLogic->isPurposeOfPath(way, pathLabel), ("***Wrong waypoint purpose. Make jba fix this."));
