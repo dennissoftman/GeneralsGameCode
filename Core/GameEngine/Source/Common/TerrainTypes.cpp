@@ -77,6 +77,26 @@ TerrainType::~TerrainType()
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 //-------------------------------------------------------------------------------------------------
+// ZH2: findTerrain walks the whole list of terrain types (hundreds) with a string compare per entry,
+// and the build-location check calls it for every sample point of a footprint: a skirmish AI looking
+// for a spot for a building made tens of thousands of them in one frame (a 30-200 ms hitch). A map uses a few
+// texture classes, so a small cache of the types found last answers almost every call with one
+// compare. Same result as the list walk: types are only added by newTerrain and freed by the
+// destructor, and both clear the cache.
+namespace
+{
+	enum { ZH2_TERRAIN_CACHE_SIZE = 16 };
+	TerrainType *s_zh2TerrainCache[ZH2_TERRAIN_CACHE_SIZE];
+	Int s_zh2TerrainCacheNext = 0;
+
+	void zh2ClearTerrainCache()
+	{
+		for (Int i = 0; i < ZH2_TERRAIN_CACHE_SIZE; ++i)
+			s_zh2TerrainCache[i] = nullptr;
+		s_zh2TerrainCacheNext = 0;
+	}
+}
+
 //-------------------------------------------------------------------------------------------------
 TerrainTypeCollection::TerrainTypeCollection()
 {
@@ -90,6 +110,8 @@ TerrainTypeCollection::TerrainTypeCollection()
 TerrainTypeCollection::~TerrainTypeCollection()
 {
 	TerrainType *temp;
+
+	zh2ClearTerrainCache();	// ZH2
 
 	// delete all the type instances
 	while( m_terrainList )
@@ -115,11 +137,20 @@ TerrainType *TerrainTypeCollection::findTerrain( AsciiString name )
 {
 	TerrainType *terrain;
 
+	// ZH2: the types found last first (see zh2ClearTerrainCache)
+	for (Int i = 0; i < ZH2_TERRAIN_CACHE_SIZE && s_zh2TerrainCache[i] != nullptr; ++i)
+		if (s_zh2TerrainCache[i]->getName() == name)
+			return s_zh2TerrainCache[i];
+
 	for( terrain = m_terrainList; terrain; terrain = terrain->friend_getNext() )
 	{
 
 		if( terrain->getName() == name )
+		{
+			s_zh2TerrainCache[s_zh2TerrainCacheNext] = terrain;	// ZH2
+			s_zh2TerrainCacheNext = (s_zh2TerrainCacheNext + 1) % ZH2_TERRAIN_CACHE_SIZE;
 			return terrain;
+		}
 
 	}
 
@@ -134,6 +165,8 @@ TerrainType *TerrainTypeCollection::findTerrain( AsciiString name )
 TerrainType *TerrainTypeCollection::newTerrain( AsciiString name )
 {
 	TerrainType *terrain = nullptr;
+
+	zh2ClearTerrainCache();	// ZH2: a new type may share a cached name
 
 	// allocate a new type
 	terrain = newInstance(TerrainType);

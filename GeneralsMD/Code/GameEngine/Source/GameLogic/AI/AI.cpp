@@ -27,6 +27,8 @@
 // Author: Michael S. Booth, November 2000
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/ZH2Perf.h"	// ZH2: profiler
+
 #include "Common/CRCDebug.h"
 #include "Common/GameState.h"
 #include "Common/PerfTimer.h"
@@ -357,10 +359,14 @@ void AI::reset()
 void AI::update()
 {
 	// Do pathfinding.
-	m_pathfinder->processPathfindQueue();
+	{
+		ZH2_PERF_SCOPE(ZH2PERF_PATHFIND);	// ZH2: profiler
+		m_pathfinder->processPathfindQueue();
+	}
 
 	// run player updates
 	{
+		ZH2_PERF_SCOPE(ZH2PERF_PLAYERS);	// ZH2: profiler
 		ThePlayerList->UPDATE();
 	}
 

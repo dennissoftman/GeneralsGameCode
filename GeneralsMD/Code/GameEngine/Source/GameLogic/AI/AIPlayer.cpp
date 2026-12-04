@@ -29,6 +29,8 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+
+#include "Common/ZH2Perf.h"	// ZH2: profiler
 #include "Common/GameMemory.h"
 #include "Common/GameState.h"
 #include "Common/GlobalData.h"
@@ -3063,15 +3065,25 @@ void AIPlayer::update()
 {
 	//USE_PERF_TIMER(AIPlayer_update)
 
+	{ ZH2_PERF_SCOPE(ZH2PERF_AI_BASE);	// ZH2: profiler
 	doBaseBuilding();		// See if it's time to build another building.
+	}
 
+	{ ZH2_PERF_SCOPE(ZH2PERF_AI_READY_TEAMS);
 	checkReadyTeams(); // See if any teams are ready to start.
+	}
 
+	{ ZH2_PERF_SCOPE(ZH2PERF_AI_QUEUED_TEAMS);
 	checkQueuedTeams(); // See if any teams are complete.
+	}
 
+	{ ZH2_PERF_SCOPE(ZH2PERF_AI_TEAM_BUILD);
 	doTeamBuilding(); // See if it's time to start another team.
+	}
 
+	{ ZH2_PERF_SCOPE(ZH2PERF_AI_UPGRADES);
 	doUpgradesAndSkills(); // See if it's time to build an upgrade or buy a skill.
+	}
 
 	updateBridgeRepair(); // Handle any bridge repairs.
 

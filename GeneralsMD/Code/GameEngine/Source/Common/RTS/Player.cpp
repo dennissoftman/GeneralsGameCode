@@ -44,6 +44,8 @@
 
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
+#include "Common/ZH2Perf.h"	// ZH2: profiler
+
 #define DEFINE_SCIENCE_AVAILABILITY_NAMES
 
 #include "Common/ActionManager.h"
@@ -683,6 +685,7 @@ void Player::update()
 			{
 				continue;
 			}
+			ZH2_PERF_SCOPE(ZH2PERF_TEAM_SCRIPTS);	// ZH2: profiler
 			team->updateGenericScripts();
 		}
 	}

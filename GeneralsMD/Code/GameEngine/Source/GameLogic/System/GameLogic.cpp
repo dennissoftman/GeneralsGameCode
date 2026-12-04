@@ -138,6 +138,7 @@ extern void externalAddTree(Coord3D location, Real scale, Real angle, AsciiStrin
 #endif
 
 #include "Common/MapLoadTest.h" // ZH2: -mapLoadTest
+#include "Common/ZH2Perf.h" // ZH2: profiler (ZH2_PERF)
 
 
 
@@ -410,6 +411,7 @@ void GameLogic::init()
 //-------------------------------------------------------------------------------------------------
 void GameLogic::reset()
 {
+	zh2PerfGameEnded();	// ZH2: profiler report of the game that ended (ZH2_PERF)
 	m_thingTemplateBuildableOverrides.clear();
 	m_controlBarOverrides.clear();
 
@@ -3754,6 +3756,8 @@ void GameLogic::update()
 	#endif
 	}
 
+	const Int64 zh2PerfStart = g_zh2PerfOn ? zh2PerfClock() : 0;	// ZH2: profiler, after the map load above
+
 	// send the current time to the GameClient
 	UnsignedInt now = getFrame();
 	mapLoadTestUpdate(now); // ZH2: -mapLoadTest
@@ -3763,6 +3767,7 @@ void GameLogic::update()
 
 	// update (execute) scripts
 	{
+		ZH2_PERF_SCOPE(ZH2PERF_SCRIPTS);
 		TheScriptEngine->UPDATE();
 	}
 
@@ -3775,6 +3780,7 @@ void GameLogic::update()
 	// Note - TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
 	// This way changes in bridges are noted in the script engine before being cleared in TerrainLogic->update
 	{
+		ZH2_PERF_SCOPE(ZH2PERF_TERRAIN);
 		TheTerrainLogic->UPDATE();
 	}
 
@@ -3798,6 +3804,7 @@ void GameLogic::update()
 
 	if (generateForSolo || generateForMP)
 	{
+		ZH2_PERF_SCOPE(ZH2PERF_CRC);
 		m_CRC = getCRC( CRC_RECALC );
 		zh2DumpCRC( m_frame );	// ZH2: debug breakdown, only with ZH2_CRC_DUMP set
 
@@ -3833,6 +3840,7 @@ void GameLogic::update()
 
 	// process client commands
 	{
+		ZH2_PERF_SCOPE(ZH2PERF_COMMANDS);
 		processCommandList( TheCommandList );
 	}
 
@@ -3870,6 +3878,7 @@ void GameLogic::update()
 #endif
 
 	{
+		ZH2_PERF_SCOPE(ZH2PERF_MODULES);
 		while (!m_sleepyUpdates.empty())
 		{
 			UpdateModulePtr u = peekSleepyUpdate();
@@ -3905,6 +3914,13 @@ void GameLogic::update()
 				//DEBUG_LOG(("calling update %08lx (%d %d)...",u,u->friend_getNextCallFrame(),u->friend_getNextCallPhase()));
 				m_curUpdateModule = u;
 
+				if (g_zh2PerfOn)	// ZH2: profiler, time per module class
+				{
+					const Int64 zh2ModuleStart = zh2PerfClock();
+					sleepLen = u->update();
+					zh2PerfAddModule(u->getModuleNameKey(), zh2PerfClock() - zh2ModuleStart);
+				}
+				else
 				sleepLen = u->update();
 				DEBUG_ASSERTCRASH(sleepLen > 0, ("you may not return 0 from update"));
 				if (sleepLen < 1)
@@ -3926,15 +3942,20 @@ void GameLogic::update()
 	{
 		TheAI->UPDATE();
 	}
-	zh2UpdateAIKnowledge();	// ZH2: what each skirmish AI has seen
+	{
+		ZH2_PERF_SCOPE(ZH2PERF_AI_KNOWLEDGE);
+		zh2UpdateAIKnowledge();	// ZH2: what each skirmish AI has seen
+	}
 
 	// production updates
 	{
+		ZH2_PERF_SCOPE(ZH2PERF_BUILD);
 		TheBuildAssistant->UPDATE();
 	}
 
 	// update partition info
 	{
+		ZH2_PERF_SCOPE(ZH2PERF_PARTITION);
 		ThePartitionManager->UPDATE();
 	}
 
@@ -3943,16 +3964,23 @@ void GameLogic::update()
 	//
 
 	// destroy all pending objects
-	processDestroyList();
+	{
+		ZH2_PERF_SCOPE(ZH2PERF_DESTROY);
+		processDestroyList();
+	}
 
 	// reset the command list, destroying all messages
 	TheCommandList->reset();
 
-	TheWeaponStore->UPDATE();
-	TheLocomotorStore->UPDATE();
-	TheVictoryConditions->UPDATE();
+	{
+		ZH2_PERF_SCOPE(ZH2PERF_STORES);
+		TheWeaponStore->UPDATE();
+		TheLocomotorStore->UPDATE();
+		TheVictoryConditions->UPDATE();
+	}
 
 	{
+		ZH2_PERF_SCOPE(ZH2PERF_DISABLED);
 		//Handle disabled statii (and re-enable objects once frame matches)
 		for( Object *obj = m_objList; obj; obj = obj->getNextObject() )
 		{
@@ -3972,6 +4000,12 @@ void GameLogic::update()
 	{
 		m_frame++;
 		m_hasUpdated = TRUE;
+	}
+
+	if (zh2PerfStart != 0)	// ZH2: profiler
+	{
+		zh2PerfAdd(ZH2PERF_LOGIC, zh2PerfClock() - zh2PerfStart);
+		zh2PerfLogicFrameDone();
 	}
 }
 

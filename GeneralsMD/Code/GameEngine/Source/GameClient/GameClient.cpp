@@ -85,6 +85,7 @@
 #include "GameLogic/GhostObject.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ScriptEngine.h"		// For TheScriptEngine - jkmcd
+#include "Common/ZH2Perf.h"	// ZH2: profiler (ZH2_PERF)
 
 #define DRAWABLE_HASH_SIZE	8192
 
@@ -510,6 +511,7 @@ void GameClient::update()
 	USE_PERF_TIMER(GameClient_update)
 	PROFILER_FRAME_MARK;
 	PROFILER_SECTION_COLOR(0x2196F3);
+	const Int64 zh2PerfStart = g_zh2PerfOn ? zh2PerfClock() : 0;	// ZH2: profiler
 	// create the FRAME_TICK message
 	GameMessage *frameMsg = TheMessageStream->appendMessage( GameMessage::MSG_FRAME_TICK );
 	frameMsg->appendTimestampArgument( getFrame() );
@@ -586,6 +588,7 @@ void GameClient::update()
 
 	// update the window system itself
 	{
+		ZH2_PERF_SCOPE(ZH2PERF_WINDOWS);
 		TheWindowManager->UPDATE();
 	}
 
@@ -631,6 +634,7 @@ void GameClient::update()
 
 		// call the update for all client drawables
 		const Real timeScale = TheFramePacer->getActualLogicTimeScaleOverFpsRatio();
+		ZH2_PERF_SCOPE(ZH2PERF_DRAWABLES);
 		Drawable* draw = firstDrawable();
 		while (draw)
 		{
@@ -707,6 +711,7 @@ void GameClient::update()
 	// moves bone-attached particle systems to the current client bone transforms of their drawables.
 	if( !freezeTime && TheGameLogic->hasUpdated() )
 	{
+		ZH2_PERF_SCOPE(ZH2PERF_PARTICLES);
 		TheParticleSystemManager->setLocalPlayerIndex(localPlayerIndex);
 		TheParticleSystemManager->UPDATE();
 	}
@@ -717,6 +722,7 @@ void GameClient::update()
 	// redraw all views, update the GUI
 	//if(TheGameLogic->getFrame() >= 2)
 
+		ZH2_PERF_SCOPE(ZH2PERF_RENDER);
 		TheDisplay->DRAW();
 	}
 
@@ -733,6 +739,12 @@ void GameClient::update()
 	{
 		// update the in game UI
 		TheInGameUI->UPDATE();
+	}
+
+	if (zh2PerfStart != 0)	// ZH2: profiler
+	{
+		zh2PerfAdd(ZH2PERF_CLIENT, zh2PerfClock() - zh2PerfStart);
+		zh2PerfClientFrameDone();
 	}
 }
 
