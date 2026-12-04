@@ -64,6 +64,7 @@
 #include "GameLogic/Module/SupplyWarehouseDockUpdate.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/ZH2AI.h"	// ZH2
+#include "GameLogic/ZH2AICounters.h"	// ZH2: counter units in attack waves
 
 
 #define SUPPLY_CENTER_CLOSE_DIST (20*PATHFIND_CELL_SIZE_F)
@@ -2542,6 +2543,7 @@ void AIPlayer::buildSpecificAITeam( TeamPrototype *teamProto, Bool priorityBuild
 				orders = order;
 			}
 		}
+		zh2AdaptTeamOrders( m_player, teamProto, orders );	// ZH2: counters to the army the AI has seen
 		if (orders)
 		{
 			/* We have something to build. */

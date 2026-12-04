@@ -28,6 +28,7 @@
 #include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/ZH2AI.h"
+#include "GameLogic/ZH2AICounters.h"
 #include "GameLogic/ZH2AIRetreat.h"
 #include "GameLogic/ZH2MapAnalysis.h"
 #include "GameNetwork/NetworkDefs.h"
@@ -213,6 +214,15 @@ namespace
 	}
 
 	//---------------------------------------------------------------------------------------------
+	UnicodeString unitName( const ThingTemplate *t )
+	{
+		if (!t->getDisplayName().isEmpty())
+			return t->getDisplayName();
+		UnicodeString n;
+		n.translate( t->getName() );
+		return n;
+	}
+
 	struct PlayerSummary
 	{
 		Player *player;
@@ -337,6 +347,19 @@ namespace
 			}
 			part.format( L"   teams: %d", players[i].teams );
 			line.concat( part );
+			// the last counter swap, for 3 minutes
+			const ThingTemplate *from = nullptr, *to = nullptr;
+			Int swapped = 0;
+			UnsignedInt swapFrame = 0;
+			if (zh2AILastCounter( p->getPlayerIndex(), &from, &to, &swapped, &swapFrame )
+				&& TheGameLogic->getFrame() - swapFrame < 3 * 60 * LOGICFRAMES_PER_SECOND)
+			{
+				part.format( L"   counter: %d ", swapped );
+				line.concat( part );
+				line.concat( unitName( from ) );
+				line.concat( L" -> " );
+				line.concat( unitName( to ) );
+			}
 			lines.push_back( text( line ) );
 			colors.push_back( withAlpha( p->getPlayerColor(), 255 ) );
 		}

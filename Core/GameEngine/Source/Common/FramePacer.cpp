@@ -234,6 +234,11 @@ Real FramePacer::getActualLogicTimeScaleRatio(LogicTimeQueryFlags flags) const
 
 Real FramePacer::getActualLogicTimeScaleOverFpsRatio(LogicTimeQueryFlags flags) const
 {
+	// ZH2: a cutscene skip runs a logic frame every client frame, so the client time (scripted camera
+	// moves) steps a whole logic frame too and keeps up with the mission scripts (ZH2CutsceneSkip.h)
+	if (zh2CutsceneSkipping())
+		return getActualLogicTimeScaleFps(flags) > 0 ? 1.0f : 0.0f;
+
 	// Clamps ratio to min 1, because the logic frame rate is currently capped by the render frame rate.
 	return min(1.0f, (Real)getActualLogicTimeScaleFps(flags) / getUpdateFps());
 }

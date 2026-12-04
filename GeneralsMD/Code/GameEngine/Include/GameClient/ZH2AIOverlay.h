@@ -10,7 +10,7 @@
 // - every computer player's teams (in the player's colour): where the team is, its name and size, and a
 //   line to where its units are heading;
 // - a panel with a line per computer player: money, debt, current enemy, the building it saves for,
-//   number of teams (top left, in the HUD column under the frame graph: ZH2HudStack.h).
+//   number of teams, the last counter swap (ZH2AICounters.h, for 3 minutes) (top left, in the HUD column under the frame graph: ZH2HudStack.h).
 //
 // Only reads game state (client side, nothing that could change the game), and only where it can't be a
 // cheat: single player (skirmish, campaign, replays) or a multiplayer game you are observing.

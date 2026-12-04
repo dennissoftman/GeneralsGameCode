@@ -18,6 +18,7 @@
 
 #include "GameLogic/ZH2AI.h"
 #include "GameLogic/ZH2MapAnalysis.h"
+#include "GameLogic/ZH2AICounters.h"
 #include "GameLogic/ZH2AIRetreat.h"
 
 #include "Common/Money.h"
@@ -719,6 +720,7 @@ void zh2ResetAIKnowledge()
 {
 	zh2ResetQuickRepaths();
 	zh2ResetAIRetreats();
+	zh2ResetAICounters();
 	zh2ResetMapAnalysis();
 	zh2AddMissingSkirmishAreas();
 	delete s_queued;
