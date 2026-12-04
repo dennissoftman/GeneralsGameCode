@@ -24,7 +24,7 @@ void zh2NoteFrame( Int64 start, Int64 clientDone, Int64 logicDone );
 void zh2ToggleFrameGraph();
 /// the FPS counter and the graph are shown (InGameUI::postWindowDraw)
 Bool zh2PerformanceHudOn();
-/// Draws the graph if it is on, its top-left corner at (left, top) (InGameUI::preDraw: under the FPS counter)
+/// Draws the graph if it is on, its top-left corner at (left, top) (InGameUI::postWindowDraw: under the FPS counter)
 void zh2DrawFrameGraph( Int left, Int top );
 /// Frees the graph's text (InGameUI shutdown)
 void zh2FreeFrameGraph();

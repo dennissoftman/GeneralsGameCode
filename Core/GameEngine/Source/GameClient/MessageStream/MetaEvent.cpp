@@ -874,14 +874,14 @@ void MetaMap::generateMetaMap()
 		}
 	}
 	{
-		// ZH2: frame-time graph (Ctrl+Alt+F)
+		// ZH2: frame-time graph (Ctrl+Alt+F), in the menus too
 		MetaMapRec *map = getMetaMapRec(GameMessage::MSG_META_ZH2_TOGGLE_FRAME_GRAPH);
 		if (map->m_key == MK_NONE)
 		{
 			map->m_key = MK_F;
 			map->m_transition = DOWN;
 			map->m_modState = CTRL_ALT;
-			map->m_usableIn = COMMANDUSABLE_GAME;
+			map->m_usableIn = COMMANDUSABLE_EVERYWHERE;
 		}
 	}
 	{

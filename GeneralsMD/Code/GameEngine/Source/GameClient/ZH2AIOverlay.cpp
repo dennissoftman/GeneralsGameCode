@@ -52,7 +52,9 @@ namespace
 
 	Bool overlayAllowed()
 	{
-		if (TheGameLogic == nullptr || !TheGameLogic->isInGame() || ThePlayerList == nullptr || TheTacticalView == nullptr)
+		// not over the menus: the map behind the main menu is a game too (isInShellGame)
+		if (TheGameLogic == nullptr || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame()
+			|| ThePlayerList == nullptr || TheTacticalView == nullptr)
 			return FALSE;
 		if (TheNetwork == nullptr)
 			return TRUE;	// skirmish, campaign, replay

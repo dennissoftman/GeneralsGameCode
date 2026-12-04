@@ -1829,13 +1829,6 @@ void InGameUI::preDraw()
 	updateAndDrawWorldAnimations();
 
 	zh2DrawAIOverlay();	// ZH2: AI debug overlay (Ctrl+Alt+O)
-	// ZH2: frame-time graph (Ctrl+Alt+F), top left under the FPS counter (drawn at the HUD anchor in postWindowDraw)
-	{
-		Int fpsHeight = 0;
-		if (m_renderFpsString != nullptr)
-			m_renderFpsString->getSize( nullptr, &fpsHeight );
-		zh2DrawFrameGraph( kHudAnchorX, kHudAnchorY + fpsHeight + kHudGapPx );
-	}
 
 }
 
@@ -3781,6 +3774,15 @@ void InGameUI::postWindowDraw()
 	if (m_renderFpsPointSize > 0 && zh2PerformanceHudOn())	// ZH2: Ctrl+Alt+F shows it with the frame-time graph
 	{
 		drawRenderFps(hudOffsetX, hudOffsetY);
+	}
+
+	// ZH2: frame-time graph (Ctrl+Alt+F), top left under the FPS counter. Drawn after the windows so the
+	// menus don't cover it.
+	{
+		Int fpsHeight = 0;
+		if (m_renderFpsString != nullptr)
+			m_renderFpsString->getSize( nullptr, &fpsHeight );
+		zh2DrawFrameGraph( kHudAnchorX, kHudAnchorY + fpsHeight + kHudGapPx );
 	}
 
 	if (m_systemTimePointSize > 0)
