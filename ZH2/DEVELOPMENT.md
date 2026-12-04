@@ -7,7 +7,7 @@ Everything a fresh session needs to keep working on "Zero Hour 2.0". Merge rules
 | What | Where |
 |---|---|
 | Engine fork (git) | `<repo>`, branch `challenge-ops` (the ZH 2.0 trunk), upstream `origin/main` = TheSuperHackers/GeneralsGameCode |
-| Build script | `<dev>\build_zh.ps1`, output `build\vc6-weekly\GeneralsMD\generalszh.exe` |
+| Build script | `<dev>\build_zh.ps1` (modern MSVC, 32-bit, `win32` preset), output `build\win32\GeneralsMD\Release\generalszh.exe`. `-Preset win32-profile` builds with the Tracy profiler. The old VC6 build is `<dev>\build_zh_vc6.ps1` (`vc6-weekly`), no longer needed |
 | Game folder (not git) | `<game>` |
 | Data mods (in the game folder) | `ChallengeOps_mod\` (Spec Ops screen), `CampaignHub_mod\` (campaign hub), `ModsMenu_mod\` (Mods screen), `ZH2_mod\` (packages them all into one install) |
 | Third-party mods the player installs | `<game>\Mods\<Mod>\` and `%USERPROFILE%\Documents\Command and Conquer Generals Zero Hour Data\Mods\<Mod>\` (BIGs and/or loose `Art\`, `Data\`, `Window\`, `Maps\`) |
@@ -30,8 +30,8 @@ Everything a fresh session needs to keep working on "Zero Hour 2.0". Merge rules
 
 ### Engine
 - Build: `<dev>\build_zh.ps1`. It occasionally fails transiently, so run it again once before you investigate.
-- **The VC6 ninja build has no header dependency tracking.** After editing a header, delete the `.obj` files of every `.cpp` that includes it (`git grep -l "Header.h" -- '*.cpp'`, objects under `build\vc6-weekly\GeneralsMD\Code\GameEngine\CMakeFiles\z_gameengine.dir\...`). A class layout change needs a full rebuild. After editing a precompiled header, also delete `cmake_pch.cxx.pch`.
-- VC6: no C++11 in compiled code (`CPP_11(...)` macros exist), and a `for (Int i…)` variable stays in scope after the loop.
+- Since 2026-12-04 the build is modern MSVC (C++20, SSE2 floating point), not VC6. Header changes rebuild what includes them (`deps = msvc`), so no manual `.obj` clean-up. ZH2 code may use modern C++; keep upstream files as they are.
+- Its floating-point results differ from VC6 and retail: replays and LAN games only work between the same build (the `Z2=` tag already enforces that). Checked: 6 matches with `--check`, every replay matched; speed the same as VC6 headless (68 s vs 72 s).
 - Install: copy the exe to `<game>\generalszh_test.exe` (back up the old one to `generalszh_test.prev.exe` first), then compare hashes.
 - **The exe must run from the game folder.** Run from the build dir, it crashes in `INI::loadFileDirectory`.
 

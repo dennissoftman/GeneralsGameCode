@@ -41,11 +41,11 @@ Conflicts only happen in files that both sides change, so:
 ## 4. Commits
 
 - One feature or fix per commit, conventional prefix (`feat:`, `fix:`, `refactor:`). Never mix hook changes with unrelated upstream-file edits.
-- Keep CRLF line endings, the repo style, and the VC6 build working: no C++11 in code VC6 compiles, and a `for (Int i…)` variable stays in scope after the loop.
-- After editing a precompiled header, delete `build\vc6-weekly\**\cmake_pch.cxx.pch` before building.
+- Keep CRLF line endings and the repo style. The build is modern MSVC (C++20, `win32` preset) since 2026-12-04; the VC6 build no longer has to work, so ZH2 code may use modern C++.
+- If you ever build with VC6 again (`<dev>\build_zh_vc6.ps1`): after editing a precompiled header, delete `build\vc6-weekly\**\cmake_pch.cxx.pch` before building.
 - **The VC6 ninja build has no header dependency tracking** (`build.ninja` has no `deps = msvc`). Changing a class layout in any header (adding or removing a member) does not recompile the files that include it, which leaves stale objects that read fields at the wrong offsets. On 2026-11-29 this hid every health bar, because `ScriptEngine::m_fade` moved.
   - Don't add members to upstream classes; that's rule 2 anyway.
-  - If you must change a header layout, delete the `*.obj` files under `build\vc6-weekly\GeneralsMD\Code\GameEngine*\CMakeFiles\` and rebuild everything.
+  - If you must change a header layout, delete the `*.obj` files under `build\vc6-weekly\GeneralsMD\Code\GameEngine*\CMakeFiles\` and rebuild everything. (The win32 build tracks headers.)
 
 ## 5. Current footprint (2026-11-29)
 
