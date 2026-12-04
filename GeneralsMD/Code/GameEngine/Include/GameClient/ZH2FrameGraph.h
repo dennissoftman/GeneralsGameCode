@@ -3,6 +3,8 @@
 // together with the FPS counter (top left); the choice is saved as Options.ini ZH2PerformanceHud
 // (default off, so the FPS counter no longer shows all the time).
 //
+// Drawn in the top-left corner, under the FPS counter.
+//
 // One column per rendered frame (the last few seconds), height = frame time, split into
 //   blue:   client update (input, UI, rendering, waiting for the GPU to take the frame),
 //   orange: game logic (runs only on the frames where a logic step is due),
@@ -22,7 +24,7 @@ void zh2NoteFrame( Int64 start, Int64 clientDone, Int64 logicDone );
 void zh2ToggleFrameGraph();
 /// the FPS counter and the graph are shown (InGameUI::postWindowDraw)
 Bool zh2PerformanceHudOn();
-/// Draws the graph if it is on (InGameUI::preDraw)
-void zh2DrawFrameGraph();
+/// Draws the graph if it is on, its top-left corner at (left, top) (InGameUI::preDraw: under the FPS counter)
+void zh2DrawFrameGraph( Int left, Int top );
 /// Frees the graph's text (InGameUI shutdown)
 void zh2FreeFrameGraph();

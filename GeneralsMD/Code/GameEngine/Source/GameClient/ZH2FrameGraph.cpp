@@ -123,7 +123,7 @@ void zh2ToggleFrameGraph()
 }
 
 //-------------------------------------------------------------------------------------------------
-void zh2DrawFrameGraph()
+void zh2DrawFrameGraph( Int left, Int top )
 {
 	if (!zh2PerformanceHudOn() || TheDisplay == nullptr || TheWindowManager == nullptr)
 		return;
@@ -137,15 +137,6 @@ void zh2DrawFrameGraph()
 		scale = 1.0f;
 	s_font = TheWindowManager->winFindFont( "Tahoma", TheGlobalLanguageData->adjustFontSize( FONT_SIZE ), FALSE );
 	s_nextText = 0;
-
-	const Real maxMs = 1000.0f / 30.0f;		// top of the graph: 33.3 ms (30 FPS)
-	const Int colWidth = std::max<Int>( 1, REAL_TO_INT( scale ) );
-	const Int width = frames * colWidth;
-	const Int height = REAL_TO_INT( 110 * scale );
-	const Int x0 = ((Int)TheDisplay->getWidth() - width) / 2;
-	const Int lineH = s_font ? s_font->height : 14;
-	const Int top = REAL_TO_INT( 6 * scale ) + lineH + REAL_TO_INT( 4 * scale );
-	const Int bottom = top + height;
 
 	// numbers over the shown frames
 	Real sum = 0, worst = 0;
@@ -168,9 +159,35 @@ void zh2DrawFrameGraph()
 	const Real lowFps = lowSum > 0 ? 1000.0f * lowCount / lowSum : 0;
 	const Sample& last = sampleBack( 1 );
 
+	const Color clientColor = GameMakeColor( 70, 150, 255, 230 );
+	const Color logicColor = GameMakeColor( 255, 150, 40, 230 );
+	const Color restColor = GameMakeColor( 170, 170, 170, 200 );
+	const Color overColor = GameMakeColor( 255, 50, 50, 255 );
+
+	// text first (two lines), so the box can fit it: numbers, then the legend with the logic time
+	UnicodeString line;
+	line.format( L"%.1f ms   avg %.0f FPS   1%% low %.0f FPS   worst %.1f ms", last.total, avgFps, lowFps, worst );
+	DisplayString *head = text( line );
+	UnicodeString logicLabel;
+	logicLabel.format( L"logic %.1f ms   ", last.logic );
+	DisplayString *legend[3] = { text( UnicodeString( L"client+render   " ) ), text( logicLabel ), text( UnicodeString( L"wait" ) ) };
+	const Color legendColor[3] = { clientColor, logicColor, restColor };
+	Int legendWidth = 0;
+	for (Int l = 0; l < 3; ++l)
+		legendWidth += legend[l]->getWidth();
+
+	const Real maxMs = 1000.0f / 30.0f;		// top of the graph: 33.3 ms (30 FPS)
 	const Int pad = REAL_TO_INT( 4 * scale );
-	TheDisplay->drawFillRect( x0 - pad, REAL_TO_INT( 6 * scale ) - pad, width + 2 * pad,
-		bottom - REAL_TO_INT( 6 * scale ) + 2 * pad, GameMakeColor( 0, 0, 0, 140 ) );
+	const Int colWidth = std::max<Int>( 1, REAL_TO_INT( scale ) );
+	const Int graphWidth = frames * colWidth;
+	const Int height = REAL_TO_INT( 110 * scale );
+	const Int lineH = s_font ? s_font->height : 14;
+	const Int x0 = left + pad;
+	const Int textY = top + pad;
+	const Int graphTop = textY + 2 * lineH + pad;
+	const Int bottom = graphTop + height;
+	const Int boxWidth = std::max( graphWidth, std::max( head->getWidth(), legendWidth ) ) + 2 * pad;
+	TheDisplay->drawFillRect( left, top, boxWidth, bottom + pad - top, GameMakeColor( 0, 0, 0, 140 ) );
 
 	// reference lines: 120, 60 and 30 FPS
 	const Real refs[3] = { 1000.0f / 120.0f, 1000.0f / 60.0f, 1000.0f / 30.0f };
@@ -178,14 +195,10 @@ void zh2DrawFrameGraph()
 	for (Int r = 0; r < 3; ++r)
 	{
 		const Int y = bottom - REAL_TO_INT( refs[r] / maxMs * height );
-		TheDisplay->drawLine( x0, y, x0 + width, y, 1.0f, refColor );
+		TheDisplay->drawLine( x0, y, x0 + graphWidth, y, 1.0f, refColor );
 	}
 
 	// one column per frame, oldest on the left: client (blue), logic (orange), the rest (grey)
-	const Color clientColor = GameMakeColor( 70, 150, 255, 230 );
-	const Color logicColor = GameMakeColor( 255, 150, 40, 230 );
-	const Color restColor = GameMakeColor( 170, 170, 170, 200 );
-	const Color overColor = GameMakeColor( 255, 50, 50, 255 );
 	const Real lw = (Real)colWidth;
 	for (Int f = 0; f < frames; ++f)
 	{
@@ -205,28 +218,14 @@ void zh2DrawFrameGraph()
 			TheDisplay->drawLine( x, yLogic, x, yTotal, lw, s.total > maxMs ? overColor : restColor );
 	}
 
-	// numbers and legend
 	const Color white = GameMakeColor( 255, 255, 255, 255 );
 	const Color drop = GameMakeColor( 0, 0, 0, 255 );
-	UnicodeString line;
-	line.format( L"%.1f ms   avg %.0f FPS   1%% low %.0f FPS   worst %.1f ms   logic %.1f ms   ",
-		last.total, avgFps, lowFps, worst, last.logic );
-	DisplayString *head = text( line );
-	const Int textY = REAL_TO_INT( 6 * scale );
 	head->draw( x0, textY, white, drop );
-	Int lx = x0 + head->getWidth();
-	struct LegendItem { const WideChar *label; Color color; };
-	const LegendItem legend[] =
-	{
-		{ L"client+render  ", clientColor },
-		{ L"logic  ", logicColor },
-		{ L"wait", restColor },
-	};
+	Int lx = x0;
 	for (Int l = 0; l < 3; ++l)
 	{
-		DisplayString *s = text( UnicodeString( legend[l].label ) );
-		s->draw( lx, textY, legend[l].color, drop );
-		lx += s->getWidth();
+		legend[l]->draw( lx, textY + lineH, legendColor[l], drop );
+		lx += legend[l]->getWidth();
 	}
 }
 
