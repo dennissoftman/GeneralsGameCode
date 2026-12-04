@@ -28,6 +28,7 @@
 #include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/ZH2AI.h"
+#include "GameLogic/ZH2AIAttacks.h"
 #include "GameLogic/ZH2AICounters.h"
 #include "GameLogic/ZH2AIRetreat.h"
 #include "GameLogic/ZH2MapAnalysis.h"
@@ -359,6 +360,14 @@ namespace
 				line.concat( unitName( from ) );
 				line.concat( L" -> " );
 				line.concat( unitName( to ) );
+			}
+			// failure scores of its attack routes (ZH2AIAttacks.h), once it has any
+			Int routes[3];
+			if (zh2AIRouteScores( p->getPlayerIndex(), routes ))
+			{
+				part.format( L"   routes failing: C %d.%d F %d.%d B %d.%d", routes[0] / 10, routes[0] % 10,
+					routes[1] / 10, routes[1] % 10, routes[2] / 10, routes[2] % 10 );
+				line.concat( part );
 			}
 			lines.push_back( text( line ) );
 			colors.push_back( withAlpha( p->getPlayerColor(), 255 ) );

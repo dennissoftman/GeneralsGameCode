@@ -478,6 +478,7 @@ public:
 	Bool isPathAvailable( const Coord3D *destination ) const; ///< does a path exist between us and the destination
 	Bool isQuickPathAvailable( const Coord3D *destination ) const;  ///< does a path (using quick pathfind) exist between us and the destination
 	Int getNumFramesBlocked() const {return m_blockedFrames;}
+	UnsignedInt zh2GetQueueForPathFrame() const {return m_queueForPathFrame;}	///< ZH2: stall probe (ZH2MoveProbe.h)
 	Bool isBlockedAndStuck() const {return m_isBlockedAndStuck;}
 	Bool canComputeQuickPath(); ///< Returns true if we can quickly comput a path.  Usually missiles & the like that just move straight to the destination.
 	Bool computeQuickPath(const Coord3D *destination); ///< Computes a quick path to the destination.
@@ -792,6 +793,7 @@ private:
 	Bool				m_isMoving;									///< True if we are in an AIInternalMoveToState.
 	Bool				m_isBlocked;
 	Bool				m_isBlockedAndStuck;				///< True if we are stuck & need to recompute path.
+	Int					m_zh2BlockedTurningFrames;	///< ZH2: frames blocked by a parked unit while turning (not saved)
 	Bool				m_upgradedLocomotors;
 	Bool				m_canPathThroughUnits;			///< Can path through units.
 	Bool				m_randomlyOffsetMoodCheck;	///< If true, randomly offset the mood check rate next time, to avoid "spiking" of ai checks

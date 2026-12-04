@@ -274,6 +274,7 @@ AIUpdateInterface::AIUpdateInterface( Thing *thing, const ModuleData* moduleData
 	m_isMoving = FALSE;
 	m_isBlocked = FALSE;
 	m_isBlockedAndStuck = FALSE;
+	m_zh2BlockedTurningFrames = 0;
 	m_upgradedLocomotors = FALSE;
 	m_canPathThroughUnits = FALSE;
 	m_randomlyOffsetMoodCheck = FALSE;
@@ -1452,6 +1453,13 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 
 	Bool selfMoving = isMoving();
 	Bool otherMoving = ( aiOther && aiOther->isMoving() );
+	// ZH2: a unit that stopped on an attack-move to fight (or waits to retry its move) is still "moving"
+	// by the test above, so a unit stuck behind it waited as long as the fight lasted: the column jammed
+	// and the units at the back stood under fire. With no movement goal and no speed it counts as parked,
+	// so the unit behind goes around it.
+	if (otherMoving && zh2SmoothMovement() && aiOther->m_locomotorGoalType == NONE && !aiOther->isWaitingForPath()
+		&& (other->getPhysics() == nullptr || other->getPhysics()->getVelocityMagnitude() < 0.1f))
+		otherMoving = FALSE;
 	if (!isDoingGroundMovement()) return FALSE;
 	if (!aiOther->isDoingGroundMovement()) return FALSE;
 	if (selfMoving)
@@ -1546,6 +1554,14 @@ Bool AIUpdateInterface::processCollision(PhysicsBehavior *physics, Object *other
 			{
 				// We are rotating, so don't accumulate blocked frames.
 				m_blockedFrames = 1;
+				// ZH2: a vehicle that has to turn but is boxed in by a parked unit never finished turning, so
+				// it never counted as stuck and waited for good (a Toxin Truck for 110 s). After 2 s it repaths.
+				if (zh2SmoothMovement() && !otherMoving && ++m_zh2BlockedTurningFrames > 2 * LOGICFRAMES_PER_SECOND)
+				{
+					m_zh2BlockedTurningFrames = 0;
+					m_isBlockedAndStuck = TRUE;
+					return FALSE;
+				}
 			}
 		}
 	}
@@ -2149,6 +2165,7 @@ UpdateSleepTime AIUpdateInterface::doLocomotor()
 	else
 	{
 		m_blockedFrames = 0;
+		m_zh2BlockedTurningFrames = 0;
 	}
 
 	m_isBlocked = FALSE;

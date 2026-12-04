@@ -65,6 +65,7 @@
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/ZH2AI.h"	// ZH2
 #include "GameLogic/ZH2AICounters.h"	// ZH2: counter units in attack waves
+#include "GameLogic/ZH2AIAttacks.h"	// ZH2: attack memory
 
 
 #define SUPPLY_CENTER_CLOSE_DIST (20*PATHFIND_CELL_SIZE_F)
@@ -1709,7 +1710,8 @@ Bool AIPlayer::selectTeamToBuild()
 		if (isAGoodIdeaToBuildTeam(*t))
 		{
 			candidateList1.push_back( (*t) );
-			Int pri = (*t)->getTemplateInfo()->m_productionPriority;
+			// ZH2: minus what the team lost for failed attacks (ZH2AIAttacks.h)
+			Int pri = (*t)->getTemplateInfo()->m_productionPriority - zh2AttackPriorityPenalty( m_player, *t );
 
 			if (pri > hiPri)
 			{
@@ -1735,7 +1737,7 @@ Bool AIPlayer::selectTeamToBuild()
 	Int count = 0;
 	for (t = candidateList1.begin(); t != candidateList1.end(); ++t)
 	{
-		if ((*t)->getTemplateInfo()->m_productionPriority == hiPri)
+		if ((*t)->getTemplateInfo()->m_productionPriority - zh2AttackPriorityPenalty( m_player, *t ) == hiPri)
 		{
 			candidateList.push_back( (*t) );
 			count++;

@@ -68,6 +68,7 @@
 #include "GameLogic/Module/JetAIUpdate.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/StealthUpdate.h"
+#include "GameLogic/ZH2MoveProbe.h"	// ZH2: attack-move stall probe
 #include "GameLogic/ZH2AI.h"	// ZH2
 
 
@@ -3617,6 +3618,10 @@ StateReturnType AIAttackMoveToState::update()
 
 	Bool forceRetargetThisFrame = false;
 	Bool shouldRepathThisFrame = false;
+
+	if (zh2StallProbeOn())	// ZH2: test log of attack-move stalls (ZH2MoveProbe.h)
+		zh2NoteAttackMove( owner, m_attackMoveMachine->getCurrentStateID(), m_attackMoveMachine->getGoalObject(),
+			m_frameToSleepUntil > TheGameLogic->getFrame(), getGoalPos() );
 
 	JetAIUpdate *jetAI = ai->getJetAIUpdate();
 	if( jetAI && jetAI->isOutOfSpecialReloadAmmo() )

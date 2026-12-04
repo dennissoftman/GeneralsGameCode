@@ -109,6 +109,9 @@ public:
 	Int getApparentColor() const;
 	Int getApparentStartPos() const;
 	UnicodeString getApparentPlayerTemplateDisplayName() const;
+	/// ZH2: Random resolved before the game started (skirmish, ZH2RandomGenerals.h): shown and counted as Random
+	void zh2SetChoseRandom( Bool chose ) { m_zh2ChoseRandom = chose; }
+	Bool zh2ChoseRandom() const { return m_zh2ChoseRandom || m_origPlayerTemplate == PLAYERTEMPLATE_RANDOM; }
 
 	// Various tests
 	Bool isHuman() const;															///< Is this slot occupied by a human player?
@@ -132,6 +135,7 @@ protected:
 	Bool m_hasMap;
 	Bool m_isMuted;
 	Bool m_hasSavedOriginalSetup;
+	Bool m_zh2ChoseRandom;
 	Int m_color;																			///< color, or -1 for random
 	Int m_startPos;																		///< start position, or -1 for random
 	Int m_playerTemplate;															///< PlayerTemplate

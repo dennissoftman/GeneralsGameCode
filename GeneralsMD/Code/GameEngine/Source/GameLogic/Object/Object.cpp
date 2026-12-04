@@ -109,6 +109,7 @@
 #include "GameLogic/WeaponSet.h"
 #include "GameLogic/Module/RadarUpdate.h"
 #include "GameLogic/Module/PowerPlantUpdate.h"
+#include "GameLogic/ZH2AIAttacks.h"	// ZH2: attack memory
 
 #include "Common/CRCDebug.h"
 #include "Common/MiscAudio.h"
@@ -3031,6 +3032,8 @@ void Object::scoreTheKill( const Object *victim )
 	{
 		return;
 	}
+
+	zh2NoteAttackKill( this, victim );	// ZH2: the skirmish AI judges its attacks (ZH2AIAttacks.h)
 
 	if (controller)
 	{

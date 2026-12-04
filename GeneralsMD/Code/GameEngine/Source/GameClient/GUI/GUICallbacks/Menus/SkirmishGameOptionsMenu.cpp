@@ -43,6 +43,7 @@
 #include "GameClient/AnimateWindowManager.h"
 #include "GameClient/ClientInstance.h"
 #include "GameClient/WindowLayout.h"
+#include "GameClient/ZH2RandomGenerals.h"
 #include "GameClient/Gadget.h"
 #include "GameClient/Shell.h"
 #include "GameClient/ShellHooks.h"
@@ -360,6 +361,7 @@ Bool SkirmishPreferences::write()
   setSuperweaponRestricted( TheSkirmishGameInfo->getSuperweaponRestriction() != 0 );
 
 	setSlotList();
+	zh2SaveRandomNations(*this);
 
 //	NameKeyType sliderGameSpeedID = TheNameKeyGenerator->nameToKey( "SkirmishGameOptionsMenu.wnd:SliderGameSpeed" );
 	GameWindow *sliderGameSpeed = TheWindowManager->winGetWindowFromId( parentSkirmishGameOptions, sliderGameSpeedID );
@@ -430,6 +432,8 @@ void reallyDoStart()
 		maxFPS = 15;
 
   TheWritableGlobalData->m_mapName = TheSkirmishGameInfo->getMap();
+  // ZH2: Random slots get their generals here, before the game (ZH2RandomGenerals.h)
+  zh2ResolveRandomGenerals(TheSkirmishGameInfo);
   TheSkirmishGameInfo->startGame(0);
 
 		Bool isSkirmish = TRUE;
@@ -922,6 +926,11 @@ static void handlePlayerTemplateSelection(int index)
 		GameSlot * slot = myGame->getSlot(index);
     if(!slot)
       return;
+		// ZH2: Random <nation> is Random with a nation (ZH2RandomGenerals.h)
+		Int nation = -1;
+		if (zh2RandomNationFromItem(playerTemplate, &nation))
+			playerTemplate = PLAYERTEMPLATE_RANDOM;
+		zh2SetRandomNation(index, nation);
 		if (playerTemplate == slot->getPlayerTemplate())
 			return;
 
@@ -1310,6 +1319,7 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	TheSkirmishGameInfo->setSlot(1, gSlot);
 
 	ParseAsciiStringToGameInfo(TheSkirmishGameInfo, prefs.getSlotList());
+	zh2LoadRandomNations(prefs);
 	TheSkirmishGameInfo->setSeed(GetTickCount());
 
 	UnsignedInt isPreorder = 0;

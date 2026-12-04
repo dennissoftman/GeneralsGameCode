@@ -871,7 +871,7 @@ void playerTemplateComboBoxTooltip(GameWindow *wndComboBox, WinInstanceData *ins
 	GadgetComboBoxGetSelectedPos(wndComboBox, &index);
 	Int templateNum = (Int)(intptr_t)GadgetComboBoxGetItemData(wndComboBox, index);
 	UnicodeString ustringTooltip;
-	if (templateNum == -1)
+	if (templateNum == -1 || templateNum <= -10)	// ZH2: -10 and below: Random <nation> (ZH2RandomGenerals.h)
 	{
 			// the "Random" template is always first
 			ustringTooltip = TheGameText->fetch("TOOLTIP:BioStrategyLong_Random");
@@ -902,7 +902,7 @@ void playerTemplateListBoxTooltip(GameWindow *wndListBox, WinInstanceData *instD
 
 	Int templateNum = (Int)(intptr_t)GadgetListBoxGetItemData(wndListBox, row, col);
 	UnicodeString ustringTooltip;
-	if (templateNum == -1)
+	if (templateNum == -1 || templateNum <= -10)	// ZH2: -10 and below: Random <nation> (ZH2RandomGenerals.h)
 	{
 			// the "Random" template is always first
 			ustringTooltip = TheGameText->fetch("TOOLTIP:BioStrategyLong_Random");

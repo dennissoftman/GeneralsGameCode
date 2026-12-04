@@ -18,6 +18,7 @@
 
 #include "GameLogic/ZH2AI.h"
 #include "GameLogic/ZH2MapAnalysis.h"
+#include "GameLogic/ZH2AIAttacks.h"
 #include "GameLogic/ZH2AICounters.h"
 #include "GameLogic/ZH2AIRetreat.h"
 
@@ -601,6 +602,7 @@ void zh2UpdateAIKnowledge()
 
 	zh2UpdateAICaptures();
 	zh2UpdateAIRetreats();
+	zh2UpdateAIAttacks();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -721,6 +723,7 @@ void zh2ResetAIKnowledge()
 	zh2ResetQuickRepaths();
 	zh2ResetAIRetreats();
 	zh2ResetAICounters();
+	zh2ResetAIAttacks();
 	zh2ResetMapAnalysis();
 	zh2AddMissingSkirmishAreas();
 	delete s_queued;

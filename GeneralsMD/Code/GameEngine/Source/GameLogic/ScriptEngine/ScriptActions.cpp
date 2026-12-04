@@ -49,6 +49,8 @@
 #include "GameClient/Anim2D.h"
 #include "GameClient/CampaignManager.h"
 #include "GameLogic/ZH2AI.h"
+#include "GameLogic/ZH2AIAttacks.h"	// ZH2: attack memory
+#include "GameLogic/ZH2MoveProbe.h"	// ZH2: attack-move test switch
 #include "GameLogic/ZH2MapAnalysis.h"	// ZH2: analysed lanes
 #include "GameClient/CampaignProgress.h"	// ZH2
 #include "GameClient/ChallengeGenerals.h"
@@ -1745,8 +1747,10 @@ void ScriptActions::doTeamFollowSkirmishApproachPath(const AsciiString& teamName
 	if (enemyPlayer==nullptr) return;
 	Int mpNdx = enemyPlayer->getMpStartIndex()+1;
 
+	// ZH2: the skirmish AI avoids a route where its attacks keep failing (ZH2AIAttacks.h)
+	const AsciiString zh2Label = zh2ChooseAttackRoute( TheScriptEngine->getCurrentPlayer(), theTeam, waypointPathLabel, pos );
 	AsciiString pathLabel;
-	pathLabel.format("%s%d", waypointPathLabel.str(), mpNdx);
+	pathLabel.format("%s%d", zh2Label.str(), mpNdx);
 	Waypoint *way = TheTerrainLogic->getClosestWaypointOnPath( &pos, pathLabel );
 	if (!way) {
 		// ZH2: the map has no such path; use the lane worked out from the pathfinder grid
@@ -1757,7 +1761,7 @@ void ScriptActions::doTeamFollowSkirmishApproachPath(const AsciiString& teamName
 		AIGroup *zh2Group = theGroup.Peek();
 #endif
 		if (zh2Me)
-			zh2FollowAnalysedApproachPath( zh2Group, zh2Me->getMpStartIndex(), mpNdx - 1, waypointPathLabel, pos, FALSE );
+			zh2FollowAnalysedApproachPath( zh2Group, zh2Me->getMpStartIndex(), mpNdx - 1, zh2Label, pos, FALSE );
 		return;
 	}
 
@@ -1817,8 +1821,10 @@ void ScriptActions::doTeamMoveToSkirmishApproachPath(const AsciiString& teamName
 	if (enemyPlayer==nullptr) return;
 	Int mpNdx = enemyPlayer->getMpStartIndex()+1;
 
+	// ZH2: the skirmish AI avoids a route where its attacks keep failing (ZH2AIAttacks.h)
+	const AsciiString zh2Label = zh2ChooseAttackRoute( TheScriptEngine->getCurrentPlayer(), theTeam, waypointPathLabel, pos );
 	AsciiString pathLabel;
-	pathLabel.format("%s%d", waypointPathLabel.str(), mpNdx);
+	pathLabel.format("%s%d", zh2Label.str(), mpNdx);
 	Waypoint *way = TheTerrainLogic->getClosestWaypointOnPath( &pos, pathLabel );
 	if (!way) {
 		// ZH2: the map has no such path; use the lane worked out from the pathfinder grid
@@ -1829,7 +1835,7 @@ void ScriptActions::doTeamMoveToSkirmishApproachPath(const AsciiString& teamName
 		AIGroup *zh2Group = theGroup.Peek();
 #endif
 		if (zh2Me)
-			zh2FollowAnalysedApproachPath( zh2Group, zh2Me->getMpStartIndex(), mpNdx - 1, waypointPathLabel, pos, TRUE );
+			zh2FollowAnalysedApproachPath( zh2Group, zh2Me->getMpStartIndex(), mpNdx - 1, zh2Label, pos, TRUE );
 		return;
 	}
 	DEBUG_ASSERTLOG(TheTerrainLogic->isPurposeOfPath(way, pathLabel), ("***Wrong waypoint purpose. Make jba fix this."));
@@ -2091,6 +2097,16 @@ void ScriptActions::doTeamHunt(const AsciiString& teamName)
 #else
 	theTeam->getTeamAsAIGroup(theGroup.Peek());
 #endif
+	Coord3D zh2Goal;	// ZH2: test switch, attack-move like a player instead (ZH2MoveProbe.h)
+	if (zh2TestAttackMoveInsteadOfHunt( TheScriptEngine->getCurrentPlayer(), &zh2Goal ))
+	{
+		// like a player's units: no script attack priority list
+		for (DLINK_ITERATOR<Object> it = theTeam->iterate_TeamMemberList(); !it.done(); it.advance())
+			if (it.cur()->getAI())
+				it.cur()->getAI()->setAttackInfo( TheScriptEngine->getDefaultAttackInfo() );
+		theGroup->groupAttackMoveToPosition( &zh2Goal, NO_MAX_SHOTS_LIMIT, CMD_FROM_PLAYER );
+		return;
+	}
 	theGroup->groupHunt( CMD_FROM_SCRIPT );
 }
 //-------------------------------------------------------------------------------------------------

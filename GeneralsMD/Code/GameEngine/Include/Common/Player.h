@@ -253,6 +253,7 @@ public:
 	/// return the type of controller
 	PlayerType getPlayerType() const { return m_playerType; }
 	void setPlayerType(PlayerType t, Bool skirmish);
+	void zh2TestActAsHuman() { m_playerType = PLAYER_HUMAN; }	///< ZH2: test switch, keeps the AI (ZH2MoveProbe.h)
 
 	PlayerIndex getPlayerIndex() const { return m_playerIndex; }
 

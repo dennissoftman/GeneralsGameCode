@@ -45,6 +45,7 @@
 #include "Common/PlayerTemplate.h"
 #include "GameNetwork/LANAPICallbacks.h" // for acceptTrueColor, etc
 #include "GameClient/ChallengeGenerals.h"
+#include "GameClient/ZH2RandomGenerals.h"
 
 
 // -----------------------------------------------------------------------------
@@ -244,6 +245,9 @@ void PopulatePlayerTemplateComboBox(Int comboBox, GameWindow *comboArray[], Game
 	MultiplayerColorDefinition *def = TheMultiplayerSettings->getColor(PLAYERTEMPLATE_RANDOM);
 	Int newIndex = GadgetComboBoxAddEntry(comboArray[comboBox], TheGameText->fetch("GUI:Random"), def->getColor());
 	GadgetComboBoxSetItemData(comboArray[comboBox], newIndex, (void *)PLAYERTEMPLATE_RANDOM);
+	// ZH2: Random USA / China / GLA (skirmish)
+	if (myGame == TheSkirmishGameInfo)
+		zh2AddRandomNationEntries(comboArray[comboBox], myGame, def->getColor());
 
 	std::set<AsciiString> seenSides;
 
@@ -506,7 +510,9 @@ void UpdateSlotList( GameInfo *myGame, GameWindow *comboPlayer[],
 				for (idx=0; idx<max; ++idx)
 				{
 					Int playerTemplate = (Int)(intptr_t)GadgetComboBoxGetItemData(comboPlayerTemplate[i], idx);
-					if (playerTemplate == slot->getPlayerTemplate())
+					// ZH2: a Random slot with a nation shows Random <nation>
+					const Int shown = myGame == TheSkirmishGameInfo ? zh2SideItemForSlot(i, slot->getPlayerTemplate()) : slot->getPlayerTemplate();
+					if (playerTemplate == shown)
 					{
 						GadgetComboBoxSetSelectedPos(comboPlayerTemplate[i], idx, TRUE);
 						break;

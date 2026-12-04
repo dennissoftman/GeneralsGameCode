@@ -74,6 +74,7 @@ void GameSlot::reset()
 	m_port = 0;
 	m_isMuted = FALSE;
 	m_hasSavedOriginalSetup = FALSE;
+	m_zh2ChoseRandom = FALSE;
 	m_origPlayerTemplate = -1;
 	m_origStartPos = -1;
 	m_origColor = -1;
@@ -131,7 +132,7 @@ static Bool isSlotLocalAlly(const GameSlot *slot)
 UnicodeString GameSlot::getApparentPlayerTemplateDisplayName() const
 {
 	if (TheMultiplayerSettings && TheMultiplayerSettings->showRandomPlayerTemplate() &&
-		m_origPlayerTemplate == PLAYERTEMPLATE_RANDOM && !isSlotLocalAlly(this))
+		zh2ChoseRandom() && !isSlotLocalAlly(this))
 	{
 		return TheGameText->fetch("GUI:Random");
 	}
@@ -153,7 +154,7 @@ Int GameSlot::getApparentPlayerTemplate() const
 	if (TheMultiplayerSettings && TheMultiplayerSettings->showRandomPlayerTemplate() &&
 		!isSlotLocalAlly(this))
 	{
-		return m_origPlayerTemplate;
+		return zh2ChoseRandom() ? PLAYERTEMPLATE_RANDOM : m_origPlayerTemplate;
 	}
 	return m_playerTemplate;
 }
