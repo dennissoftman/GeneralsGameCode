@@ -26,6 +26,7 @@
 
 #include "GameNetwork/NetworkDefs.h"
 #include "GameNetwork/NetworkInterface.h"
+#include "GameClient/ZH2CutsceneSkip.h"	// ZH2: Space skips a cutscene
 
 
 FramePacer* TheFramePacer = nullptr;
@@ -129,6 +130,7 @@ Bool FramePacer::isActualFramesPerSecondLimitEnabled() const
 #else	//always allow this cheat key if we're in a replay game.
 		allowFpsLimit &= !(!TheGameLogic->isGamePaused() && TheGlobalData->m_TiVOFastMode && TheGameLogic->isInReplayGame());
 #endif
+		allowFpsLimit &= !zh2CutsceneSkipping();	// ZH2: skipping a cutscene runs in fast mode
 	}
 
 	allowFpsLimit &= TheGlobalData->m_useFpsLimit;

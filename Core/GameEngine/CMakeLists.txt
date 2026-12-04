@@ -1198,6 +1198,8 @@ list(APPEND GAMEENGINE_SRC
 list(APPEND GAMEENGINE_SRC
     Include/Common/ZH2Mods.h
     Source/Common/ZH2Mods.cpp
+    Include/GameClient/ZH2TextFallback.h
+    Source/GameClient/ZH2TextFallback.cpp
 )
 
 

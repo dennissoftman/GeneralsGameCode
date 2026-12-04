@@ -61,6 +61,11 @@ Bool zh2ModsIsModsFolderPath( const AsciiString& scanDir, const AsciiString& pat
 // --- file system hooks (FileSystem.cpp); no-ops without a mod ---
 File *zh2ModOpenFile( const Char *filename, Int access, size_t bufferSize );
 Bool zh2ModHasLooseFile( const Char *filename );
+/// The active mod has this file (loose or in one of its archives), so it hides the base game's
+Bool zh2ModHasFile( const Char *filename );
+/// The base game's copy of a file in its archives, the mod's skipped: the one that wins, or with
+/// archiveNameEnd the one in the archive whose name ends so ("EnglishZH.big"). nullptr if none.
+File *zh2OpenBaseGameFile( const Char *filename, const Char *archiveNameEnd );
 Bool zh2ModGetFileInfo( const AsciiString& filename, FileInfo *fileInfo );
 void zh2ModAddFilesInDirectory( const AsciiString& directory, const AsciiString& searchName, FilenameList &filenameList, Bool searchSubdirectories );
 

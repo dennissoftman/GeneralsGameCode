@@ -108,6 +108,7 @@
 #include "Common/version.h"
 #include "Common/ZH2Mods.h" // ZH2: mods
 #include "GameClient/ZH2FrameGraph.h" // ZH2: frame-time graph
+#include "GameClient/ZH2CutsceneSkip.h"	// ZH2: Space skips a cutscene
 
 
 //-------------------------------------------------------------------------------------------------
@@ -861,7 +862,7 @@ Bool GameEngine::canUpdateRegularGameLogic(UnsignedInt logicTimeQueryFlags)
 	const Bool useFastMode = TheGlobalData->m_TiVOFastMode && TheGameLogic->isInReplayGame();
 #endif
 
-	if (useFastMode || logicTimeScaleFps >= maxRenderFps)
+	if (useFastMode || zh2CutsceneSkipping() || logicTimeScaleFps >= maxRenderFps)	// ZH2: cutscene skip
 	{
 		// Logic time scale is uncapped or larger equal Render FPS. Update straight away.
 		return true;

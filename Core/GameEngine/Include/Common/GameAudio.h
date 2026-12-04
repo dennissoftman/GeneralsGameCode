@@ -136,6 +136,7 @@ class AudioManager : public SubsystemInterface
 		enum MuteAudioReason CPP_11(: UnsignedInt)
 		{
 			MuteAudioReason_WindowFocus,
+			MuteAudioReason_ZH2CutsceneSkip,	///< ZH2: a cutscene is being skipped (ZH2CutsceneSkip.h)
 
 			MuteAudioReason_Count
 		};

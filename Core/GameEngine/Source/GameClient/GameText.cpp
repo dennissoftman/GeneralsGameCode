@@ -57,6 +57,8 @@
 #include "Common/FileSystem.h"
 #include "Common/version.h"
 #include "GameClient/GameTextExtra.h" // ZH2: extra string tables
+#include "Common/ZH2Mods.h" // ZH2: a mod's text in the player's language
+#include "GameClient/ZH2TextFallback.h"
 
 
 
@@ -349,6 +351,26 @@ void GameTextManager::init()
 		{
 			deinit();
 			return;
+		}
+	}
+
+	// ZH2: a mod's own string table: the strings it didn't change in the base game's language
+	// (ZH2TextFallback.h)
+	if ( zh2ModHasFile( format == STRING_FILE ? g_strFile : csfFile.str() ) )
+	{
+		ZH2TextFallback fallback;
+		if ( fallback.load( csfFile ) )
+		{
+			Int translated = 0;
+			for ( Int i = 0; i < m_textCount; i++ )
+			{
+				if ( const UnicodeString *text = fallback.translate( m_stringInfo[i].label, m_stringInfo[i].text ) )
+				{
+					m_stringInfo[i].text = *text;
+					++translated;
+				}
+			}
+			DEBUG_LOG(("ZH2TextFallback: %d of %d mod strings in the base game's language", translated, m_textCount));
 		}
 	}
 

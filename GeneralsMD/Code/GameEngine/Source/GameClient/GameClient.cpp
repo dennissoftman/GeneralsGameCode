@@ -86,6 +86,7 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/ScriptEngine.h"		// For TheScriptEngine - jkmcd
 #include "Common/ZH2Perf.h"	// ZH2: profiler (ZH2_PERF)
+#include "GameClient/ZH2CutsceneSkip.h"	// ZH2: Space skips a cutscene
 
 #define DRAWABLE_HASH_SIZE	8192
 
@@ -512,6 +513,7 @@ void GameClient::update()
 	PROFILER_FRAME_MARK;
 	PROFILER_SECTION_COLOR(0x2196F3);
 	const Int64 zh2PerfStart = g_zh2PerfOn ? zh2PerfClock() : 0;	// ZH2: profiler
+	zh2UpdateCutsceneSkip();	// ZH2: a cutscene skip ends with the cutscene
 	// create the FRAME_TICK message
 	GameMessage *frameMsg = TheMessageStream->appendMessage( GameMessage::MSG_FRAME_TICK );
 	frameMsg->appendTimestampArgument( getFrame() );

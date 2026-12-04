@@ -30,7 +30,9 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameClient/ZH2AIOverlay.h"	// ZH2
+#include "GameClient/ZH2HudStack.h"	// ZH2: top-left HUD column
 #include "GameClient/ZH2FrameGraph.h"	// ZH2
+#include "GameClient/ZH2CutsceneSkip.h"	// ZH2: Space skips a cutscene
 
 #define DEFINE_SHADOW_NAMES
 
@@ -1280,6 +1282,7 @@ InGameUI::~InGameUI()
 	freeCustomUiResources();
 	zh2FreeAIOverlay();	// ZH2
 	zh2FreeFrameGraph();	// ZH2
+	zh2FreeCutsceneSkip();	// ZH2
 
 	// delete the array for the drawables
 	delete [] m_placeIcon;
@@ -3776,19 +3779,33 @@ void InGameUI::postWindowDraw()
 		drawRenderFps(hudOffsetX, hudOffsetY);
 	}
 
-	// ZH2: frame-time graph (Ctrl+Alt+F), top left under the FPS counter. Drawn after the windows so the
-	// menus don't cover it.
-	{
-		Int fpsHeight = 0;
-		if (m_renderFpsString != nullptr)
-			m_renderFpsString->getSize( nullptr, &fpsHeight );
-		zh2DrawFrameGraph( kHudAnchorX, kHudAnchorY + fpsHeight + kHudGapPx );
-	}
-
 	if (m_systemTimePointSize > 0)
 	{
 		drawSystemTime(hudOffsetX, hudOffsetY);
 	}
+
+	// ZH2: the top-left HUD column (ZH2HudStack.h): the row above, then the frame-time graph (Ctrl+Alt+F)
+	// and the AI overlay panel (Ctrl+Alt+O), one under another. Drawn after the windows so the menus
+	// don't cover them; the UI messages start under them (postDraw).
+	{
+		Int rowHeight = 0;
+		if (hudOffsetX > 0)	// something was drawn in the row
+		{
+			DisplayString *const rowStrings[] = { m_networkLatencyString, m_renderFpsString, m_systemTimeString };
+			for (DisplayString *s : rowStrings)
+			{
+				Int h = 0;
+				if (s != nullptr)
+					s->getSize( nullptr, &h );
+				rowHeight = std::max( rowHeight, h );
+			}
+		}
+		zh2HudBegin( kHudAnchorX, kHudAnchorY );
+		zh2HudAdd( rowHeight );
+		zh2HudAdd( zh2DrawFrameGraph( zh2HudLeft(), zh2HudNextTop() ) );
+		zh2HudAdd( zh2DrawAIOverlayPanel( zh2HudLeft(), zh2HudNextTop() ) );
+	}
+	zh2DrawCutsceneSkipHint();	// ZH2: "Space: skip" during a cutscene
 
 	if ( (m_gameTimePointSize > 0) && !TheGameLogic->isInShellGame() && TheGameLogic->isInGame() )
 	{
@@ -3816,6 +3833,9 @@ void InGameUI::postDraw()
 
 		x = m_messagePosition.x;
 		y = m_messagePosition.y;
+		// ZH2: under the top-left HUD column (FPS row, frame graph, AI panel), not on top of it
+		if (x < (Int)TheDisplay->getWidth() / 4)
+			y = std::max( y, zh2HudBottom() + kHudGapPx );
 		for( i = MAX_UI_MESSAGES - 1; i >= 0; i-- )
 		{
 

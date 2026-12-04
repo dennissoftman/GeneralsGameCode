@@ -542,6 +542,38 @@ Bool zh2ModHasLooseFile( const Char *filename )
 	return s_active && filename != nullptr && isModLoose( filename );
 }
 
+Bool zh2ModHasFile( const Char *filename )
+{
+	return s_active && filename != nullptr && !isAbsolute(filename) && (isModLoose( filename ) || topArchiveIsMod( filename ));
+}
+
+File *zh2OpenBaseGameFile( const Char *filename, const Char *archiveNameEnd )
+{
+	if (filename == nullptr || TheArchiveFileSystem == nullptr || isAbsolute(filename))
+		return nullptr;
+	ArchivedDirectoryInfo *dir = TheArchiveFileSystem->friend_getArchivedDirectoryInfo( filename );
+	if (dir == nullptr)
+		return nullptr;
+	const char *leaf = filename;
+	for (const char *c = filename; *c; ++c)
+	{
+		if (*c == '\\' || *c == '/')
+			leaf = c + 1;
+	}
+	AsciiString key = leaf;
+	key.toLower();
+	// the copies of the file, the one that wins first
+	for (ArchivedFileLocationMap::const_iterator it = dir->m_files.lower_bound( key ); it != dir->m_files.end() && it->first == key; ++it)
+	{
+		if (s_modArchives.find( it->second ) != s_modArchives.end())
+			continue;
+		if (archiveNameEnd != nullptr && !it->second->getName().endsWithNoCase( archiveNameEnd ))
+			continue;
+		return it->second->openFile( filename, File::READ | File::BINARY );
+	}
+	return nullptr;
+}
+
 Bool zh2ModGetFileInfo( const AsciiString& filename, FileInfo *fileInfo )
 {
 	if (!s_active || filename.isEmpty() || fileInfo == nullptr || isAbsolute(filename.str()))

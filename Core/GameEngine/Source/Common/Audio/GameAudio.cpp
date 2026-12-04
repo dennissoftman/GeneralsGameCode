@@ -144,6 +144,7 @@ AudioManager *TheAudio = nullptr;
 const char *const AudioManager::MuteAudioReasonNames[] =
 {
 	"MuteAudioReason_WindowFocus",
+	"MuteAudioReason_ZH2CutsceneSkip",
 };
 
 // AudioManager Device Independent functions //////////////////////////////////////////////////////

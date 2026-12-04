@@ -112,6 +112,7 @@ static void drawFramerateBar();
 #endif
 
 #include "WinMain.h"
+#include "GameClient/ZH2CutsceneSkip.h"	// ZH2: Space skips a cutscene
 
 
 // DEFINE AND ENUMS ///////////////////////////////////////////////////////////
@@ -2095,9 +2096,9 @@ AGAIN:
 
 		// start render block
 		#if defined(_ALLOW_DEBUG_CHEATS_IN_RELEASE)
-    if ( (TheGameLogic->getFrame() % 30 == 1) || ( ! ( !TheGameLogic->isGamePaused() && TheGlobalData->m_TiVOFastMode) ) )
+    if ( (TheGameLogic->getFrame() % 30 == 1) || ( ! ( !TheGameLogic->isGamePaused() && TheGlobalData->m_TiVOFastMode) && !zh2CutsceneSkipping() ) )
 		#else
-	    if ( (TheGameLogic->getFrame() % 30 == 1) || ( ! (!TheGameLogic->isGamePaused() && TheGlobalData->m_TiVOFastMode && TheGameLogic->isInReplayGame())) )
+	    if ( (TheGameLogic->getFrame() % 30 == 1) || ( ! (!TheGameLogic->isGamePaused() && TheGlobalData->m_TiVOFastMode && TheGameLogic->isInReplayGame()) && !zh2CutsceneSkipping() ) )	// ZH2: cutscene skip
     #endif
 		{
 			//USE_PERF_TIMER(BigAssRenderLoop)

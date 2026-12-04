@@ -10,6 +10,7 @@
 #include <functional>
 #include <vector>
 
+#include "Common/GameEngine.h"
 #include "Common/OptionPreferences.h"
 #include "GameClient/Color.h"
 #include "GameClient/Display.h"
@@ -18,6 +19,8 @@
 #include "GameClient/GameFont.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GlobalLanguage.h"
+#include "GameClient/ZH2CutsceneSkip.h"
+#include "GameLogic/GameLogic.h"
 
 namespace
 {
@@ -40,6 +43,45 @@ namespace
 	Bool s_on = FALSE;
 	Bool s_onRead = FALSE;
 	const char *const HUD_KEY = "ZH2PerformanceHud";
+
+	// this game's stutters: frames over STUTTER_MS since the game started
+	const Real STUTTER_MS = 1000.0f / 30.0f;
+	Int s_stutters = 0;
+	Sample s_worstStutter = { 0, 0, 0 };
+	UnsignedInt s_worstStutterFrame = 0;	///< logic frame
+	UnsignedInt s_lastLogicFrame = 0;
+
+	void resetStutters()
+	{
+		s_stutters = 0;
+		s_worstStutter.total = s_worstStutter.client = s_worstStutter.logic = 0;
+		s_worstStutterFrame = 0;
+		s_lastLogicFrame = 0;
+	}
+
+	/// a finished frame: counts it if it was a stutter in a game. Not counted: loading (the first logic
+	/// frames), the game in the background, a cutscene skip.
+	void noteGameFrame( const Sample& s )
+	{
+		if (TheGameLogic == nullptr || !TheGameLogic->isInGame() || TheGameLogic->isInShellGame())
+		{
+			resetStutters();
+			return;
+		}
+		const UnsignedInt frame = TheGameLogic->getFrame();
+		if (frame < s_lastLogicFrame)
+			resetStutters();	// a new game
+		s_lastLogicFrame = frame;
+		if (frame < 2 || s.total <= STUTTER_MS || zh2CutsceneSkipping()
+			|| TheGameEngine == nullptr || !TheGameEngine->isActive())
+			return;
+		++s_stutters;
+		if (s.total > s_worstStutter.total)
+		{
+			s_worstStutter = s;
+			s_worstStutterFrame = frame;
+		}
+	}
 
 	std::vector<DisplayString *> s_texts;
 	size_t s_nextText = 0;
@@ -90,6 +132,7 @@ void zh2NoteFrame( Int64 start, Int64 clientDone, Int64 logicDone )
 		// the previous frame ran from its start to this one's; its parts were noted then
 		Sample& prev = s_samples[(s_next - 1) & (HISTORY - 1)];
 		prev.total = ms( start - s_lastStart );
+		noteGameFrame( prev );
 	}
 	Sample& cur = s_samples[s_next];
 	cur.client = ms( clientDone - start );
@@ -123,14 +166,14 @@ void zh2ToggleFrameGraph()
 }
 
 //-------------------------------------------------------------------------------------------------
-void zh2DrawFrameGraph( Int left, Int top )
+Int zh2DrawFrameGraph( Int left, Int top )
 {
 	if (!zh2PerformanceHudOn() || TheDisplay == nullptr || TheWindowManager == nullptr)
-		return;
+		return 0;
 	// the newest sample is the frame being drawn now (its total isn't known yet)
 	const Int frames = std::min<Int>( GRAPH_FRAMES, s_count - 1 );
 	if (frames < 2)
-		return;
+		return 0;
 
 	Real scale = TheDisplay->getHeight() / 1080.0f;
 	if (scale < 1.0f)
@@ -172,6 +215,24 @@ void zh2DrawFrameGraph( Int left, Int top )
 	logicLabel.format( L"logic %.1f ms   ", last.logic );
 	DisplayString *legend[3] = { text( UnicodeString( L"client+render   " ) ), text( logicLabel ), text( UnicodeString( L"wait" ) ) };
 	const Color legendColor[3] = { clientColor, logicColor, restColor };
+
+	// third line, in a game: its stutters, so one that is gone from the graph can still be seen
+	DisplayString *stutterText = nullptr;
+	if (TheGameLogic != nullptr && TheGameLogic->isInGame() && !TheGameLogic->isInShellGame())
+	{
+		UnicodeString s;
+		if (s_stutters == 0)
+			s.format( L"this game: no frames over %.0f ms", STUTTER_MS );
+		else
+		{
+			const UnsignedInt sec = s_worstStutterFrame / LOGICFRAMES_PER_SECOND;
+			s.format( L"this game: %d frame%ls over %.0f ms, worst %.1f ms at %u:%02u (logic %.1f ms)",
+				s_stutters, s_stutters == 1 ? L"" : L"s", STUTTER_MS, s_worstStutter.total, sec / 60, sec % 60,
+				s_worstStutter.logic );
+		}
+		stutterText = text( s );
+	}
+	const Int textLines = stutterText ? 3 : 2;
 	Int legendWidth = 0;
 	for (Int l = 0; l < 3; ++l)
 		legendWidth += legend[l]->getWidth();
@@ -184,9 +245,11 @@ void zh2DrawFrameGraph( Int left, Int top )
 	const Int lineH = s_font ? s_font->height : 14;
 	const Int x0 = left + pad;
 	const Int textY = top + pad;
-	const Int graphTop = textY + 2 * lineH + pad;
+	const Int graphTop = textY + textLines * lineH + pad;
 	const Int bottom = graphTop + height;
-	const Int boxWidth = std::max( graphWidth, std::max( head->getWidth(), legendWidth ) ) + 2 * pad;
+	Int boxWidth = std::max( graphWidth, std::max( head->getWidth(), legendWidth ) ) + 2 * pad;
+	if (stutterText)
+		boxWidth = std::max( boxWidth, stutterText->getWidth() + 2 * pad );
 	TheDisplay->drawFillRect( left, top, boxWidth, bottom + pad - top, GameMakeColor( 0, 0, 0, 140 ) );
 
 	// reference lines: 120, 60 and 30 FPS
@@ -227,6 +290,9 @@ void zh2DrawFrameGraph( Int left, Int top )
 		legend[l]->draw( lx, textY + lineH, legendColor[l], drop );
 		lx += legend[l]->getWidth();
 	}
+	if (stutterText)
+		stutterText->draw( x0, textY + 2 * lineH, s_stutters ? overColor : restColor, drop );
+	return bottom + pad - top;
 }
 
 //-------------------------------------------------------------------------------------------------

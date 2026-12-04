@@ -53,6 +53,7 @@
 #include "GameClient/GameClient.h"
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/WindowXlat.h"
+#include "GameClient/ZH2CutsceneSkip.h"	// ZH2: Space skips a cutscene
 #include "GameClient/Shell.h"
 #include "GameClient/Display.h"
 
@@ -328,6 +329,20 @@ GameMessageDisposition WindowTranslator::translateGameMessage(const GameMessage 
 				else if (TheDisplay->isMoviePlaying())
 				{
 					TheDisplay->stopMovie();
+					returnCode = WIN_INPUT_USED;
+				}
+			}
+
+			// ZH2: Space (no Ctrl, Alt or Shift) skips a scripted cutscene. Here, before the filter below
+			// that lets only Esc through while a cutscene has input off; the full key state (with the
+			// autorepeat flag) is argument 1.
+			if (returnCode != WIN_INPUT_USED && key == KEY_SPACE)
+			{
+				const Int fullState = msg->getArgument( 1 )->integer;
+				if (BitIsSet( fullState, KEY_STATE_DOWN ) && !BitIsSet( fullState, KEY_STATE_AUTOREPEAT )
+					&& (fullState & (KEY_STATE_CONTROL | KEY_STATE_SHIFT | KEY_STATE_ALT)) == 0
+					&& zh2TryStartCutsceneSkip())
+				{
 					returnCode = WIN_INPUT_USED;
 				}
 			}

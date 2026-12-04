@@ -218,6 +218,8 @@ namespace
 		Player *player;
 		Int teams;
 	};
+	std::vector<PlayerSummary> s_panelPlayers;	///< noted by zh2DrawAIOverlay, drawn by zh2DrawAIOverlayPanel
+	Bool s_panelDue = FALSE;
 
 	Int drawTeams( Player *player )
 	{
@@ -289,10 +291,12 @@ namespace
 	}
 
 	//---------------------------------------------------------------------------------------------
-	void drawPanel( const std::vector<PlayerSummary>& players )
+	/// the panel with its top-left corner at (left, top); returns its height
+	Int drawPanel( const std::vector<PlayerSummary>& players, Int left, Int top )
 	{
-		const Int x = REAL_TO_INT( 8 * s_scale );
-		Int y = REAL_TO_INT( 40 * s_scale );
+		const Int pad = REAL_TO_INT( 6 * s_scale );
+		const Int x = left + pad;
+		Int y = top + pad;
 		const Int lineHeight = s_font ? s_font->height + REAL_TO_INT( 3 * s_scale ) : 16;
 		const Color white = GameMakeColor( 255, 255, 255, 255 );
 
@@ -363,7 +367,6 @@ namespace
 		for (size_t w = 0; w < lines.size(); ++w)
 			if (lines[w]->getWidth() > width)
 				width = lines[w]->getWidth();
-		const Int pad = REAL_TO_INT( 6 * s_scale );
 		const Int height = lineHeight * ((Int)lines.size() + 1);
 		TheDisplay->drawFillRect( x - pad, y - pad, width + 2 * pad, height + 2 * pad, GameMakeColor( 0, 0, 0, 150 ) );
 
@@ -379,6 +382,7 @@ namespace
 			legendStrings[m]->draw( lx, y, legend[m].color, drop );
 			lx += legendStrings[m]->getWidth() + gap;
 		}
+		return height + 2 * pad;
 	}
 }
 
@@ -416,7 +420,21 @@ void zh2DrawAIOverlay()
 		s.teams = drawTeams( p );
 		players.push_back( s );
 	}
-	drawPanel( players );
+	s_panelPlayers.swap( players );
+	s_panelDue = TRUE;
+}
+
+//-------------------------------------------------------------------------------------------------
+Int zh2DrawAIOverlayPanel( Int left, Int top )
+{
+	if (!s_panelDue)
+		return 0;
+	s_panelDue = FALSE;
+	Int height = 0;
+	if (s_on && overlayAllowed() && TheDisplay != nullptr)
+		height = drawPanel( s_panelPlayers, left, top );
+	s_panelPlayers.clear();
+	return height;
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -427,4 +445,6 @@ void zh2FreeAIOverlay()
 	s_texts.clear();
 	s_nextText = 0;
 	s_font = nullptr;
+	s_panelPlayers.clear();
+	s_panelDue = FALSE;
 }

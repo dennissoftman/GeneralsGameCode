@@ -1163,6 +1163,10 @@ target_sources(z_gameengine PRIVATE
     Source/GameClient/ZH2AIOverlay.cpp
     Include/GameClient/ZH2FrameGraph.h
     Source/GameClient/ZH2FrameGraph.cpp
+    Include/GameClient/ZH2HudStack.h
+    Source/GameClient/ZH2HudStack.cpp
+    Include/GameClient/ZH2CutsceneSkip.h
+    Source/GameClient/ZH2CutsceneSkip.cpp
 )
 
 target_include_directories(z_gameengine PUBLIC
