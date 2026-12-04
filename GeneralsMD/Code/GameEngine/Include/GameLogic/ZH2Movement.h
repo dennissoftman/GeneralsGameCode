@@ -9,6 +9,17 @@ enum CommandSourceType CPP_11(: Int);
 // compatible with retail in multiplayer; LAN games only list identical builds (ZH2NetworkTag.h).
 Bool zh2SmoothMovement();
 
+// Retail waits 1-2 seconds before computing a path a unit asks for within 3 frames of its last one
+// ("Can cause a spin"). That delay also slowed down every quick new order, so ZH2 dropped it, but it
+// also stopped units that ask again every frame for a path they can't get (an enemy across water):
+// each one ran a failed search over its whole side of the map every frame (13-18 FPS). Now a unit
+// gets one quick repath per ZH2_QUICK_REPATH_FRAMES; asking again within that time gets the retail
+// delay. True: compute this quick request now.
+Bool zh2AllowQuickRepath(const Object *obj);
+enum { ZH2_QUICK_REPATH_FRAMES = LOGICFRAMES_PER_SECOND / 2 };
+// forget the quick repaths (new or loaded game)
+void zh2ResetQuickRepaths();
+
 // Treads: forward speed to aim for while steering towards goalPos.
 // Replaces the retail "stop dead beyond 45 degrees" and "x0.6 per frame near the goal" rules.
 Real zh2TreadsGoalSpeed(const Object *obj, const Coord3D &goalPos, Real relAngle, Real desiredSpeed, Real turnRate);

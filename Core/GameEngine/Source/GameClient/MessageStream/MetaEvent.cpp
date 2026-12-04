@@ -160,6 +160,7 @@ static const LookupListRec GameMessageMetaTypeNames[] =
 	{ "TOGGLE_CONTROL_BAR",												GameMessage::MSG_META_TOGGLE_CONTROL_BAR },
 	{ "TOGGLE_PLAYER_OBSERVER",										GameMessage::MSG_META_TOGGLE_PLAYER_OBSERVER },
 	{ "ZH2_TOGGLE_AI_OVERLAY",										GameMessage::MSG_META_ZH2_TOGGLE_AI_OVERLAY },
+	{ "ZH2_TOGGLE_FRAME_GRAPH",									GameMessage::MSG_META_ZH2_TOGGLE_FRAME_GRAPH },
 	{ "BEGIN_PATH_BUILD",													GameMessage::MSG_META_BEGIN_PATH_BUILD },
 	{ "END_PATH_BUILD",														GameMessage::MSG_META_END_PATH_BUILD },
 	{ "BEGIN_FORCEATTACK",												GameMessage::MSG_META_BEGIN_FORCEATTACK },
@@ -867,6 +868,17 @@ void MetaMap::generateMetaMap()
 		if (map->m_key == MK_NONE)
 		{
 			map->m_key = MK_O;
+			map->m_transition = DOWN;
+			map->m_modState = CTRL_ALT;
+			map->m_usableIn = COMMANDUSABLE_GAME;
+		}
+	}
+	{
+		// ZH2: frame-time graph (Ctrl+Alt+F)
+		MetaMapRec *map = getMetaMapRec(GameMessage::MSG_META_ZH2_TOGGLE_FRAME_GRAPH);
+		if (map->m_key == MK_NONE)
+		{
+			map->m_key = MK_F;
 			map->m_transition = DOWN;
 			map->m_modState = CTRL_ALT;
 			map->m_usableIn = COMMANDUSABLE_GAME;

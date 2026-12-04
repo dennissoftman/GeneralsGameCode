@@ -30,6 +30,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameClient/ZH2AIOverlay.h"	// ZH2
+#include "GameClient/ZH2FrameGraph.h"	// ZH2
 
 #define DEFINE_SHADOW_NAMES
 
@@ -1278,6 +1279,7 @@ InGameUI::~InGameUI()
 	// free custom ui strings
 	freeCustomUiResources();
 	zh2FreeAIOverlay();	// ZH2
+	zh2FreeFrameGraph();	// ZH2
 
 	// delete the array for the drawables
 	delete [] m_placeIcon;
@@ -1827,6 +1829,7 @@ void InGameUI::preDraw()
 	updateAndDrawWorldAnimations();
 
 	zh2DrawAIOverlay();	// ZH2: AI debug overlay (Ctrl+Alt+O)
+	zh2DrawFrameGraph();	// ZH2: frame-time graph (Ctrl+Alt+F)
 
 }
 
@@ -3769,7 +3772,7 @@ void InGameUI::postWindowDraw()
 		drawNetworkLatency(hudOffsetX, hudOffsetY);
 	}
 
-	if (m_renderFpsPointSize > 0)
+	if (m_renderFpsPointSize > 0 && zh2PerformanceHudOn())	// ZH2: Ctrl+Alt+F shows it with the frame-time graph
 	{
 		drawRenderFps(hudOffsetX, hudOffsetY);
 	}

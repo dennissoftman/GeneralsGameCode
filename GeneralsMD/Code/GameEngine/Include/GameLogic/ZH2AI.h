@@ -44,6 +44,10 @@ class PartitionFilter;
 /// Returns nullptr only when there is no candidate at all. Single player only.
 Bool zh2SmartTargeting();
 Object *zh2FindBestEnemy( const Object *me, Real range, PartitionFilter **filters );
+/// `enemy` is not disabled and can hurt `me` (itself or the people firing out of it)
+Bool zh2CanThreaten( const Object *enemy, const Object *me );
+/// Where `player` started (its "Player_<n>_Start" waypoint). Start positions are public on skirmish maps.
+Bool zh2GetStartPosition( Player *player, Coord3D *pos );
 /// Same ranking for Guard (G): candidates around the guard point, closest to it first within a tier.
 /// Retail guard took the enemy closest to the guard point, harmless or disabled ones included.
 Object *zh2FindBestGuardTarget( const Object *me, const Coord3D *guardPos, Real range, PartitionFilter **filters );

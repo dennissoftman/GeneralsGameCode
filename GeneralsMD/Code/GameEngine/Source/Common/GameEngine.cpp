@@ -107,6 +107,7 @@
 
 #include "Common/version.h"
 #include "Common/ZH2Mods.h" // ZH2: mods
+#include "GameClient/ZH2FrameGraph.h" // ZH2: frame-time graph
 
 
 //-------------------------------------------------------------------------------------------------
@@ -891,6 +892,8 @@ DECLARE_PERF_TIMER(GameEngine_update)
 void GameEngine::update()
 {
 	USE_PERF_TIMER(GameEngine_update)
+	const Int64 zh2FrameStart = zh2FrameClock();	// ZH2: frame-time graph
+	Int64 zh2ClientDone = 0;
 	{
 		{
 			// VERIFY CRC needs to be in this code block.  Please to not pull TheGameLogic->update() inside this block.
@@ -909,6 +912,7 @@ void GameEngine::update()
 				TheNetwork->UPDATE();
 			}
 		}
+		zh2ClientDone = zh2FrameClock();	// ZH2
 
 		// TheSuperHackers @info Ignores frozen time because the script engine needs updating in the logic update regardless.
 		if (canUpdateGameLogic(FramePacer::IgnoreFrozenTime))
@@ -921,6 +925,7 @@ void GameEngine::update()
 			}
 		}
 	}
+	zh2NoteFrame( zh2FrameStart, zh2ClientDone, zh2FrameClock() );	// ZH2
 }
 
 // Horrible reference, but we really, really need to know if we are windowed.

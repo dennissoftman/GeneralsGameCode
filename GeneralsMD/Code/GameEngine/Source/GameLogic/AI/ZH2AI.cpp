@@ -18,6 +18,7 @@
 
 #include "GameLogic/ZH2AI.h"
 #include "GameLogic/ZH2MapAnalysis.h"
+#include "GameLogic/ZH2AIRetreat.h"
 
 #include "Common/Money.h"
 #include "Common/Player.h"
@@ -164,6 +165,11 @@ static ZH2TargetTier zh2TargetTier( const Object *me, const Object *enemy )
 		}
 	}
 	return ZH2_TARGET_HARMLESS;
+}
+
+Bool zh2CanThreaten( const Object *enemy, const Object *me )
+{
+	return zh2TargetTier( me, enemy ) == ZH2_TARGET_THREAT;
 }
 
 static Object *zh2PickBest( const Object *me, SimpleObjectIterator *iter )
@@ -593,6 +599,7 @@ void zh2UpdateAIKnowledge()
 	}
 
 	zh2UpdateAICaptures();
+	zh2UpdateAIRetreats();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -710,6 +717,8 @@ Bool zh2AIMayTrain( Player *player, const ThingTemplate *unit )
 
 void zh2ResetAIKnowledge()
 {
+	zh2ResetQuickRepaths();
+	zh2ResetAIRetreats();
 	zh2ResetMapAnalysis();
 	zh2AddMissingSkirmishAreas();
 	delete s_queued;
@@ -761,7 +770,7 @@ Int zh2CountRememberedObjects( Player *observer, const Player *owner, Int numTem
 }
 
 /// Where `player` started. Start positions are public on skirmish maps.
-static Bool zh2GetStartPosition( Player *player, Coord3D *pos )
+Bool zh2GetStartPosition( Player *player, Coord3D *pos )
 {
 	if (player == nullptr || player->getMpStartIndex() < 0)
 		return FALSE;

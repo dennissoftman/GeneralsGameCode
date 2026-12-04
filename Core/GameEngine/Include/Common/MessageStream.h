@@ -247,6 +247,7 @@ public:
 		MSG_META_TOGGLE_CONTROL_BAR,								///< show/hide controlbar
 		MSG_META_TOGGLE_PLAYER_OBSERVER,						///< TheSuperHackers @feature Toggle the player observer view in game
 		MSG_META_ZH2_TOGGLE_AI_OVERLAY,							///< ZH2: show/hide the AI debug overlay
+		MSG_META_ZH2_TOGGLE_FRAME_GRAPH,						///< ZH2: show/hide the frame-time graph
 
 		MSG_META_BEGIN_PATH_BUILD,									///< enter path-building mode
 		MSG_META_END_PATH_BUILD,										///< exit path-building mode

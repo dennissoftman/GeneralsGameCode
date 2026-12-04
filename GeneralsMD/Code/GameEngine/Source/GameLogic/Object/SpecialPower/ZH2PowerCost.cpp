@@ -3,6 +3,7 @@
 
 #include "GameLogic/ZH2PowerCost.h"
 #include "Common/FileSystem.h"
+#include "Common/ZH2Mods.h"
 #include "Common/INI.h"
 #include "Common/Money.h"
 #include "Common/Player.h"
@@ -105,7 +106,13 @@ ZH2ScriptPowerScope::~ZH2ScriptPowerScope()
 const char *zh2SkirmishScriptsPath()
 {
 	static const char *ZH2_PATH = "Data\\Scripts\\ZH2SkirmishScripts.scb";
-	return TheFileSystem->doesFileExist(ZH2_PATH) ? ZH2_PATH : "Data\\Scripts\\SkirmishScripts.scb";
+	static const char *LIBRARY_PATH = "Data\\Scripts\\SkirmishScripts.scb";
+	// a mod with its own AI library (Shockwave): its teams and build orders are made for its units.
+	// ZH2's library, made from the retail one, left such an AI sitting on money it couldn't spend.
+	FileInfo info;
+	if (zh2ModGetFileInfo(LIBRARY_PATH, &info))
+		return LIBRARY_PATH;
+	return TheFileSystem->doesFileExist(ZH2_PATH) ? ZH2_PATH : LIBRARY_PATH;
 }
 
 //-------------------------------------------------------------------------------------------------

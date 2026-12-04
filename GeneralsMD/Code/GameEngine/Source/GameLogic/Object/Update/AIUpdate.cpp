@@ -497,9 +497,8 @@ void AIUpdateInterface::requestPath( Coord3D *destination, Bool isFinalGoal )
 		return;
 	}
 	m_waitingForPath = TRUE;
-	// ZH2: no 1-2 second path delay after rapid orders (same as upstream PR #2455).
-	if (!zh2SmoothMovement())
-	if (m_pathTimestamp > TheGameLogic->getFrame()-3) {
+	// ZH2: no 1-2 second path delay after a quick new order, but still for a unit that keeps asking (ZH2Movement.h).
+	if (m_pathTimestamp > TheGameLogic->getFrame()-3 && !zh2AllowQuickRepath(getObject())) {
 		/* Requesting path very quickly.  Can cause a spin. */
 		//DEBUG_LOG(("%d Pathfind - repathing in less than 3 frames.  Waiting 1 second",
 			//TheGameLogic->getFrame()));
@@ -532,9 +531,8 @@ void AIUpdateInterface::requestAttackPath( ObjectID victimID, const Coord3D* vic
 	m_isApproachPath = FALSE;
 	m_isSafePath = FALSE;
 	m_waitingForPath = TRUE;
-	// ZH2: no 1-2 second path delay after rapid orders (same as upstream PR #2455).
-	if (!zh2SmoothMovement())
-	if (m_pathTimestamp > TheGameLogic->getFrame()-3) {
+	// ZH2: no 1-2 second path delay after a quick new order, but still for a unit that keeps asking (ZH2Movement.h).
+	if (m_pathTimestamp > TheGameLogic->getFrame()-3 && !zh2AllowQuickRepath(getObject())) {
 		/* Requesting path very quickly.  Can cause a spin. */
 		//DEBUG_LOG(("%d Pathfind - repathing in less than 3 frames.  Waiting 2 second",TheGameLogic->getFrame()));
 		setQueueForPathTime(2*LOGICFRAMES_PER_SECOND);
@@ -558,9 +556,8 @@ void AIUpdateInterface::requestApproachPath( Coord3D *destination )
 	m_isApproachPath = TRUE;
 	m_isSafePath = FALSE;
 	m_waitingForPath = TRUE;
-	// ZH2: no 1-2 second path delay after rapid orders (same as upstream PR #2455).
-	if (!zh2SmoothMovement())
-	if (m_pathTimestamp > TheGameLogic->getFrame()-3) {
+	// ZH2: no 1-2 second path delay after a quick new order, but still for a unit that keeps asking (ZH2Movement.h).
+	if (m_pathTimestamp > TheGameLogic->getFrame()-3 && !zh2AllowQuickRepath(getObject())) {
 		/* Requesting path very quickly.  Can cause a spin. */
 		//DEBUG_LOG(("%d Pathfind - repathing in less than 3 frames.  Waiting 2 second",TheGameLogic->getFrame()));
 		setQueueForPathTime(2*LOGICFRAMES_PER_SECOND);
@@ -584,9 +581,8 @@ void AIUpdateInterface::requestSafePath( ObjectID repulsor )
 	m_isApproachPath = FALSE;
 	m_isSafePath = TRUE;
 	m_waitingForPath = TRUE;
-	// ZH2: no 1-2 second path delay after rapid orders (same as upstream PR #2455).
-	if (!zh2SmoothMovement())
-	if (m_pathTimestamp > TheGameLogic->getFrame()-3) {
+	// ZH2: no 1-2 second path delay after a quick new order, but still for a unit that keeps asking (ZH2Movement.h).
+	if (m_pathTimestamp > TheGameLogic->getFrame()-3 && !zh2AllowQuickRepath(getObject())) {
 		/* Requesting path very quickly.  Can cause a spin. */
 		//DEBUG_LOG(("%d Pathfind - repathing in less than 3 frames.  Waiting 2 second",TheGameLogic->getFrame()));
 		setQueueForPathTime(2*LOGICFRAMES_PER_SECOND);

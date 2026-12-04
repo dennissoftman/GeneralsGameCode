@@ -40,7 +40,7 @@ public:
 
 // The skirmish AI script library. Retail ships it as a loose file, which beats any .big, so ZH2 ships its
 // version (the AI also fires the campaign powers) as Data\Scripts\ZH2SkirmishScripts.scb in !ZH2.big and
-// uses it when present.
+// uses it when present, except under a mod that ships its own library (its AI is made for its units).
 const char *zh2SkirmishScriptsPath();
 
 // Control bar tooltip: fills in the cost line for a paid power button and notes when it can't be afforded.

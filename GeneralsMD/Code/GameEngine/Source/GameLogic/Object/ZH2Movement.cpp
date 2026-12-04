@@ -10,12 +10,38 @@
 #include "GameLogic/Module/AIUpdate.h"
 
 #include <algorithm>
+#include <map>
 #include <vector>
 
 //-------------------------------------------------------------------------------------------------
 Bool zh2SmoothMovement()
 {
 	return TRUE;	// every game, multiplayer too (LAN only between identical builds: ZH2NetworkTag.h)
+}
+
+//-------------------------------------------------------------------------------------------------
+// last frame each object was allowed a quick repath; looked up by ID only (deterministic)
+typedef std::map<ObjectID, UnsignedInt> ZH2RepathMap;
+static ZH2RepathMap *s_quickRepaths = nullptr;
+
+Bool zh2AllowQuickRepath(const Object *obj)
+{
+	if (!zh2SmoothMovement() || obj == nullptr)
+		return FALSE;
+	if (s_quickRepaths == nullptr)
+		s_quickRepaths = new ZH2RepathMap;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	ZH2RepathMap::iterator it = s_quickRepaths->find(obj->getID());
+	if (it != s_quickRepaths->end() && now - it->second < ZH2_QUICK_REPATH_FRAMES)
+		return FALSE;
+	(*s_quickRepaths)[obj->getID()] = now;
+	return TRUE;
+}
+
+void zh2ResetQuickRepaths()
+{
+	delete s_quickRepaths;
+	s_quickRepaths = nullptr;
 }
 
 //-------------------------------------------------------------------------------------------------

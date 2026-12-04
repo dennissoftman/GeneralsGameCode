@@ -91,6 +91,7 @@
 
 #include "WW3D2/ww3d.h"
 #include "GameClient/ZH2AIOverlay.h"	// ZH2
+#include "GameClient/ZH2FrameGraph.h"	// ZH2
 
 #if defined(RTS_DEBUG)
 /*non-static*/ Real TheSkateDistOverride = 0.0f;
@@ -3487,6 +3488,11 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		//-----------------------------------------------------------------------------------------
 		case GameMessage::MSG_META_ZH2_TOGGLE_AI_OVERLAY:
 			zh2ToggleAIOverlay();
+			disp = DESTROY_MESSAGE;
+			break;
+
+		case GameMessage::MSG_META_ZH2_TOGGLE_FRAME_GRAPH:
+			zh2ToggleFrameGraph();
 			disp = DESTROY_MESSAGE;
 			break;
 

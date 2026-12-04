@@ -28,6 +28,7 @@
 #include "GameLogic/PolygonTrigger.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/ZH2AI.h"
+#include "GameLogic/ZH2AIRetreat.h"
 #include "GameLogic/ZH2MapAnalysis.h"
 #include "GameNetwork/NetworkDefs.h"
 
@@ -277,6 +278,8 @@ namespace
 				UnicodeString count;
 				count.format( L" (%d)", members );
 				label.concat( count );
+				if (zh2IsTeamRetreating( team ))
+					label.concat( L" - retreating" );
 				worldText( label, c, color );
 			}
 		}

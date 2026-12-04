@@ -1149,6 +1149,8 @@ target_sources(z_gameengine PRIVATE
     Source/GameLogic/Object/ZH2Movement.cpp
     Include/GameLogic/ZH2AI.h
     Source/GameLogic/AI/ZH2AI.cpp
+    Include/GameLogic/ZH2AIRetreat.h
+    Source/GameLogic/AI/ZH2AIRetreat.cpp
     Include/GameLogic/ZH2PowerCost.h
     Source/GameLogic/Object/SpecialPower/ZH2PowerCost.cpp
     Include/GameLogic/ZH2MapAnalysis.h
@@ -1159,6 +1161,8 @@ target_sources(z_gameengine PRIVATE
     Source/GameLogic/System/ZH2CRCDump.cpp
     Include/GameClient/ZH2AIOverlay.h
     Source/GameClient/ZH2AIOverlay.cpp
+    Include/GameClient/ZH2FrameGraph.h
+    Source/GameClient/ZH2FrameGraph.cpp
 )
 
 target_include_directories(z_gameengine PUBLIC
