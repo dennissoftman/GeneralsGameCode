@@ -425,17 +425,6 @@ Int zh2AttackPriorityPenalty( const Player *ai, const TeamPrototype *proto )
 }
 
 //-------------------------------------------------------------------------------------------------
-void zh2AttackingTeams( Int playerIndex, std::vector<UnsignedInt> *out )
-{
-	out->clear();
-	if (s_attacks == nullptr)
-		return;
-	for (Attacks::const_iterator it = s_attacks->begin(); it != s_attacks->end(); ++it)
-		if (it->second.player == playerIndex && it->second.leftHome)
-			out->push_back( it->first );
-}
-
-//-------------------------------------------------------------------------------------------------
 Bool zh2AIRouteScores( Int playerIndex, Int scores[3] )
 {
 	if (s_routes == nullptr || playerIndex < 0 || playerIndex >= MAX_PLAYER_COUNT || s_lastEnemy[playerIndex] < 0)

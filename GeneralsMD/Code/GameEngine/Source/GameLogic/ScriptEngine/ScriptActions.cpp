@@ -50,7 +50,6 @@
 #include "GameClient/CampaignManager.h"
 #include "GameLogic/ZH2AI.h"
 #include "GameLogic/ZH2AIAttacks.h"	// ZH2: attack memory
-#include "GameLogic/ZH2AIPowers.h"	// ZH2: powers timed with attacks
 #include "GameLogic/ZH2MoveProbe.h"	// ZH2: attack-move test switch
 #include "GameLogic/ZH2MapAnalysis.h"	// ZH2: analysed lanes
 #include "GameClient/CampaignProgress.h"	// ZH2
@@ -4296,9 +4295,6 @@ void ScriptActions::doSkirmishFireSpecialPowerAtMostCost( const AsciiString &pla
 	// ZH2: paid special powers, the AI only fires what it can pay for
 	if (!zh2CanAffordSpecialPower(pPlayer, power))
 		return;
-	// ZH2: strike powers wait for one of the AI's attacks to make contact (ZH2AIPowers.h)
-	if (zh2HoldPowerForAttack(pPlayer, power))
-		return;
 
 
 	for (it = pPlayer->getPlayerTeams()->begin(); it != pPlayer->getPlayerTeams()->end(); ++it)
@@ -4342,7 +4338,6 @@ void ScriptActions::doSkirmishFireSpecialPowerAtMostCost( const AsciiString &pla
 
 					if( locationFound && location.lengthSqr() > 0.0f )
 					{
-						zh2NoteScriptPowerFired( pPlayer, power, &location );	// ZH2: powers log
 						mod->doSpecialPowerAtLocation( &location, INVALID_ANGLE, COMMAND_FIRED_BY_SCRIPT );
 					}
 					break;

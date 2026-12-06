@@ -649,6 +649,44 @@ void BuildAssistant::iterateFootprint( const ThingTemplate *build,
 
 
 //-------------------------------------------------------------------------------------------------
+/** ZH2: the engine's collision test treats a round footprint (tree, rock, silo, most props) as a
+	* square as wide as its diameter, so a building that clearly missed one was refused at the square's
+	* corners. TRUE when at least one of the two footprints is round and they don't really overlap (in
+	* x/y; box against box is left to the engine). */
+//-------------------------------------------------------------------------------------------------
+static Bool zh2RoundFootprintsMiss( const Coord3D *pos1, const GeometryInfo& geom1, Real angle1,
+	const Coord3D *pos2, const GeometryInfo& geom2, Real angle2 )
+{
+	const Bool box1 = geom1.getGeomType() == GEOMETRY_BOX;
+	const Bool box2 = geom2.getGeomType() == GEOMETRY_BOX;
+	if (box1 && box2)
+		return FALSE;
+	if (!box1 && !box2)
+	{
+		const Real dx = pos1->x - pos2->x, dy = pos1->y - pos2->y;
+		const Real reach = geom1.getMajorRadius() + geom2.getMajorRadius();
+		return dx * dx + dy * dy > reach * reach;
+	}
+	// a circle against a rotated rectangle: the rectangle's closest point to the circle's centre
+	const Coord3D *boxPos = box1 ? pos1 : pos2;
+	const GeometryInfo& box = box1 ? geom1 : geom2;
+	const Real boxAngle = box1 ? angle1 : angle2;
+	const Coord3D *circlePos = box1 ? pos2 : pos1;
+	const Real radius = (box1 ? geom2 : geom1).getMajorRadius();
+	const Real c = (Real)WWMath::Cos( boxAngle );
+	const Real s = (Real)WWMath::Sin( boxAngle );
+	const Real dx = circlePos->x - boxPos->x, dy = circlePos->y - boxPos->y;
+	const Real lx = dx * c + dy * s;		// along the major axis
+	const Real ly = -dx * s + dy * c;		// along the minor axis
+	Real cx = lx, cy = ly;
+	if (cx > box.getMajorRadius()) cx = box.getMajorRadius();
+	if (cx < -box.getMajorRadius()) cx = -box.getMajorRadius();
+	if (cy > box.getMinorRadius()) cy = box.getMinorRadius();
+	if (cy < -box.getMinorRadius()) cy = -box.getMinorRadius();
+	return (lx - cx) * (lx - cx) + (ly - cy) * (ly - cy) > radius * radius;
+}
+
+//-------------------------------------------------------------------------------------------------
 /** Check for objects preventing building at this location.
 	* TheSuperHackers @tweak Stubbjax 05/09/2025 Return LBC_SHROUD for shrouded objects near the
 	* edge of the shroud so that players cannot use this info to determine whether they exist. */
@@ -704,6 +742,11 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
 
 		// same story for inert things: ie, radiation fields, pings, and projectile streams (!)...
 		if (them->isKindOf(KINDOF_INERT))
+			continue;
+
+		// ZH2: round footprints are round, not squares as wide as their diameter
+		if (zh2RoundFootprintsMiss( worldPos, build->getTemplateGeometryInfo(), angle,
+				them->getPosition(), them->getGeometryInfo(), them->getOrientation() ))
 			continue;
 
 		if (them->isKindOf(KINDOF_IMMOBILE))
@@ -800,7 +843,8 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
 	GeometryInfo myBounds = build->getTemplateGeometryInfo();
 	myBounds.setMajorRadius(myBounds.getMajorRadius()+myExtraWidth);
 	if (myBounds.getGeomType() != GEOMETRY_BOX) {
-		myBounds.set(GEOMETRY_BOX, false, 40, myBounds.getMajorRadius(), myBounds.getMajorRadius());
+		// ZH2: stays round (retail made it a square as wide as its diameter); the exit lane tests still see a square
+		myBounds.set(GEOMETRY_CYLINDER, false, 40, myBounds.getMajorRadius(), myBounds.getMajorRadius());
 	} else {
 		myBounds.setMinorRadius(myBounds.getMinorRadius()+myExtraWidth);
 	}
@@ -850,9 +894,11 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
 		GeometryInfo hisBounds = them->getGeometryInfo();
 		hisBounds.setMajorRadius(hisBounds.getMajorRadius()+hisExtraWidth);
 		if (hisBounds.getGeomType() != GEOMETRY_BOX) {
-			hisBounds.set(GEOMETRY_BOX, false, 40, hisBounds.getMajorRadius(), hisBounds.getMajorRadius());
+			// ZH2: stays round, as myBounds
+			hisBounds.set(GEOMETRY_CYLINDER, false, 40, hisBounds.getMajorRadius(), hisBounds.getMajorRadius());
 		} else {
-			hisBounds.setMinorRadius(hisBounds.getMinorRadius()+myExtraWidth);
+			// ZH2: his own margin (retail added the margin of the building being placed, myExtraWidth)
+			hisBounds.setMinorRadius(hisBounds.getMinorRadius()+hisExtraWidth);
 		}
 		GeometryInfo hisGeom = them->getGeometryInfo();
 		hisGeom.setMajorRadius(themFactoryExitWidth/2.0f);
@@ -869,7 +915,8 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
 			hisExitPos.y += s*offset;
 		}
 		if (ThePartitionManager->geomCollidesWithGeom(them->getPosition(), hisBounds, them->getOrientation(),
-			worldPos, myBounds, angle)) {
+			worldPos, myBounds, angle)
+			&& !zh2RoundFootprintsMiss(them->getPosition(), hisBounds, them->getOrientation(), worldPos, myBounds, angle)) {
 			TheTerrainVisual->addFactionBib(them, true);
 			return LBC_OBJECTS_IN_THE_WAY;
 		}

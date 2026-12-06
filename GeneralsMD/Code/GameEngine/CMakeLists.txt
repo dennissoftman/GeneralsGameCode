@@ -1150,8 +1150,6 @@ target_sources(z_gameengine PRIVATE
     Include/GameLogic/ZH2AI.h
     Source/GameLogic/AI/ZH2AI.cpp
     Include/GameLogic/ZH2AIRetreat.h
-    Include/GameLogic/ZH2AIPowers.h
-    Source/GameLogic/AI/ZH2AIPowers.cpp
     Source/GameLogic/AI/ZH2AIRetreat.cpp
     Include/GameLogic/ZH2AICounters.h
     Source/GameLogic/AI/ZH2AICounters.cpp
