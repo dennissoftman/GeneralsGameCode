@@ -87,6 +87,7 @@
 #include "GameLogic/ScriptEngine.h"		// For TheScriptEngine - jkmcd
 #include "Common/ZH2Perf.h"	// ZH2: profiler (ZH2_PERF)
 #include "GameClient/ZH2CutsceneSkip.h"	// ZH2: Space skips a cutscene
+#include "GameLogic/ZH2OrderQueue.h"	// ZH2: Shift+click order queue
 
 #define DRAWABLE_HASH_SIZE	8192
 
@@ -295,6 +296,7 @@ void GameClient::init()
 		m_translators[ m_numTranslators ] =	TheMessageStream->attachTranslator( MSGNEW("GameClientSubsystem") CommandTranslator,		70 );
 		// we keep a pointer to the command translator because it's useful
 		m_commandTranslator = (CommandTranslator *)TheMessageStream->findTranslator( m_translators[ m_numTranslators++ ] );
+		m_translators[ m_numTranslators++ ] =	TheMessageStream->attachTranslator( zh2NewOrderQueueTranslator(), 75 );	// ZH2: Shift queues orders
 		m_translators[ m_numTranslators++ ] =	TheMessageStream->attachTranslator( MSGNEW("GameClientSubsystem") HintSpyTranslator,		100 );
 
 		//

@@ -33,6 +33,7 @@
 #include "GameClient/ZH2HudStack.h"	// ZH2: top-left HUD column
 #include "GameClient/ZH2FrameGraph.h"	// ZH2
 #include "GameClient/ZH2CutsceneSkip.h"	// ZH2: Space skips a cutscene
+#include "GameLogic/ZH2OrderQueue.h"	// ZH2: Shift+click order queue
 
 #define DEFINE_SHADOW_NAMES
 
@@ -1709,6 +1710,8 @@ void InGameUI::handleBuildPlacements()
 																												 BuildAssistant::IGNORE_STEALTHED,
 																												 builderObject,
 																												 nullptr );
+				if( lbc == LBC_OK && zh2QueuedBuildInTheWay( &world, m_pendingPlaceType, angle, builderObject ) )
+					lbc = LBC_OBJECTS_IN_THE_WAY;	// ZH2: a queued building is going there
 
 				if( lbc != LBC_OK )
 					m_placeIcon[ 0 ]->colorTint( &IllegalBuildColor );
@@ -1832,6 +1835,7 @@ void InGameUI::preDraw()
 	updateAndDrawWorldAnimations();
 
 	zh2DrawAIOverlay();	// ZH2: AI debug overlay (Ctrl+Alt+O)
+	zh2UpdateQueuedBuildGhosts();	// ZH2: ghosts of Shift-queued buildings
 
 }
 

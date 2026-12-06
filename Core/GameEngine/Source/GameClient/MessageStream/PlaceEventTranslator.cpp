@@ -44,6 +44,7 @@
 #include "GameLogic/Object.h"
 
 #include "GameLogic/Module/ProductionUpdate.h"
+#include "GameLogic/ZH2OrderQueue.h"	// ZH2: Shift+click order queue
 
 
 
@@ -235,6 +236,8 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 																												 BuildAssistant::IGNORE_STEALTHED |
 																												 BuildAssistant::FAIL_STEALTHED_WITHOUT_FEEDBACK,
 																												 builderObj, nullptr );
+				if( lbc == LBC_OK && zh2QueuedBuildInTheWay( &worldStart, build, angle, builderObj ) )
+					lbc = LBC_OBJECTS_IN_THE_WAY;	// ZH2: a queued building is going there
 				if( lbc == LBC_OK )
 				{
 					//Are we building this structure via the special power system? (special case for sneak attack)
@@ -286,6 +289,7 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 
 					// get out of pending placement mode, this will also clear the arrow anchor status
 					TheInGameUI->placeBuildAvailable( nullptr, nullptr );
+					zh2KeepPlacingAfterQueuedBuild( build, builderObj );	// ZH2: Shift queues it and keeps placing
 
 				}
 				else

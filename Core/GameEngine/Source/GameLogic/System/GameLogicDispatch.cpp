@@ -85,6 +85,7 @@
 
 #include "GameNetwork/NetworkInterface.h"
 #include "GameClient/ChallengeGenerals.h"	// ZH2: game speed split
+#include "GameLogic/ZH2OrderQueue.h"	// ZH2: Shift+click order queue
 
 
 
@@ -429,6 +430,8 @@ void GameLogic::logicMessageDispatcher( GameMessage *msg, void *userData )
 
 	// process the message
 	GameMessage::Type msgType = msg->getType();
+	if (zh2OrderQueueIntercept(msg, msgPlayer, currentlySelectedGroup))	// ZH2: Shift-queued orders (ZH2OrderQueue.cpp)
+		msgType = GameMessage::MSG_INVALID;
 	switch( msgType )
 	{
 		case GameMessage::MSG_CLEAR_GAME_DATA:

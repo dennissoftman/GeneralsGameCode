@@ -1175,6 +1175,9 @@ target_sources(z_gameengine PRIVATE
     Source/GameClient/ZH2HudStack.cpp
     Include/GameClient/ZH2CutsceneSkip.h
     Source/GameClient/ZH2CutsceneSkip.cpp
+    Include/GameLogic/ZH2OrderQueue.h
+    Source/GameLogic/AI/ZH2OrderQueue.cpp
+    Source/GameClient/ZH2OrderQueueClient.cpp
 )
 
 target_include_directories(z_gameengine PUBLIC

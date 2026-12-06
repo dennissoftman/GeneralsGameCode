@@ -92,6 +92,7 @@
 #include "WW3D2/ww3d.h"
 #include "GameClient/ZH2AIOverlay.h"	// ZH2
 #include "GameClient/ZH2FrameGraph.h"	// ZH2
+#include "GameLogic/ZH2OrderQueue.h"	// ZH2: Shift+click order queue
 
 #if defined(RTS_DEBUG)
 /*non-static*/ Real TheSkateDistOverride = 0.0f;
@@ -2398,7 +2399,7 @@ GameMessage::Type CommandTranslator::evaluateContextCommand( Drawable *draw,
 
 	// Then we should determine if the game currently prefers selection events. If it does, then return
 	// the invalid message.
-	if( obj && obj->isLocallyControlled() && TheInGameUI->isInPreferSelectionMode() )
+	if( obj && obj->isLocallyControlled() && TheInGameUI->isInPreferSelectionMode() && !zh2OrderQueueWantsCommandOnOwnUnit() )	// ZH2: Shift+right-click queues
 	{
 		return GameMessage::MSG_INVALID;
 	}

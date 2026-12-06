@@ -284,6 +284,7 @@ private:
 	void remakeSleepyUpdate();
 	void validateSleepyUpdate() const;
 
+	friend class ZH2OrderQueueDispatch;	// ZH2: runs Shift-queued orders through the handlers below
 	bool onNewGame(GameMessage *msg);
 	bool onClearGameData(GameMessage *msg, AIGroupPtr &currentlySelectedGroup);
 	bool onLogicCrcForPlayback(GameMessage *msg);

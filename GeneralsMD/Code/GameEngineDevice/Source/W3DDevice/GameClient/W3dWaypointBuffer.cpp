@@ -71,6 +71,9 @@
 #include "GameLogic/Object.h"
 
 #include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/ZH2OrderQueue.h"	// ZH2: Shift+click order queue
+
+static void zh2DrawOrderQueueLines(SegmentedLineClass *line, RenderObjClass *node, RenderInfoClass &rinfo);	// ZH2
 
 #include "W3DDevice/GameClient/TerrainTex.h"
 #include "W3DDevice/GameClient/HeightMap.h"
@@ -157,7 +160,8 @@ void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
 
   setDefaultLineStyle();
 
-
+	zh2DrawOrderQueueLines(m_line, m_waypointNodeRobj, rinfo);	// ZH2: the selected units' queued orders
+	setDefaultLineStyle();
 
 	if( TheInGameUI->isInWaypointMode() )
 	{
@@ -532,4 +536,51 @@ void W3DWaypointBuffer::drawWaypoints(RenderInfoClass &rinfo)
 	}
 }
 
+//=============================================================================
+// ZH2: lines from each selected unit (of the local or observed player) through the places its
+// Shift-queued orders lead to: green move, red attack, yellow other orders, blue buildings.
+//=============================================================================
+static void zh2DrawOrderQueueLines(SegmentedLineClass *line, RenderObjClass *node, RenderInfoClass &rinfo)
+{
+	if (!line || !node || !TheInGameUI)
+		return;
 
+	LightEnvironmentClass lightEnv;
+	lightEnv.Reset(Vector3(0,0,0), Vector3(1.0f,1.0f,1.0f));
+	lightEnv.Pre_Render_Update(rinfo.Camera.Get_Transform());
+	RenderInfoClass localRinfo(rinfo.Camera);
+	localRinfo.light_environment = &lightEnv;
+
+	line->Set_Width(2.0f);
+	std::vector<ZH2QueuedPoint> points;
+	const Player *viewer = rts::getObservedOrLocalPlayer_Safe();
+	const DrawableList *selected = TheInGameUI->getAllSelectedDrawables();
+	for (DrawableListCIt it = selected->begin(); it != selected->end(); ++it)
+	{
+		const Object *obj = (*it)->getObject();
+		if (!obj || obj->getControllingPlayer() != viewer || obj->isKindOf(KINDOF_IGNORED_IN_GUI))
+			continue;
+		zh2GetOrderQueuePoints(obj, points);
+		if (points.empty())
+			continue;
+
+		Vector3 prev(obj->getPosition()->x, obj->getPosition()->y, obj->getPosition()->z);
+		for (size_t i = 0; i < points.size(); ++i)
+		{
+			const Coord3D &p = points[i].pos;
+			Vector3 seg[2] = { prev, Vector3(p.x, p.y, p.z) };
+			switch (points[i].kind)
+			{
+				case ZH2QP_MOVE:		line->Set_Color(Vector3(0.25f, 0.95f, 0.3f)); break;
+				case ZH2QP_ATTACK:	line->Set_Color(Vector3(1.0f, 0.25f, 0.2f)); break;
+				case ZH2QP_BUILD:		line->Set_Color(Vector3(0.3f, 0.75f, 1.0f)); break;
+				default:						line->Set_Color(Vector3(1.0f, 0.85f, 0.2f)); break;
+			}
+			line->Set_Points(2, seg);
+			line->Render(localRinfo);
+			node->Set_Position(seg[1]);
+			WW3D::Render(*node, localRinfo);
+			prev = seg[1];
+		}
+	}
+}

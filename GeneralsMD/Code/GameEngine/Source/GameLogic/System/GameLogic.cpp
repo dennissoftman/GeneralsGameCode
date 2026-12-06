@@ -81,6 +81,7 @@
 #include "GameClient/ChallengeGenerals.h"
 #include "GameLogic/ZH2AI.h"
 #include "GameLogic/ZH2CRCDump.h"
+#include "GameLogic/ZH2OrderQueue.h"
 #include "GameClient/GameWindowTransitions.h"
 
 #include "GameLogic/AI.h"
@@ -2227,6 +2228,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 		endChallengeGameSpeed();
 	zh2ResetAIDebts();	// ZH2
 	zh2ResetAIKnowledge();	// ZH2
+	zh2ResetOrderQueues();	// ZH2: Shift+click order queue
 
 	updateLoadProgress(LOAD_PROGRESS_END);
 
@@ -3842,6 +3844,7 @@ void GameLogic::update()
 	{
 		ZH2_PERF_SCOPE(ZH2PERF_COMMANDS);
 		processCommandList( TheCommandList );
+		zh2UpdateOrderQueues();	// ZH2: start the next Shift-queued order of units that are done
 	}
 
 #ifdef ALLOW_NONSLEEPY_UPDATES

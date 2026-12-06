@@ -59,6 +59,7 @@
 #include "GameClient/GameWindowManager.h"
 #include "GameClient/GadgetPushButton.h"
 #include "GameLogic/ZH2PowerCost.h"	// ZH2: paid special powers
+#include "GameLogic/ZH2OrderQueue.h"	// ZH2: Shift+click order queue
 
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -1153,7 +1154,8 @@ CommandAvailability ControlBar::getCommandAvailability( const CommandButton *com
 				return COMMAND_RESTRICTED;
 
 			// if building anything at all right now we can't build another
-			if( dozerAI->isTaskPending( DOZER_TASK_BUILD ) == TRUE )
+			// ZH2: it can: the new building goes into the dozer's order queue (ZH2OrderQueue)
+			if( dozerAI->isTaskPending( DOZER_TASK_BUILD ) == TRUE && !zh2BusyDozerQueuesBuilds() )
 				return COMMAND_RESTRICTED;
 
 			// return whether or not the player can build this thing
