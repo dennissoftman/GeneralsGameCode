@@ -92,6 +92,7 @@
 #include "WW3D2/ww3d.h"
 #include "GameClient/ZH2AIOverlay.h"	// ZH2
 #include "GameClient/ZH2FrameGraph.h"	// ZH2
+#include "GameClient/ZH2UpgradeSelect.h"	// ZH2: Ctrl+Q / Ctrl+W
 #include "GameLogic/ZH2OrderQueue.h"	// ZH2: Shift+click order queue
 
 #if defined(RTS_DEBUG)
@@ -3494,6 +3495,12 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 
 		case GameMessage::MSG_META_ZH2_TOGGLE_FRAME_GRAPH:
 			zh2ToggleFrameGraph();
+			disp = DESTROY_MESSAGE;
+			break;
+
+		case GameMessage::MSG_META_ZH2_SELECT_NEXT_UPGRADABLE_UNIT:
+		case GameMessage::MSG_META_ZH2_SELECT_NEXT_UPGRADABLE_BUILDING:
+			zh2SelectNextUpgradable( t == GameMessage::MSG_META_ZH2_SELECT_NEXT_UPGRADABLE_BUILDING );
 			disp = DESTROY_MESSAGE;
 			break;
 

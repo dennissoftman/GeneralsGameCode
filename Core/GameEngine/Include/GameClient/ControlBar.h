@@ -698,6 +698,8 @@ public:
 
 	/// find existing command set
 	const CommandSet *findCommandSet( const AsciiString& name );
+	/// ZH2: getCommandAvailability for code outside the control bar (no button window to draw on)
+	CommandAvailability zh2CommandAvailability( const CommandButton *command, Object *obj ) const { return getCommandAvailability( command, obj, nullptr ); }
 
 	void showPurchaseScience();
 	void hidePurchaseScience();

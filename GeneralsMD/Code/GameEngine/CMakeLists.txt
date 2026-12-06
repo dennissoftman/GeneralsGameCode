@@ -1134,7 +1134,9 @@ list(APPEND GAMEENGINE_SRC
 
 # ZH2: Mods screen
 list(APPEND GAMEENGINE_SRC
+    Include/GameClient/ZH2HotkeysMenu.h
     Include/GameClient/ZH2ModsMenu.h
+    Source/GameClient/GUI/GUICallbacks/Menus/ZH2HotkeysMenu.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/ZH2ModsMenu.cpp
 )
 
@@ -1167,6 +1169,8 @@ target_sources(z_gameengine PRIVATE
     Source/GameLogic/System/ZH2CRCDump.cpp
     Include/GameClient/ZH2AIOverlay.h
     Source/GameClient/ZH2AIOverlay.cpp
+    Include/GameClient/ZH2UpgradeSelect.h
+    Source/GameClient/ZH2UpgradeSelect.cpp
     Include/GameClient/ZH2RandomGenerals.h
     Source/GameClient/ZH2RandomGenerals.cpp
     Include/GameClient/ZH2FrameGraph.h

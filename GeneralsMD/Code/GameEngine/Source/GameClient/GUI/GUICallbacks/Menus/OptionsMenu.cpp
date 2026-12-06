@@ -73,6 +73,7 @@
 #include "GameLogic/ScriptEngine.h"
 #include "WWDownload/Registry.h"
 #include "GameClient/MessageBox.h"
+#include "GameClient/ZH2HotkeysMenu.h" // ZH2: Hotkeys list
 
 #include "WW3D2/ww3d.h"
 #include "WW3D2/texturefilter.h"
@@ -887,6 +888,8 @@ static void saveOptions()
 
 static void DestroyOptionsLayout() {
 
+	zh2HotkeysClose();	// ZH2
+
 	SignalUIInteraction(SHELL_SCRIPT_HOOK_OPTIONS_CLOSED);
 
 	TheShell->destroyOptionsLayout();
@@ -1424,6 +1427,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 
 
 	TheWindowManager->winSetModal(parent);
+	zh2HotkeysSetupOptionsMenu( parent );	// ZH2: the hidden Keyboard button becomes Hotkeys
 	ignoreSelected = FALSE;
 }
 
@@ -1432,6 +1436,7 @@ void OptionsMenuInit( WindowLayout *layout, void *userData )
 //-------------------------------------------------------------------------------------------------
 void OptionsMenuShutdown( WindowLayout *layout, void *userData )
 {
+	zh2HotkeysClose();	// ZH2
 /* moved into the back button stuff
 	if (pref)
 	{
@@ -1652,7 +1657,7 @@ WindowMsgHandledType OptionsMenuSystem( GameWindow *window, UnsignedInt msg,
 			}
 			else if ( controlID == buttonKeyboardOptionsMenu )
 			{
-				TheShell->push( "Menus/KeyboardOptionsMenu.wnd" );
+				zh2HotkeysOpen();	// ZH2: the retail KeyboardOptionsMenu.wnd was never shipped
 			}
 			else if(controlID == checkDrawAnchorID )
       {

@@ -161,6 +161,8 @@ static const LookupListRec GameMessageMetaTypeNames[] =
 	{ "TOGGLE_PLAYER_OBSERVER",										GameMessage::MSG_META_TOGGLE_PLAYER_OBSERVER },
 	{ "ZH2_TOGGLE_AI_OVERLAY",										GameMessage::MSG_META_ZH2_TOGGLE_AI_OVERLAY },
 	{ "ZH2_TOGGLE_FRAME_GRAPH",									GameMessage::MSG_META_ZH2_TOGGLE_FRAME_GRAPH },
+	{ "ZH2_SELECT_NEXT_UPGRADABLE_UNIT",					GameMessage::MSG_META_ZH2_SELECT_NEXT_UPGRADABLE_UNIT },
+	{ "ZH2_SELECT_NEXT_UPGRADABLE_BUILDING",			GameMessage::MSG_META_ZH2_SELECT_NEXT_UPGRADABLE_BUILDING },
 	{ "BEGIN_PATH_BUILD",													GameMessage::MSG_META_BEGIN_PATH_BUILD },
 	{ "END_PATH_BUILD",														GameMessage::MSG_META_END_PATH_BUILD },
 	{ "BEGIN_FORCEATTACK",												GameMessage::MSG_META_BEGIN_FORCEATTACK },
@@ -882,6 +884,30 @@ void MetaMap::generateMetaMap()
 			map->m_transition = DOWN;
 			map->m_modState = CTRL_ALT;
 			map->m_usableIn = COMMANDUSABLE_EVERYWHERE;
+		}
+	}
+	{
+		// ZH2: next unit with an upgrade available (Ctrl+Q, beside Q: select the army)
+		MetaMapRec *map = getMetaMapRec(GameMessage::MSG_META_ZH2_SELECT_NEXT_UPGRADABLE_UNIT);
+		if (map->m_key == MK_NONE)
+		{
+			map->m_key = MK_Q;
+			map->m_transition = DOWN;
+			map->m_modState = CTRL;
+			map->m_usableIn = COMMANDUSABLE_GAME;
+			map->m_category = CATEGORY_SELECTION;
+		}
+	}
+	{
+		// ZH2: next building with an upgrade available (Ctrl+W)
+		MetaMapRec *map = getMetaMapRec(GameMessage::MSG_META_ZH2_SELECT_NEXT_UPGRADABLE_BUILDING);
+		if (map->m_key == MK_NONE)
+		{
+			map->m_key = MK_W;
+			map->m_transition = DOWN;
+			map->m_modState = CTRL;
+			map->m_usableIn = COMMANDUSABLE_GAME;
+			map->m_category = CATEGORY_SELECTION;
 		}
 	}
 	{
