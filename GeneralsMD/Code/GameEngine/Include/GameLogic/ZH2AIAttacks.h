@@ -27,6 +27,8 @@
 
 #pragma once
 
+#include <vector>
+
 class Object;
 class Player;
 class Team;
@@ -43,6 +45,8 @@ void zh2UpdateAIAttacks();
 void zh2ResetAIAttacks();
 /// production priority points `proto` has lost for `ai` (AIPlayer::selectTeamToBuild)
 Int zh2AttackPriorityPenalty( const Player *ai, const TeamPrototype *proto );
+/// the teams of `playerIndex` on a tracked attack that have left their base, in ID order
+void zh2AttackingTeams( Int playerIndex, std::vector<UnsignedInt> *out );
 /// route failure scores of `playerIndex` against its current enemy, x10 (Center, Flank, Backdoor), for
 /// the AI debug overlay; FALSE if it has none
 Bool zh2AIRouteScores( Int playerIndex, Int scores[3] );

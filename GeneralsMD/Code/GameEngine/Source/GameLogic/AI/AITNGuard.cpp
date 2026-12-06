@@ -502,6 +502,10 @@ StateReturnType AITNGuardOuterState::onEnter()
 //--------------------------------------------------------------------------------------
 StateReturnType AITNGuardOuterState::update()
 {
+	// ZH2: onEnter leaves no attack state when there is no nemesis (or in patrol mode); retail then crashed
+	// here (seen with GLA units guarding a tunnel network). AIGuardOuterState::update has the same check.
+	if (m_attackState == nullptr)
+		return STATE_SUCCESS;
 	Object *owner = getMachineOwner();
 	Object* goalObj = m_attackState->getMachineGoalObject();
 	if (goalObj)

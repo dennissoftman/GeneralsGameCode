@@ -5,13 +5,13 @@ This fork tracks **TheSuperHackers/GeneralsGameCode** (`origin/main`). We pull i
 ## 1. Branches
 
 - `origin/main`: upstream, never committed to.
-- `challenge-ops`: our **integration branch**, the ZH 2.0 trunk. Feature branches come off it and merge back into it.
+- `zero-hour-2.0`: our **integration branch**, the ZH 2.0 trunk. Feature branches come off it and merge back into it.
 - Feature branches (`movement-smoothing`, the campaign hub, AI phases, …) live in their own worktrees or clones (for example `<dev>\GGC-movement`), never in a shared checkout.
-- **Upstream comes in by merge, not rebase.** Several feature branches are based on `challenge-ops`, so rewriting it would orphan them:
+- **Upstream comes in by merge, not rebase.** Several feature branches are based on `zero-hour-2.0`, so rewriting it would orphan them:
   ```
   git fetch origin
-  git merge-tree --write-tree --name-only origin/main challenge-ops   # dry run: lists conflicting files, if any
-  git merge origin/main                                                 # on challenge-ops, clean working tree
+  git merge-tree --write-tree --name-only origin/main zero-hour-2.0   # dry run: lists conflicting files, if any
+  git merge origin/main                                                 # on zero-hour-2.0, clean working tree
   ```
   Merge upstream often, ideally weekly. Small merges are easy; a hundred-commit gap is not.
 - Commits stay local; nothing is pushed unless the user asks.

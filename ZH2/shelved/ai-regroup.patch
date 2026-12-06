@@ -1,0 +1,739 @@
+diff --git a/GeneralsMD/Code/GameEngine/Include/GameLogic/ScriptEngine.h b/GeneralsMD/Code/GameEngine/Include/GameLogic/ScriptEngine.h
+index 88671d3c..3f7ece0d 100644
+--- a/GeneralsMD/Code/GameEngine/Include/GameLogic/ScriptEngine.h
++++ b/GeneralsMD/Code/GameEngine/Include/GameLogic/ScriptEngine.h
+@@ -234,6 +234,8 @@ public:
+ 
+ 	void removeAllSequentialScripts(Object *obj);
+ 	void removeAllSequentialScripts(Team *team);
++	/// ZH2: the action type of the order the team's sequential script is on (waiting for the team to be idle), -1 for none
++	Int zh2GetSequentialAction(const Team *team) const;
+ 
+ 	AsciiString getStats(Real *curTime, Real *script1Time, Real *script2Time);
+ 
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameClient/ZH2AIOverlay.cpp b/GeneralsMD/Code/GameEngine/Source/GameClient/ZH2AIOverlay.cpp
+index 31f9b5eb..eb88f6a5 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameClient/ZH2AIOverlay.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameClient/ZH2AIOverlay.cpp
+@@ -30,6 +30,7 @@
+ #include "GameLogic/ZH2AI.h"
+ #include "GameLogic/ZH2AIAttacks.h"
+ #include "GameLogic/ZH2AICounters.h"
++#include "GameLogic/ZH2AIRegroup.h"
+ #include "GameLogic/ZH2AIRetreat.h"
+ #include "GameLogic/ZH2MapAnalysis.h"
+ #include "GameNetwork/NetworkDefs.h"
+@@ -295,6 +296,8 @@ namespace
+ 				label.concat( count );
+ 				if (zh2IsTeamRetreating( team ))
+ 					label.concat( L" - retreating" );
++				else if (zh2IsTeamRegrouping( team ))
++					label.concat( L" - regrouping" );
+ 				worldText( label, c, color );
+ 			}
+ 		}
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/ZH2AI.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/ZH2AI.cpp
+index 78ec2dfa..e73f3993 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/ZH2AI.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/ZH2AI.cpp
+@@ -21,6 +21,7 @@
+ #include "GameLogic/ZH2AIAttacks.h"
+ #include "GameLogic/ZH2AICounters.h"
+ #include "GameLogic/ZH2AIRetreat.h"
++#include "GameLogic/ZH2AIRegroup.h"
+ 
+ #include "Common/Money.h"
+ #include "Common/Player.h"
+@@ -602,6 +603,7 @@ void zh2UpdateAIKnowledge()
+ 
+ 	zh2UpdateAICaptures();
+ 	zh2UpdateAIRetreats();
++	zh2UpdateAIRegroups();
+ 	zh2UpdateAIAttacks();
+ }
+ 
+@@ -722,6 +724,7 @@ void zh2ResetAIKnowledge()
+ {
+ 	zh2ResetQuickRepaths();
+ 	zh2ResetAIRetreats();
++	zh2ResetAIRegroups();
+ 	zh2ResetAICounters();
+ 	zh2ResetAIAttacks();
+ 	zh2ResetMapAnalysis();
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/ZH2AIAttacks.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/ZH2AIAttacks.cpp
+index f707a559..1bcac30c 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/ZH2AIAttacks.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/ZH2AIAttacks.cpp
+@@ -18,6 +18,7 @@
+ #include "GameLogic/PolygonTrigger.h"
+ #include "GameLogic/ScriptEngine.h"
+ #include "GameLogic/TerrainLogic.h"
++#include "GameLogic/ZH2AIRegroup.h"
+ #include "GameLogic/ZH2MapAnalysis.h"
+ 
+ namespace
+@@ -328,6 +329,7 @@ AsciiString zh2ChooseAttackRoute( Player *ai, Team *team, const AsciiString& lab
+ //-------------------------------------------------------------------------------------------------
+ void zh2NoteAttackKill( const Object *killer, const Object *victim )
+ {
++	zh2NoteRegroupKill( killer, victim );
+ 	if (s_attacks == nullptr || killer == nullptr || victim == nullptr)
+ 		return;
+ 	const Team *team = killer->getTeam();
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngine.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngine.cpp
+index f7f9f425..4e89b4e4 100644
+--- a/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngine.cpp
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/ScriptEngine/ScriptEngine.cpp
+@@ -7809,6 +7809,27 @@ void ScriptEngine::removeAllSequentialScripts(Object *obj)
+ 	}
+ }
+ 
++Int ScriptEngine::zh2GetSequentialAction(const Team *team) const
++{
++	for (VecSequentialScriptPtr::const_iterator it = m_sequentialScripts.begin(); it != m_sequentialScripts.end(); ++it)
++	{
++		const SequentialScript *seq = *it;
++		if (seq == nullptr || seq->m_teamToExecOn != team || seq->m_scriptToExecuteSequentially == nullptr)
++			continue;
++		Int instruction = seq->m_currentInstruction;
++		if (instruction < 0)
++			return -1;
++		ScriptAction *action = seq->m_scriptToExecuteSequentially->getAction();
++		while (action && instruction)
++		{
++			--instruction;
++			action = action->getNext();
++		}
++		return action ? (Int)action->getActionType() : -1;
++	}
++	return -1;
++}
++
+ void ScriptEngine::removeAllSequentialScripts(Team *team)
+ {
+ 	// this function will remove all pending scripts for this team, so just call it.
+diff --git a/GeneralsMD/Code/GameEngine/CMakeLists.txt b/GeneralsMD/Code/GameEngine/CMakeLists.txt
+index d279e8b5..b64a5d67 100644
+--- a/GeneralsMD/Code/GameEngine/CMakeLists.txt
++++ b/GeneralsMD/Code/GameEngine/CMakeLists.txt
+@@ -1150,6 +1150,8 @@ target_sources(z_gameengine PRIVATE
+     Include/GameLogic/ZH2AI.h
+     Source/GameLogic/AI/ZH2AI.cpp
+     Include/GameLogic/ZH2AIRetreat.h
++    Include/GameLogic/ZH2AIRegroup.h
++    Source/GameLogic/AI/ZH2AIRegroup.cpp
+     Source/GameLogic/AI/ZH2AIRetreat.cpp
+     Include/GameLogic/ZH2AICounters.h
+     Source/GameLogic/AI/ZH2AICounters.cpp
+diff --git a/GeneralsMD/Code/GameEngine/Include/GameLogic/ZH2AIRegroup.h b/GeneralsMD/Code/GameEngine/Include/GameLogic/ZH2AIRegroup.h
+new file mode 100644
+index 00000000..27874625
+--- /dev/null
++++ b/GeneralsMD/Code/GameEngine/Include/GameLogic/ZH2AIRegroup.h
+@@ -0,0 +1,42 @@
++// FILE: ZH2AIRegroup.h ///////////////////////////////////////////////////////////////////////////
++// ZH2: a skirmish AI attack wave regroups before it engages (AI roadmap, phase 2: squad tactics).
++//
++// The skirmish scripts send an attack team along its approach path at the speed of its slowest unit,
++// but units that stop to shoot, take a different way around or get blocked fall behind, and at the end
++// of the path every unit hunts on its own. So a wave reached the enemy strung out and was shot up a
++// few units at a time.
++//
++// Now, once a second, every team of a skirmish AI that is following its approach path (the script's
++// current order) outside its outer perimeter is checked. When its front unit comes within
++// APPROACH_EDGE of the weapon range of an enemy defence the AI knows about (a building, a garrison or
++// anything else that can't move, that can hurt the team, worth at least THREAT_SHARE of it) but is not
++// yet inside it, and less than TOGETHER_SHARE of the team's cost is near that front unit, the team stops
++// and gathers at a staging point between the front and the rest, at least SAFE_MARGIN outside every
++// known defence's range (no such point within MAX_STAGING_BACK: no regroup). Enemy armies are not waited
++// for: they come to a waiting team and catch it standing (the first version did, and lost). It goes on
++// when GO_SHARE of it is there, after REGROUP_MAX_FRAMES, or as soon as one of its units is hit: the
++// team's ground units are told to stand still (orders go only to them, never to units inside a
++// transport or tunnel), and the script, which waits for the team to be idle, gives its next
++// order (its hunt, with the team's special ability if it has one). A team regroups at most once per
++// REGROUP_COOLDOWN_FRAMES, not while it is being shot at (stopping would leave it standing under fire);
++// ground units only, 3 or more.
++//
++// Not saved with the game: after loading a save, a team that was gathering waits for its slowest unit.
++// ZH2_AB_NO_REGROUP=<slots> leaves those match-runner slots without it (1, 2, ...: 0 is the observer).
++// ZH2_REGROUP_LOG=<file> logs every regroup and, for every attack team, its first contact: how much of
++// it was near the front then, and 20 s later how much of it had fired, been lost and destroyed.
++///////////////////////////////////////////////////////////////////////////////////////////////////
++
++#pragma once
++
++class Object;
++class Team;
++
++/// once a second, from zh2UpdateAIKnowledge
++void zh2UpdateAIRegroups();
++/// forget all teams (new or loaded game)
++void zh2ResetAIRegroups();
++/// a unit of a tracked team destroyed something (for the contact log)
++void zh2NoteRegroupKill( const Object *killer, const Object *victim );
++/// the team is gathering (AI debug overlay; read-only)
++Bool zh2IsTeamRegrouping( const Team *team );
+diff --git a/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/ZH2AIRegroup.cpp b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/ZH2AIRegroup.cpp
+new file mode 100644
+index 00000000..14302e08
+--- /dev/null
++++ b/GeneralsMD/Code/GameEngine/Source/GameLogic/AI/ZH2AIRegroup.cpp
+@@ -0,0 +1,558 @@
++// FILE: ZH2AIRegroup.cpp /////////////////////////////////////////////////////////////////////////
++// ZH2: a skirmish AI attack wave regroups before it engages. See ZH2AIRegroup.h.
++///////////////////////////////////////////////////////////////////////////////////////////////////
++
++#include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
++
++#include "GameLogic/ZH2AIRegroup.h"
++
++#include <map>
++#include <set>
++#include <vector>
++
++#include "Common/Player.h"
++#include "Common/PlayerList.h"
++#include "Common/Team.h"
++#include "Common/ThingTemplate.h"
++#include "GameLogic/AI.h"
++#include "GameLogic/GameLogic.h"
++#include "GameLogic/Object.h"
++#include "GameLogic/PartitionManager.h"
++#include "GameLogic/PolygonTrigger.h"
++#include "GameLogic/Scripts.h"
++#include "GameLogic/ScriptEngine.h"
++#include "GameLogic/TerrainLogic.h"
++#include "GameLogic/Weapon.h"
++#include "GameLogic/ZH2AI.h"
++#include "GameLogic/ZH2AIRetreat.h"
++#include "GameLogic/Module/BodyModule.h"
++
++namespace
++{
++	enum
++	{
++		UPDATE_INTERVAL = LOGICFRAMES_PER_SECOND,
++		MIN_UNITS = 3,
++		REGROUP_MAX_FRAMES = 25 * LOGICFRAMES_PER_SECOND,
++		REGROUP_COOLDOWN_FRAMES = 60 * LOGICFRAMES_PER_SECOND,
++		CONTACT_WINDOW_FRAMES = 20 * LOGICFRAMES_PER_SECOND,	///< the contact log sums up this long after first contact
++		UNDER_FIRE_FRAMES = 3 * LOGICFRAMES_PER_SECOND,		///< hit this recently: fighting, no regroup
++		FORGET_FRAMES = 90 * LOGICFRAMES_PER_SECOND				///< off its path this long with nothing left to log: dropped
++	};
++	const Real APPROACH_EDGE = 250.0f;		///< front unit this close to a defence's weapon range (still outside it): about to engage
++	const Real SAFE_MARGIN = 100.0f;		///< staging point at least this far outside every known defence's weapon range
++	const Real MAX_STAGING_BACK = 400.0f;	///< no such point within this distance back from the front: no regroup
++	const Real STAGING_STEP = 50.0f;
++	const Real GARRISON_RANGE = 200.0f;		///< a garrisoned building has no weapon of its own: its people reach about this far
++	const Real SENSE_RANGE = 700.0f;		///< defences looked for this far around the team
++	const Real THREAT_SHARE = 0.15f;		///< threats worth less than this share of the team: not worth waiting for
++	const Real TOGETHER_SHARE = 0.6f;		///< at least this share of the team near the front: together enough
++	const Real GO_SHARE = 0.85f;			///< this share at the staging point: go on
++
++	/// how close counts as "together": grows with the team
++	Real gatherRadius( Int units )
++	{
++		const Real r = 90.0f + 12.0f * units;
++		return r > 220.0f ? 220.0f : r;
++	}
++
++	struct Unit
++	{
++		Object *obj;
++		Real cost;
++	};
++
++	struct TeamRecord
++	{
++		Bool regrouping;
++		UnsignedInt regroupStart;
++		UnsignedInt lastRegroup;		///< when the last regroup ended (0: never)
++		Coord3D staging;
++		Int regroups;
++		UnsignedInt seen;				///< last frame it was on its approach path
++		// contact log
++		UnsignedInt contact;			///< first contact (0: none yet)
++		Bool logged;
++		Int contactUnits;
++		Real contactValue;
++		Real contactTogether;
++		Int contactAction;
++		std::vector<ObjectID> contactIDs;
++		std::vector<Real> contactCosts;
++		std::set<ObjectID> fired;
++		Real destroyed;
++	};
++	typedef std::map<TeamID, TeamRecord> TeamRecords;	// by ID: the same order on every machine
++	TeamRecords *s_teams = nullptr;
++
++	Bool s_abRead = FALSE;
++	AsciiString s_abNoRegroup;	///< ZH2_AB_NO_REGROUP: match-runner slots without it
++
++	Bool regroupDisabled( Player *ai )
++	{
++		if (!s_abRead)
++		{
++			s_abRead = TRUE;
++			const char *ab = getenv( "ZH2_AB_NO_REGROUP" );
++			s_abNoRegroup = ab ? ab : "";
++		}
++		if (s_abNoRegroup.isEmpty())
++			return FALSE;
++		const Int slot = ThePlayerList->getSlotIndex( ai->getPlayerIndex() );
++		return slot >= 0 && slot <= 9 && strchr( s_abNoRegroup.str(), '0' + slot ) != nullptr;
++	}
++
++	FILE *openLog()
++	{
++		const char *path = getenv( "ZH2_REGROUP_LOG" );
++		return path ? fopen( path, "ab" ) : nullptr;
++	}
++
++	Bool insideArea( const PolygonTrigger *area, const Coord3D& pos )
++	{
++		ICoord3D p;
++		p.x = REAL_TO_INT( pos.x );
++		p.y = REAL_TO_INT( pos.y );
++		p.z = REAL_TO_INT( pos.z );
++		return area->pointInTrigger( p );
++	}
++
++	Real dist2D( const Coord3D& a, const Coord3D& b )
++	{
++		const Real dx = a.x - b.x, dy = a.y - b.y;
++		return sqrtf( dx * dx + dy * dy );
++	}
++
++	Bool firedSince( const Object *obj, UnsignedInt since )
++	{
++		for (Int i = 0; i < WEAPONSLOT_COUNT; ++i)
++		{
++			const Weapon *w = obj->getWeaponInWeaponSlot( (WeaponSlotType)i );
++			if (w && w->getLastShotFrame() != 0 && w->getLastShotFrame() >= since)
++				return TRUE;
++		}
++		return FALSE;
++	}
++
++	Bool hitByEnemySince( const Object *obj, UnsignedInt since )
++	{
++		const BodyModuleInterface *body = obj->getBodyModule();
++		const UnsignedInt *stamp = body ? body->getLastDamageTimestamp() : nullptr;
++		const DamageInfo *dmg = body ? body->getLastDamageInfo() : nullptr;
++		if (stamp == nullptr || dmg == nullptr || *stamp < since || *stamp == 0 || dmg->in.m_sourceID == INVALID_ID)
++			return FALSE;
++		const Object *src = TheGameLogic->findObjectByID( dmg->in.m_sourceID );
++		return src != nullptr && obj->getRelationship( src ) == ENEMIES;
++	}
++
++	/// the team's ground units (the ones that gather)
++	void groundUnits( Team *team, std::vector<Unit> *out, Real *value )
++	{
++		out->clear();
++		*value = 0;
++		for (DLINK_ITERATOR<Object> it = team->iterate_TeamMemberList(); !it.done(); it.advance())
++		{
++			Object *obj = it.cur();
++			if (obj->isEffectivelyDead() || obj->isKindOf( KINDOF_AIRCRAFT ) || obj->isKindOf( KINDOF_STRUCTURE )
++				|| obj->getContainedBy() != nullptr || obj->getAI() == nullptr)
++				continue;
++			Unit u;
++			u.obj = obj;
++			u.cost = (Real)obj->getTemplate()->calcCostToBuild( obj->getControllingPlayer() );
++			out->push_back( u );
++			*value += u.cost;
++		}
++	}
++
++	Real shareNear( const std::vector<Unit>& units, Real value, const Coord3D& pos, Real radius )
++	{
++		if (value <= 0)
++			return 1.0f;
++		Real close = 0;
++		for (size_t i = 0; i < units.size(); ++i)
++			if (dist2D( *units[i].obj->getPosition(), pos ) <= radius)
++				close += units[i].cost;
++		return close / value;
++	}
++
++	struct Threat
++	{
++		Coord3D pos;
++		Real range;
++		Real worth;
++	};
++
++	/// the known enemy defences around the team that can hurt it: buildings, garrisons and other things
++	/// that can't move (an army that can come to the team is not waited for: it would catch it standing)
++	void knownThreats( Player *ai, const std::vector<Unit>& units, const Coord3D& centre, Real reach,
++		std::vector<Threat> *out )
++	{
++		out->clear();
++		const Object *rep = units[0].obj;
++		Real best = -1.0f;
++		for (size_t i = 0; i < units.size(); ++i)
++			if (units[i].cost > best)
++			{
++				best = units[i].cost;
++				rep = units[i].obj;
++			}
++		PartitionFilterRelationship enemies( rep, PartitionFilterRelationship::ALLOW_ENEMIES );
++		PartitionFilterAlive alive;
++		PartitionFilter *known = zh2KnownToFilter( ai );
++		PartitionFilter *filters[] = { &enemies, &alive, known, nullptr };
++		SimpleObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( &centre, reach, FROM_CENTER_2D, filters );
++		MemoryPoolObjectHolder hold( iter );
++		for (Object *o = iter->first(); o; o = iter->next())
++		{
++			if (!(o->isKindOf( KINDOF_STRUCTURE ) || o->isKindOf( KINDOF_IMMOBILE )) || !zh2CanThreaten( o, rep ))
++				continue;
++			Threat t;
++			t.pos = *o->getPosition();
++			t.range = o->getLargestWeaponRange();
++			if (t.range <= 0)
++				t.range = GARRISON_RANGE;
++			t.worth = (Real)o->getTemplate()->calcCostToBuild( o->getControllingPlayer() );
++			out->push_back( t );
++		}
++	}
++
++	/// how far outside the nearest defence's weapon range the point is (negative: inside it)
++	Real edgeDistance( const std::vector<Threat>& threats, const Coord3D& pos )
++	{
++		Real best = 1e9f;
++		for (size_t i = 0; i < threats.size(); ++i)
++		{
++			const Real d = dist2D( threats[i].pos, pos ) - threats[i].range;
++			if (d < best)
++				best = d;
++		}
++		return best;
++	}
++
++	/// orders go to the team's tracked ground units only (not to units inside a transport or tunnel)
++	void orderUnits( const std::vector<Unit>& units, const Coord3D *moveTo )
++	{
++		AIGroupPtr group = TheAI->createGroup();
++		if (!group)
++			return;
++		for (size_t i = 0; i < units.size(); ++i)
++			group->add( units[i].obj );
++		if (moveTo)
++			group->groupMoveToPosition( moveTo, FALSE, CMD_FROM_SCRIPT );
++		else
++			group->groupIdle( CMD_FROM_SCRIPT );	// the team's script, waiting for it to be idle, gives the next order
++	}
++
++	void logContact( const TeamRecord& r, Team *team, UnsignedInt now )
++	{
++		FILE *f = openLog();
++		if (f == nullptr)
++			return;
++		Real lost = 0, fired = 0;
++		for (size_t i = 0; i < r.contactIDs.size(); ++i)
++		{
++			const Object *obj = TheGameLogic->findObjectByID( r.contactIDs[i] );
++			if (obj == nullptr || obj->isEffectivelyDead())
++				lost += r.contactCosts[i];
++			if (r.fired.count( r.contactIDs[i] ))
++				fired += r.contactCosts[i];
++		}
++		const Real v = r.contactValue > 0 ? r.contactValue : 1.0f;
++		fprintf( f, "frame %u player %d team \"%s\" contact: %d units cost %.0f, together %.2f, regroups %d, %s | after 20s fired %.2f lost %.2f destroyed %.0f\n",
++			r.contact, team ? team->getControllingPlayer()->getPlayerIndex() : -1, team ? team->getPrototype()->getName().str() : "(gone)",
++			r.contactUnits, r.contactValue, r.contactTogether, r.regroups, r.contactAction == ScriptAction::SKIRMISH_FOLLOW_APPROACH_PATH ? "on path" : "hunting",
++			fired / v, lost / v, r.destroyed );
++		fclose( f );
++		(void)now;
++	}
++
++	void updateTeam( Player *ai, Team *team, TeamRecord& r, const PolygonTrigger *home, Bool allowed, Bool onPath, UnsignedInt now )
++	{
++		std::vector<Unit> units;
++		Real value = 0;
++		groundUnits( team, &units, &value );
++		if (units.empty())
++		{
++			r.regrouping = FALSE;
++			return;
++		}
++
++		// contact log: the first time one of its units fires or is hit
++		if (r.contact == 0)
++		{
++			for (size_t i = 0; i < units.size(); ++i)
++			{
++				if (firedSince( units[i].obj, now - UPDATE_INTERVAL ) || hitByEnemySince( units[i].obj, now - UPDATE_INTERVAL ))
++				{
++					r.contact = now;
++					r.contactUnits = (Int)units.size();
++					r.contactValue = value;
++					r.contactTogether = shareNear( units, value, *units[i].obj->getPosition(), gatherRadius( (Int)units.size() ) );
++					r.contactAction = TheScriptEngine->zh2GetSequentialAction( team );
++					for (size_t j = 0; j < units.size(); ++j)
++					{
++						r.contactIDs.push_back( units[j].obj->getID() );
++						r.contactCosts.push_back( units[j].cost );
++					}
++					break;
++				}
++			}
++		}
++		if (r.contact != 0 && !r.logged)
++		{
++			for (size_t i = 0; i < units.size(); ++i)
++				if (firedSince( units[i].obj, now - UPDATE_INTERVAL ))
++					r.fired.insert( units[i].obj->getID() );
++		}
++
++		Coord3D centre;
++		centre.zero();
++		for (size_t i = 0; i < units.size(); ++i)
++		{
++			centre.x += units[i].obj->getPosition()->x;
++			centre.y += units[i].obj->getPosition()->y;
++		}
++		centre.x /= (Real)units.size();
++		centre.y /= (Real)units.size();
++		centre.z = TheTerrainLogic->getGroundHeight( centre.x, centre.y );
++		const Real radius = gatherRadius( (Int)units.size() );
++
++		if (r.regrouping)
++		{
++			Bool hit = FALSE;
++			for (size_t i = 0; i < units.size() && !hit; ++i)
++				hit = hitByEnemySince( units[i].obj, now - UPDATE_INTERVAL );
++			const Bool gathered = shareNear( units, value, r.staging, radius ) >= GO_SHARE;
++			const Bool late = now - r.regroupStart >= REGROUP_MAX_FRAMES;
++			if (TheScriptEngine->zh2GetSequentialAction( team ) != ScriptAction::SKIRMISH_FOLLOW_APPROACH_PATH)
++			{
++				// everyone arrived: the script went on by itself
++				r.regrouping = FALSE;
++				r.lastRegroup = now;
++			}
++			else if (hit || gathered || late)
++			{
++				orderUnits( units, nullptr );
++				r.regrouping = FALSE;
++				r.lastRegroup = now;
++				if (FILE *f = openLog())
++				{
++					fprintf( f, "frame %u player %d team \"%s\" goes on after %us: %s, %.2f at the staging point\n", now, ai->getPlayerIndex(),
++						team->getPrototype()->getName().str(), (now - r.regroupStart) / LOGICFRAMES_PER_SECOND,
++						hit ? "hit" : (gathered ? "gathered" : "timed out"), shareNear( units, value, r.staging, radius ) );
++					fclose( f );
++				}
++			}
++			return;
++		}
++
++		if (!allowed || !onPath || (Int)units.size() < MIN_UNITS
++			|| (r.lastRegroup != 0 && now - r.lastRegroup < REGROUP_COOLDOWN_FRAMES)
++			|| insideArea( home, centre ) || zh2IsTeamRetreating( team ))
++			return;
++		for (size_t i = 0; i < units.size(); ++i)
++			if (hitByEnemySince( units[i].obj, now - UNDER_FIRE_FRAMES ))
++				return;	// already fighting: stopping now would leave it standing under fire
++
++		// spread of the team: how far its units are from the centre
++		Real spread = 0;
++		for (size_t i = 0; i < units.size(); ++i)
++		{
++			const Real d = dist2D( *units[i].obj->getPosition(), centre );
++			if (d > spread)
++				spread = d;
++		}
++		std::vector<Threat> threats;
++		knownThreats( ai, units, centre, spread + SENSE_RANGE, &threats );
++		if (threats.empty())
++			return;
++
++		// the front: the unit closest to a defence's reach; it must still be outside it
++		size_t front = 0;
++		Real frontEdge = 1e9f;
++		for (size_t i = 0; i < units.size(); ++i)
++		{
++			const Real d = edgeDistance( threats, *units[i].obj->getPosition() );
++			if (d < frontEdge)
++			{
++				frontEdge = d;
++				front = i;
++			}
++		}
++		if (frontEdge > APPROACH_EDGE || frontEdge <= 0)
++			return;
++		const Coord3D frontPos = *units[front].obj->getPosition();
++		Real threat = 0;
++		for (size_t i = 0; i < threats.size(); ++i)
++			if (dist2D( threats[i].pos, frontPos ) - threats[i].range <= APPROACH_EDGE + 200.0f)
++				threat += threats[i].worth;
++		if (threat < THREAT_SHARE * value)
++			return;
++		const Real together = shareNear( units, value, frontPos, radius );
++		if (together >= TOGETHER_SHARE)
++			return;
++
++		Coord3D rear;
++		rear.zero();
++		Int behind = 0;
++		for (size_t i = 0; i < units.size(); ++i)
++		{
++			if (dist2D( *units[i].obj->getPosition(), frontPos ) <= radius)
++				continue;
++			rear.x += units[i].obj->getPosition()->x;
++			rear.y += units[i].obj->getPosition()->y;
++			++behind;
++		}
++		if (behind == 0)
++			return;
++		rear.x /= behind;
++		rear.y /= behind;
++		// staging point: from the front back towards the units behind, the first spot well out of every
++		// known defence's reach; none close enough: no regroup (waiting in range would only get it shot)
++		const Real toRear = dist2D( rear, frontPos );
++		if (toRear < 1.0f)
++			return;
++		Coord3D staging;
++		Bool found = FALSE;
++		for (Real back = 0; back <= MAX_STAGING_BACK && !found; back += STAGING_STEP)
++		{
++			const Real t = back < toRear ? back / toRear : 1.0f;
++			staging.x = frontPos.x + (rear.x - frontPos.x) * t;
++			staging.y = frontPos.y + (rear.y - frontPos.y) * t;
++			found = edgeDistance( threats, staging ) >= SAFE_MARGIN;
++			if (t >= 1.0f)
++				break;
++		}
++		if (!found)
++			return;
++		staging.z = TheTerrainLogic->getGroundHeight( staging.x, staging.y );
++
++		orderUnits( units, &staging );
++		r.regrouping = TRUE;
++		r.regroupStart = now;
++		r.staging = staging;
++		++r.regroups;
++		if (FILE *f = openLog())
++		{
++			fprintf( f, "frame %u player %d team \"%s\" regroups: %d units cost %.0f, %.2f near the front, defences %.0f, front %.0f outside their range, staging %.0f back\n",
++				now, ai->getPlayerIndex(), team->getPrototype()->getName().str(), (Int)units.size(), value, together, threat, frontEdge,
++				dist2D( staging, frontPos ) );
++			fclose( f );
++		}
++	}
++
++	void updatePlayer( Player *ai, UnsignedInt now )
++	{
++		AsciiString areaName;
++		areaName.format( "OuterPerimeter%d", ai->getMpStartIndex() + 1 );
++		const PolygonTrigger *home = TheTerrainLogic->getTriggerAreaByName( areaName );
++		if (home == nullptr)
++			return;
++		const Bool allowed = !regroupDisabled( ai );
++
++		const Team *defaultTeam = ai->getDefaultTeam();
++		const Player::PlayerTeamList *protos = ai->getPlayerTeams();
++		for (Player::PlayerTeamList::const_iterator pit = protos->begin(); pit != protos->end(); ++pit)
++		{
++			for (DLINK_ITERATOR<Team> tit = (*pit)->iterate_TeamInstanceList(); !tit.done(); tit.advance())
++			{
++				Team *team = tit.cur();
++				if (team == defaultTeam)
++					continue;
++				const Bool onPath = TheScriptEngine->zh2GetSequentialAction( team ) == ScriptAction::SKIRMISH_FOLLOW_APPROACH_PATH;
++				TeamRecords::iterator rit = s_teams->find( team->getID() );
++				if (rit == s_teams->end())
++				{
++					if (!onPath)
++						continue;
++					TeamRecord fresh;
++					fresh.regrouping = FALSE;
++					fresh.regroupStart = 0;
++					fresh.lastRegroup = 0;
++					fresh.staging.zero();
++					fresh.regroups = 0;
++					fresh.seen = now;
++					fresh.contact = 0;
++					fresh.logged = FALSE;
++					fresh.contactUnits = 0;
++					fresh.contactValue = 0;
++					fresh.contactTogether = 0;
++					fresh.contactAction = -1;
++					fresh.destroyed = 0;
++					rit = s_teams->insert( TeamRecords::value_type( team->getID(), fresh ) ).first;
++				}
++				TeamRecord& r = rit->second;
++				if (onPath || r.regrouping)
++					r.seen = now;
++				updateTeam( ai, team, r, home, allowed, onPath, now );
++				if (r.contact != 0 && !r.logged && now - r.contact >= CONTACT_WINDOW_FRAMES)
++				{
++					logContact( r, team, now );
++					r.logged = TRUE;
++				}
++			}
++		}
++	}
++}
++
++//-------------------------------------------------------------------------------------------------
++void zh2UpdateAIRegroups()
++{
++	const UnsignedInt now = TheGameLogic->getFrame();
++	if (now % UPDATE_INTERVAL != 0 || TheGameLogic->getGameMode() == GAME_SINGLE_PLAYER)
++		return;
++	if (s_teams == nullptr)
++		s_teams = new TeamRecords;
++
++	for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
++	{
++		Player *p = ThePlayerList->getNthPlayer( i );
++		if (p && p->isSkirmishAIPlayer() && p->isPlayerActive())
++			updatePlayer( p, now );
++	}
++
++	// teams that are gone, or off their path for a while with nothing left to log
++	for (TeamRecords::iterator it = s_teams->begin(); it != s_teams->end(); )
++	{
++		TeamRecord& r = it->second;
++		Team *team = TheTeamFactory->findTeamByID( it->first );
++		if (team == nullptr && r.contact != 0 && !r.logged)
++		{
++			logContact( r, nullptr, now );
++			r.logged = TRUE;
++		}
++		const Bool waitingToLog = r.contact != 0 && !r.logged;
++		if (team == nullptr || (!waitingToLog && !r.regrouping && now - r.seen > FORGET_FRAMES))
++			s_teams->erase( it++ );
++		else
++			++it;
++	}
++}
++
++//-------------------------------------------------------------------------------------------------
++void zh2ResetAIRegroups()
++{
++	delete s_teams;
++	s_teams = nullptr;
++	s_abRead = FALSE;
++}
++
++//-------------------------------------------------------------------------------------------------
++void zh2NoteRegroupKill( const Object *killer, const Object *victim )
++{
++	if (s_teams == nullptr || killer == nullptr || victim == nullptr || killer->getTeam() == nullptr)
++		return;
++	TeamRecords::iterator it = s_teams->find( killer->getTeam()->getID() );
++	if (it == s_teams->end() || it->second.contact == 0 || it->second.logged)
++		return;
++	it->second.destroyed += (Real)victim->getTemplate()->calcCostToBuild( victim->getControllingPlayer() );
++}
++
++//-------------------------------------------------------------------------------------------------
++Bool zh2IsTeamRegrouping( const Team *team )
++{
++	if (s_teams == nullptr || team == nullptr)
++		return FALSE;
++	TeamRecords::const_iterator it = s_teams->find( team->getID() );
++	return it != s_teams->end() && it->second.regrouping;
++}
