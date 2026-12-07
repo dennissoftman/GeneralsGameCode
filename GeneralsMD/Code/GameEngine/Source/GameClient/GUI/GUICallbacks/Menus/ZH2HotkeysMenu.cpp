@@ -49,6 +49,15 @@ static UnicodeString hotkeysText( const char *label, const WideChar *fallback )
 //-------------------------------------------------------------------------------------------------
 // Key names
 //-------------------------------------------------------------------------------------------------
+// Characters outside ASCII as numbers: the compiler reads source files in the ANSI code page, so a
+// literal arrow or dash in the source comes out garbled.
+static const WideChar ARROW_LEFT[] = { 0x2190, 0 };
+static const WideChar ARROW_RIGHT[] = { 0x2192, 0 };
+static const WideChar ARROW_UP[] = { 0x2191, 0 };
+static const WideChar ARROW_DOWN[] = { 0x2193, 0 };
+static const WideChar RANGE_DIGITS[] = { '0', 0x2013, '9', 0 };	// 0-9 with an en dash
+static const WideChar RANGE_F_KEYS[] = { 'F', '1', 0x2013, 'F', '8', 0 };	// F1-F8
+
 struct KeyText
 {
 	MappableKeyType key;
@@ -69,10 +78,10 @@ static const KeyText KEY_TEXTS[] =
 	{ MK_END, nullptr, L"End" },
 	{ MK_PGUP, nullptr, L"Page Up" },
 	{ MK_PGDN, nullptr, L"Page Down" },
-	{ MK_LEFT, nullptr, L"←" },
-	{ MK_RIGHT, nullptr, L"→" },
-	{ MK_UP, nullptr, L"↑" },
-	{ MK_DOWN, nullptr, L"↓" },
+	{ MK_LEFT, nullptr, ARROW_LEFT },
+	{ MK_RIGHT, nullptr, ARROW_RIGHT },
+	{ MK_UP, nullptr, ARROW_UP },
+	{ MK_DOWN, nullptr, ARROW_DOWN },
 	{ MK_TICK, nullptr, L"`" },
 	{ MK_MINUS, nullptr, L"-" },
 	{ MK_EQUAL, nullptr, L"=" },
@@ -206,10 +215,10 @@ static const Row ROWS[] =
 	R_TEXT( "HOTKEYS:KeyShiftClick", L"Shift+click", "HOTKEYS:ShiftClick", L"Add a unit to the selection or take it out" ),
 
 	R_HEADER( "HOTKEYS:GroupTeams", L"Groups" ),
-	R_RANGE( CREATE_TEAM1, L"0–9", "HOTKEYS:CreateTeam", L"Make a group of the selected units" ),
-	R_RANGE( SELECT_TEAM1, L"0–9", "HOTKEYS:SelectTeam", L"Select a group; press twice: camera to it" ),
-	R_RANGE( ADD_TEAM1, L"0–9", "HOTKEYS:AddTeam", L"Add the selected units to a group" ),
-	R_RANGE( VIEW_TEAM1, L"0–9", "HOTKEYS:ViewTeam", L"Camera to a group" ),
+	R_RANGE( CREATE_TEAM1, RANGE_DIGITS, "HOTKEYS:CreateTeam", L"Make a group of the selected units" ),
+	R_RANGE( SELECT_TEAM1, RANGE_DIGITS, "HOTKEYS:SelectTeam", L"Select a group; press twice: camera to it" ),
+	R_RANGE( ADD_TEAM1, RANGE_DIGITS, "HOTKEYS:AddTeam", L"Add the selected units to a group" ),
+	R_RANGE( VIEW_TEAM1, RANGE_DIGITS, "HOTKEYS:ViewTeam", L"Camera to a group" ),
 
 	R_HEADER( "HOTKEYS:GroupOrders", L"Orders" ),
 	R_TEXT( "HOTKEYS:KeyShiftOrder", L"Shift+order", "HOTKEYS:ShiftOrder", L"Queue the order: it starts when the earlier ones are done (ZH 2.0)" ),
@@ -222,8 +231,8 @@ static const Row ROWS[] =
 	R_HEADER( "HOTKEYS:GroupCamera", L"Camera" ),
 	R_KEY( VIEW_COMMAND_CENTER, "HOTKEYS:CommandCenter", L"To your command center" ),
 	R_KEY( VIEW_LAST_RADAR_EVENT, "HOTKEYS:RadarEvent", L"To the last radar event" ),
-	R_RANGE( VIEW_VIEW1, L"F1–F8", "HOTKEYS:ViewView", L"To a saved camera position" ),
-	R_RANGE( SAVE_VIEW1, L"F1–F8", "HOTKEYS:SaveView", L"Save the camera position" ),
+	R_RANGE( VIEW_VIEW1, RANGE_F_KEYS, "HOTKEYS:ViewView", L"To a saved camera position" ),
+	R_RANGE( SAVE_VIEW1, RANGE_F_KEYS, "HOTKEYS:SaveView", L"Save the camera position" ),
 	R_KEY2( BEGIN_CAMERA_ROTATE_LEFT, BEGIN_CAMERA_ROTATE_RIGHT, "HOTKEYS:Rotate", L"Turn left / right (hold)" ),
 	R_KEY2( BEGIN_CAMERA_ZOOM_IN, BEGIN_CAMERA_ZOOM_OUT, "HOTKEYS:Zoom", L"Zoom in / out (hold)" ),
 	R_KEY( CAMERA_RESET, "HOTKEYS:CameraReset", L"Reset turn and zoom" ),
@@ -364,6 +373,21 @@ void zh2HotkeysSetupOptionsMenu( GameWindow *optionsParent )
 		button->winGetParent()->winGetScreenPosition( &px, &py );
 	button->winSetPosition( bx - px, top - py );
 	button->winSetSize( bw, height );
+	// the retail Keyboard button had a small font and plain images: dress it like Back
+	{
+		const WinInstanceData *src = back->winGetInstanceData();
+		WinInstanceData *dst = button->winGetInstanceData();
+		for (Int i = 0; i < MAX_DRAW_DATA; ++i)
+		{
+			dst->m_enabledDrawData[i] = src->m_enabledDrawData[i];
+			dst->m_disabledDrawData[i] = src->m_disabledDrawData[i];
+			dst->m_hiliteDrawData[i] = src->m_hiliteDrawData[i];
+		}
+		dst->m_enabledText = src->m_enabledText;
+		dst->m_disabledText = src->m_disabledText;
+		dst->m_hiliteText = src->m_hiliteText;
+		button->winSetFont( back->winGetFont() );
+	}
 	GadgetButtonSetText( button, hotkeysText( "HOTKEYS:Button", L"HOTKEYS" ) );
 	button->winSetTooltip( hotkeysText( "HOTKEYS:ButtonTip", L"All keys of the game in one list" ) );
 	button->winHide( FALSE );
