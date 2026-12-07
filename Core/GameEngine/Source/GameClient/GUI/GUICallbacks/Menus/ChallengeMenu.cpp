@@ -659,7 +659,7 @@ static void tourShowBio( Int buttonIndex )
 				UnicodeString::TheEmptyString,
 				UnicodeString::TheEmptyString,
 				TheGameText->FETCH_OR_SUBSTITUTE("TOUR:PickNation", L"Pick a nation on the map"),
-				TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Rules", L"3 generals = 3 lives."),
+				TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Rules", L"3 generals = 3 lives. Each battle offers 2 of them."),
 				tourStatusText());
 			return;
 		}
@@ -673,7 +673,7 @@ static void tourShowBio( Int buttonIndex )
 			roster.concat(tourGeneralName(tourRosterGeneral(nation, r)));
 		}
 		tourSetBio(tourGeneral(leang).portrait, roster, UnicodeString::TheEmptyString, line,
-			TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Rules", L"3 generals = 3 lives."), tourStatusText());
+			TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Rules", L"3 generals = 3 lives. Each battle offers 2 of them."), tourStatusText());
 		return;
 	}
 
@@ -689,14 +689,12 @@ static void tourShowBio( Int buttonIndex )
 			roster.concat(tourGeneralName(g));
 			if (!tourIsAlive(g))
 				roster.concat(TheGameText->FETCH_OR_SUBSTITUTE("TOUR:MarkLost", L" (lost)"));
-			else if (status == TOUR_STATUS_ACTIVE && !tourCanDeploy(g))
-				roster.concat(TheGameText->FETCH_OR_SUBSTITUTE("TOUR:MarkResting", L" (resting)"));
 		}
 		const UnicodeString hint = status == TOUR_STATUS_ACTIVE
 			? TheGameText->FETCH_OR_SUBSTITUTE("TOUR:PickTarget", L"Pick a target on the map, then your general bottom left.")
 			: TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Finished", L"Press NEW TOUR to start again.");
 		tourSetBio(tourGeneral(leang).portrait, roster, UnicodeString::TheEmptyString, hint,
-			TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Rules", L"3 generals = 3 lives."), tourStatusText());
+			TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Rules", L"3 generals = 3 lives. Each battle offers 2 of them."), tourStatusText());
 		return;
 	}
 
@@ -711,11 +709,19 @@ static void tourShowBio( Int buttonIndex )
 		status2 = TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Beaten", L"Defeated");
 	else if (!tourIsTargetAvailable(target))
 		status2 = TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Locked", L"Finale: beat every other target first");
+	// the draft: say who counters this target, when he is offered
+	UnicodeString line4 = mine ? TheGameText->fetch(mine->getBioStrategy()) : UnicodeString::TheEmptyString;
+	const Int counter = tourCounterGeneral(target);
+	if (!tourIsBeaten(target) && tourIsOffered(target, counter))
+	{
+		line4.format(TheGameText->FETCH_OR_SUBSTITUTE("TOUR:CounterLine", L"Counter: %ls - %ls"),
+			tourGeneralName(counter).str(), TheGameText->fetch(tourStrengthLabel(counter)).str());
+	}
 	tourSetBio(tourGeneral(target).portrait,
 		mine ? TheGameText->fetch(mine->getBioName()) : TheGameText->FETCH_OR_SUBSTITUTE("TOUR:PickGeneral", L"Pick your general bottom left"),
 		mine ? TheGameText->fetch(mine->getBioRank()) : UnicodeString::TheEmptyString,
 		vs,
-		mine ? TheGameText->fetch(mine->getBioStrategy()) : UnicodeString::TheEmptyString,
+		line4,
 		status2);
 }
 
@@ -728,7 +734,7 @@ static void tourUpdatePlayButton()
 		if (status == TOUR_STATUS_NONE)
 			canPlay = tourPickedNation != TOUR_NATION_NONE;
 		else if (status == TOUR_STATUS_ACTIVE && lastButtonIndex >= 0)
-			canPlay = tourIsTargetAvailable(slotTarget[lastButtonIndex]) && tourCanDeploy(tourDeployed);
+			canPlay = tourIsTargetAvailable(slotTarget[lastButtonIndex]) && tourIsOffered(slotTarget[lastButtonIndex], tourDeployed);
 	}
 	else
 	{
@@ -737,16 +743,34 @@ static void tourUpdatePlayButton()
 	buttonPlay->winHide(!canPlay);
 }
 
+/// the target picked on the map, -1 = none
+static Int tourSelectedTarget()
+{
+	if (lastButtonIndex < 0 || lastButtonIndex >= NUM_GENERALS)
+		return -1;
+	const Int target = slotTarget[lastButtonIndex];
+	return tourIsTargetAvailable(target) ? target : -1;
+}
+
+/// can this roster general be sent: offered against the picked target (the draft), or alive when no target is picked
+static Bool tourRosterUsable( Int general )
+{
+	const Int target = tourSelectedTarget();
+	return target >= 0 ? tourIsOffered(target, general) : tourCanDeploy(general);
+}
+
 static void tourSetupRoster()
 {
 	const Int status = tourStatus();
-	if (status == TOUR_STATUS_ACTIVE && !tourCanDeploy(tourDeployed))
+	if (status == TOUR_STATUS_ACTIVE && !tourRosterUsable(tourDeployed))
 	{
-		tourDeployed = -1;
+		// the counter first, else the first one offered
+		const Int counter = tourCounterGeneral(tourSelectedTarget());
+		tourDeployed = tourRosterUsable(counter) ? counter : -1;
 		for (Int r = 0; r < TOUR_ROSTER_SIZE && tourDeployed < 0; r++)
 		{
 			const Int g = tourRosterGeneral(tourNation(), r);
-			if (tourCanDeploy(g))
+			if (tourRosterUsable(g))
 				tourDeployed = g;
 		}
 	}
@@ -766,7 +790,7 @@ static void tourSetupRoster()
 		{
 			const Int g = tourRosterGeneral(tourNation(), r);
 			tourSetMedallion(button, tourIsAlive(g) ? g : -1);
-			button->winEnable(tourCanDeploy(g));
+			button->winEnable(tourRosterUsable(g));
 			GadgetCheckBoxSetChecked(button, g == tourDeployed);
 		}
 	}
@@ -903,7 +927,7 @@ static Bool tourPreparePlay()
 		return FALSE;
 
 	const Int target = slotTarget[lastButtonIndex];
-	if (!tourIsTargetAvailable(target) || !tourCanDeploy(tourDeployed))
+	if (!tourIsTargetAvailable(target) || !tourIsOffered(target, tourDeployed))
 		return FALSE;
 
 	TheCampaignManager->setCampaign(tourCampaignName(target));
@@ -1323,6 +1347,7 @@ WindowMsgHandledType ChallengeMenuSystem( GameWindow *window, UnsignedInt msg, W
 				{
 					if (tourStatus() == TOUR_STATUS_NONE && slotNation[buttonIndex] >= 0)
 						tourPickedNation = slotNation[buttonIndex];
+					tourSetupRoster();	// the draft: the generals offered against this target
 					tourShowBio(buttonIndex);
 					tourUpdatePlayButton();
 				}
@@ -1443,7 +1468,7 @@ WindowMsgHandledType ChallengeMenuSystem( GameWindow *window, UnsignedInt msg, W
 				const Int r = findRosterButton(controlID);
 				if (tourStatus() == TOUR_STATUS_NONE)
 					tourPickedNation = r;
-				else if (tourCanDeploy(tourRosterGeneral(tourNation(), r)))
+				else if (tourRosterUsable(tourRosterGeneral(tourNation(), r)))
 					tourDeployed = tourRosterGeneral(tourNation(), r);
 				tourSetupRoster();	// radio behaviour
 				tourShowBio(lastButtonIndex);

@@ -19,7 +19,12 @@
 // FILE: ChallengeTour.h //////////////////////////////////////////////////////////////////////////
 // ChallengeOps "Nation Tour": pick a nation, its three generals are your lives. Beat every enemy
 // general of the two other nations in any order, then Gen. Leang. A general who loses is out for
-// the rest of the tour, a winner rests for one battle. The tour is stored in SpecOpsTour.ini.
+// the rest of the tour. The tour is stored in SpecOpsTour.ini.
+//
+// Draft (ZH2): each battle offers two of your living generals; you send one of them. With three
+// alive, the offer is the general who counters that target (a fixed, thematic table) plus one of
+// the other two, picked from the tour's seed (saved with the tour, so leaving the menu doesn't
+// reroll; it changes after every battle). With two or one alive, all of them are offered.
 //
 // Each battle is the single mission campaign "TOUR_<general key>" (Campaign.ini, from the mod),
 // fought with the player template of the deployed general.
@@ -79,7 +84,13 @@ Bool tourIsFinaleUnlocked();
 /// targets of the running tour's nation (beaten ones included); fills the general indices, returns the count
 Int tourListTargets( Int *generals, Int maxCount );
 Bool tourIsTargetAvailable( Int general );
-Bool tourCanDeploy( Int general );
+Bool tourCanDeploy( Int general );	///< alive in the running tour
+/// is this general offered for a battle against target (the draft)
+Bool tourIsOffered( Int target, Int general );
+/// the general of the running tour's nation who counters target, -1 = none
+Int tourCounterGeneral( Int target );
+/// the counter's strength, a string label (TOUR:Strength_<KEY>)
+AsciiString tourStrengthLabel( Int general );
 Bool tourTargetPosition( Int nation, Int general, Int *x, Int *y );	///< 800x600 layout units
 const char *tourTargetTheaterLabel( Int nation, Int general );
 

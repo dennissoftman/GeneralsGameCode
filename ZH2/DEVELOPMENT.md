@@ -90,7 +90,7 @@ Everything a fresh session needs to keep working on "Zero Hour 2.0". Merge rules
 | Feature | Code | Data / settings |
 |---|---|---|
 | Spec Ops screen (challenge menu reworked): operations on the world map, speed button, completion badges | `ChallengeMenu.cpp`, `ChallengeGenerals.*` | `ChallengeOps_mod` (`ChallengeMenu.wnd`, `ChallengeMode.ini`, header templates, CSF EN and RU). `Options.ini ChallengeGameSpeedFPS`. `SkirmishStats.ini ChallengeComplete_<campaign>_<diff>` |
-| Nation Tour (pick a nation, generals are your lives, Leang is the finale) | `ChallengeTour.*` and tour mode in `ChallengeMenu.cpp` | `TOUR_<GENERAL>` campaigns, `TOUR:*` strings (RU «Поход»). State in `SpecOpsTour.ini` |
+| Nation Tour (pick a nation, generals are your lives, Leang is the finale). Draft: each battle offers 2 of your living generals; with 3 alive that is the target's counter (fixed thematic table `s_counters`, shown in the briefing as "Counter: ... - <strength>") plus one of the other two from the tour's seed (`Seed` in `SpecOpsTour.ini`, new per tour; the offer changes after each battle and doesn't reroll on leaving the menu). With 2 or 1 alive all are offered. This replaced the old "winner rests one battle" rule | `ChallengeTour.*` and tour mode in `ChallengeMenu.cpp` | `TOUR_<GENERAL>` campaigns, `TOUR:*` strings (RU «Поход»). State in `SpecOpsTour.ini` |
 | Game speed presets 1.0/1.2/1.5/2.0× (30/36/45/60 logic FPS; rendering stays at the display refresh rate) | `ChallengeGenerals.cpp` (`beginSinglePlayerGameSpeed`, speed owner), FramePacer time scale | `ChallengeGameSpeedFPS`, `CampaignGameSpeedFPS` |
 | Camera heights | | `Options.ini CameraDefaultHeight`/`CameraMaxHeight` (310/520) |
 | Terrain window fits the camera: retail built terrain only in a 129×129-cell window, cut off on wide screens and with a high camera. Now sized from the camera's ground footprint (grows only, per map) | `ZH2TerrainView.*` (Core/GameEngineDevice), hook in `W3DView::updateTerrain` | |
@@ -140,7 +140,7 @@ Everything a fresh session needs to keep working on "Zero Hour 2.0". Merge rules
 The "story order" of the hub tabs is Generals China, GLA, USA, then Zero Hour USA, GLA, China.
 
 ## 6. Ideas and open items
-- Nation Tour v1 has not been playtested. The original vision adds pick/counterpick of generals (draft 1 of 2, or a thematic counter), a saved RNG seed, and "real decisions". The user wants Juhziz (`GC_DemolitionGeneral`) used as an enemy.
+- Nation Tour has not been playtested; the per-battle draft (2026-12-07) is untested in game too. Juhziz is already an enemy (USA and China tours). Still open from the original vision: "real decisions" between battles.
 - `ChallengeMenu.cpp` hard-codes 12 general slots, and the enemy is found by persona BioName, so every enemy must also be a player persona.
 - Possible clean-up: move the Nation Tour UI out of `ChallengeMenu.cpp` into its own file.
 - Group lanes and the attack-move front have not been verified in game yet (2026-11-30).

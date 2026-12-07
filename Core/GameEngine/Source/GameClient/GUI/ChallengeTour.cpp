@@ -69,6 +69,28 @@ static const TourTargetPos s_targetPos[TOUR_NATION_COUNT][TOUR_GENERAL_COUNT] =
 	},
 };
 
+// The draft's counters: which of the player nation's generals counters a target (by key).
+struct TourCounter { Int nation; const char *target; const char *counter; };
+static const TourCounter s_counters[] =
+{
+	{ TOUR_NATION_USA,   "KWAI",      "GRANGER"   },	// air power over tank columns
+	{ TOUR_NATION_USA,   "TAO",       "TOWNES"    },	// fast lasers before the nukes are up
+	{ TOUR_NATION_USA,   "THRAX",     "TOWNES"    },	// precision from range, away from the toxins
+	{ TOUR_NATION_USA,   "KASSAD",    "ALEXANDER" },	// a fortified base against raids from hiding
+	{ TOUR_NATION_USA,   "JUHZIZ",    "GRANGER"   },	// out of reach of bombs and booby traps
+	{ TOUR_NATION_CHINA, "GRANGER",   "FAI"       },	// massed infantry and gatlings against air
+	{ TOUR_NATION_CHINA, "TOWNES",    "KWAI"      },	// heavy armour soaks up the lasers
+	{ TOUR_NATION_CHINA, "ALEXANDER", "TAO"       },	// nuclear firepower against fortifications
+	{ TOUR_NATION_CHINA, "THRAX",     "TAO"       },	// nuclear firepower clears the toxin camps
+	{ TOUR_NATION_CHINA, "KASSAD",    "FAI"       },	// infantry swarms sweep out the hidden
+	{ TOUR_NATION_CHINA, "JUHZIZ",    "KWAI"      },	// armour shrugs off the demolitions
+	{ TOUR_NATION_GLA,   "GRANGER",   "KASSAD"    },	// hidden anti-air ambushes
+	{ TOUR_NATION_GLA,   "TOWNES",    "JUHZIZ"    },	// demolitions break the laser lines
+	{ TOUR_NATION_GLA,   "ALEXANDER", "THRAX"     },	// toxins over the walls
+	{ TOUR_NATION_GLA,   "TAO",       "KASSAD"    },	// strike from hiding before the nukes are up
+	{ TOUR_NATION_GLA,   "KWAI",      "JUHZIZ"    },	// demolitions against tanks
+};
+
 static const char *const TourFileName = "SpecOpsTour.ini";
 
 //-------------------------------------------------------------------------------------------------
@@ -81,7 +103,7 @@ struct TourState
 	Int nation;
 	Int difficulty;
 	Int battles;
-	Int fatigued;							///< general index resting this battle, -1 = none
+	UnsignedInt seed;					///< the draft's offers, saved with the tour
 	Int pendingTarget;				///< -1 = no battle running
 	Int pendingDeployed;
 	Bool alive[TOUR_GENERAL_COUNT];
@@ -95,7 +117,7 @@ static void clearState()
 	s_tour.nation = TOUR_NATION_NONE;
 	s_tour.difficulty = DIFFICULTY_NORMAL;
 	s_tour.battles = 0;
-	s_tour.fatigued = -1;
+	s_tour.seed = 0;
 	s_tour.pendingTarget = -1;
 	s_tour.pendingDeployed = -1;
 	for (Int i = 0; i < TOUR_GENERAL_COUNT; i++)
@@ -120,6 +142,14 @@ static Int findGeneral( const AsciiString& key )
 	return -1;
 }
 
+static UnsignedInt newSeed()
+{
+	UnsignedInt seed = (UnsignedInt)timeGetTime() * 2654435761u;
+	return seed != 0 ? seed : 1;
+}
+
+static void save();
+
 static void ensureLoaded()
 {
 	if (s_tour.loaded)
@@ -138,7 +168,7 @@ static void ensureLoaded()
 	}
 	s_tour.difficulty = pref.getInt("Difficulty", DIFFICULTY_NORMAL);
 	s_tour.battles = pref.getInt("Battles", 0);
-	s_tour.fatigued = findGeneral(pref.getAsciiString("Fatigued", AsciiString::TheEmptyString));
+	s_tour.seed = (UnsignedInt)pref.getInt("Seed", 0);
 	s_tour.pendingTarget = findGeneral(pref.getAsciiString("PendingTarget", AsciiString::TheEmptyString));
 	s_tour.pendingDeployed = findGeneral(pref.getAsciiString("PendingGeneral", AsciiString::TheEmptyString));
 	for (Int i = 0; i < TOUR_GENERAL_COUNT; i++)
@@ -148,6 +178,12 @@ static void ensureLoaded()
 		s_tour.alive[i] = pref.getInt(key, 0) == 0;
 		key.format("Beaten_%s", s_generals[i].key);
 		s_tour.beaten[i] = pref.getInt(key, 0) != 0;
+	}
+	if (s_tour.seed == 0)
+	{
+		// a tour from before the draft
+		s_tour.seed = newSeed();
+		save();
 	}
 }
 
@@ -160,7 +196,7 @@ static void save()
 	pref.setInt("Nation", s_tour.nation);
 	pref.setInt("Difficulty", s_tour.difficulty);
 	pref.setInt("Battles", s_tour.battles);
-	pref.setAsciiString("Fatigued", validGeneral(s_tour.fatigued) ? s_generals[s_tour.fatigued].key : "");
+	pref.setInt("Seed", (Int)s_tour.seed);
 	pref.setAsciiString("PendingTarget", validGeneral(s_tour.pendingTarget) ? s_generals[s_tour.pendingTarget].key : "");
 	pref.setAsciiString("PendingGeneral", validGeneral(s_tour.pendingDeployed) ? s_generals[s_tour.pendingDeployed].key : "");
 	for (Int i = 0; i < TOUR_GENERAL_COUNT; i++)
@@ -307,10 +343,72 @@ Bool tourCanDeploy( Int general )
 {
 	if (tourStatus() != TOUR_STATUS_ACTIVE || !validGeneral(general))
 		return FALSE;
-	if (s_generals[general].nation != s_tour.nation || !s_tour.alive[general])
+	return s_generals[general].nation == s_tour.nation && s_tour.alive[general];
+}
+
+Int tourCounterGeneral( Int target )
+{
+	ensureLoaded();
+	if (!validGeneral(target))
+		return -1;
+	for (Int i = 0; i < ARRAY_SIZE(s_counters); i++)
+	{
+		if (s_counters[i].nation == s_tour.nation && findGeneral(s_counters[i].target) == target)
+			return findGeneral(s_counters[i].counter);
+	}
+	return -1;
+}
+
+AsciiString tourStrengthLabel( Int general )
+{
+	AsciiString label;
+	if (validGeneral(general))
+		label.format("TOUR:Strength_%s", s_generals[general].key);
+	return label;
+}
+
+static UnsignedInt offerHash( Int target )
+{
+	UnsignedInt h = s_tour.seed ^ ((UnsignedInt)s_tour.battles * 0x9E3779B9u) ^ ((UnsignedInt)(target + 1) * 0x85EBCA6Bu);
+	h ^= h >> 16;
+	h *= 0x7FEB352Du;
+	h ^= h >> 15;
+	h *= 0x846CA68Bu;
+	h ^= h >> 16;
+	return h;
+}
+
+Bool tourIsOffered( Int target, Int general )
+{
+	if (!tourCanDeploy(general) || !validGeneral(target))
 		return FALSE;
-	// a winner rests one battle, unless nobody else is left
-	return general != s_tour.fatigued || tourLivesLeft() == 1;
+	Int alive[TOUR_ROSTER_SIZE];
+	Int count = 0;
+	for (Int r = 0; r < TOUR_ROSTER_SIZE; r++)
+	{
+		const Int g = tourRosterGeneral(s_tour.nation, r);
+		if (tourCanDeploy(g))
+			alive[count++] = g;
+	}
+	if (count <= 2)
+		return TRUE;	// everyone left is offered
+
+	const UnsignedInt h = offerHash(target);
+	const Int counter = tourCounterGeneral(target);
+	if (tourCanDeploy(counter))
+	{
+		// the counter, plus one of the other two
+		if (general == counter)
+			return TRUE;
+		Int others[2];
+		Int n = 0;
+		for (Int i = 0; i < count; i++)
+			if (alive[i] != counter && n < 2)
+				others[n++] = alive[i];
+		return general == others[h % 2];
+	}
+	// no counter (Gen. Leang, or he is out): two of the three
+	return general != alive[h % 3];
 }
 
 Bool tourTargetPosition( Int nation, Int general, Int *x, Int *y )
@@ -342,6 +440,7 @@ void tourStart( Int nation, Int difficulty )
 	s_tour.status = TOUR_STATUS_ACTIVE;
 	s_tour.nation = nation;
 	s_tour.difficulty = difficulty;
+	s_tour.seed = newSeed();
 	save();
 }
 
@@ -403,7 +502,6 @@ void tourResolvePendingBattle( Bool victory )
 	if (victory)
 	{
 		s_tour.beaten[target] = TRUE;
-		s_tour.fatigued = deployed;
 		if (target == TOUR_LEANG)
 		{
 			s_tour.status = TOUR_STATUS_WON;
@@ -421,7 +519,6 @@ void tourResolvePendingBattle( Bool victory )
 	else
 	{
 		s_tour.alive[deployed] = FALSE;
-		s_tour.fatigued = -1;
 		if (tourLivesLeft() == 0)
 			s_tour.status = TOUR_STATUS_LOST;
 	}
