@@ -163,6 +163,7 @@ static const LookupListRec GameMessageMetaTypeNames[] =
 	{ "ZH2_TOGGLE_FRAME_GRAPH",									GameMessage::MSG_META_ZH2_TOGGLE_FRAME_GRAPH },
 	{ "ZH2_SELECT_NEXT_UPGRADABLE_UNIT",					GameMessage::MSG_META_ZH2_SELECT_NEXT_UPGRADABLE_UNIT },
 	{ "ZH2_SELECT_NEXT_UPGRADABLE_BUILDING",			GameMessage::MSG_META_ZH2_SELECT_NEXT_UPGRADABLE_BUILDING },
+	{ "ZH2_PATROL",																GameMessage::MSG_META_ZH2_PATROL },
 	{ "BEGIN_PATH_BUILD",													GameMessage::MSG_META_BEGIN_PATH_BUILD },
 	{ "END_PATH_BUILD",														GameMessage::MSG_META_END_PATH_BUILD },
 	{ "BEGIN_FORCEATTACK",												GameMessage::MSG_META_BEGIN_FORCEATTACK },
@@ -908,6 +909,19 @@ void MetaMap::generateMetaMap()
 			map->m_modState = CTRL;
 			map->m_usableIn = COMMANDUSABLE_GAME;
 			map->m_category = CATEGORY_SELECTION;
+		}
+	}
+	{
+		// ZH2: patrol (P, like StarCraft). On key up, like the control bar's own button keys: a shown
+		// button that uses P still gets it (zh2PatrolKey). Pause stays on P for observers and Shift+P.
+		MetaMapRec *map = getMetaMapRec(GameMessage::MSG_META_ZH2_PATROL);
+		if (map->m_key == MK_NONE)
+		{
+			map->m_key = MK_P;
+			map->m_transition = UP;
+			map->m_modState = NONE;
+			map->m_usableIn = COMMANDUSABLE_GAME;
+			map->m_category = CATEGORY_CONTROL;
 		}
 	}
 	{

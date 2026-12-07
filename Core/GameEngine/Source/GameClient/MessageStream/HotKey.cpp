@@ -158,6 +158,17 @@ void HotKeyManager::addHotKey( GameWindow *win, const AsciiString& keyIn)
 }
 
 //-----------------------------------------------------------------------------
+Bool HotKeyManager::zh2IsHotKeyShown( const AsciiString& keyIn ) const
+{
+	AsciiString key = keyIn;
+	key.toLower();
+	HotKeyMap::const_iterator it = m_hotKeyMap.find(key);
+	if( it == m_hotKeyMap.end() || !it->second.m_win )
+		return FALSE;
+	return !BitIsSet( it->second.m_win->winGetStatus(), WIN_STATUS_HIDDEN );
+}
+
+//-----------------------------------------------------------------------------
 Bool HotKeyManager::executeHotKey( const AsciiString& keyIn )
 {
 	AsciiString key = keyIn;

@@ -225,6 +225,7 @@ static const Row ROWS[] =
 	R_TEXT( "HOTKEYS:KeyCtrlClick", L"Ctrl+click", "HOTKEYS:CtrlClick", L"Force attack: fire at the ground or at any unit" ),
 	R_TEXT( "HOTKEYS:KeyAltClick", L"Alt+click", "HOTKEYS:AltClick", L"Waypoints: hold Alt and click the route" ),
 	R_KEY( STOP, "HOTKEYS:Stop", L"Stop" ),
+	R_KEY( ZH2_PATROL, "HOTKEYS:Patrol", L"Patrol: to the clicked point and back, fighting; Shift+click adds points (ZH 2.0)" ),
 	R_KEY( ALL_CHEER, "HOTKEYS:Cheer", L"Cheer" ),
 	R_KEY2( PLACE_BEACON, REMOVE_BEACON, "HOTKEYS:Beacon", L"Place a beacon / delete the selected one" ),
 

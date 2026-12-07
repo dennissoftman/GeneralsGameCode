@@ -10,6 +10,10 @@
 // the stored message to that unit alone. So it is all logic and replays/network games stay in step.
 // Any order given without Shift clears the queues of the units it goes to.
 //
+// Patrol (P, see GameClient/ZH2Patrol.h) lives here too: MSG_ZH2_PATROL before an attack-move makes
+// it a round between where the units were and the point; with Shift, the point is added to the round.
+// A unit on patrol still does Shift-queued orders first, then goes on with the round.
+//
 // Not saved with the game: after loading a save the queues are empty.
 
 #pragma once
@@ -56,7 +60,8 @@ enum ZH2QueuedPointKind
 	ZH2QP_MOVE,			///< move, waypoint-like orders
 	ZH2QP_ATTACK,		///< attack object / ground, attack-move
 	ZH2QP_OTHER,		///< enter, repair, dock, guard, special powers ...
-	ZH2QP_BUILD			///< a queued building
+	ZH2QP_BUILD,		///< a queued building
+	ZH2QP_PATROL		///< a point of a patrol round (P)
 };
 
 struct ZH2QueuedPoint

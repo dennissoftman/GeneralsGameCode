@@ -33,6 +33,7 @@
 #include "GameClient/ZH2HudStack.h"	// ZH2: top-left HUD column
 #include "GameClient/ZH2FrameGraph.h"	// ZH2
 #include "GameClient/ZH2CutsceneSkip.h"	// ZH2: Space skips a cutscene
+#include "GameClient/ZH2Patrol.h"	// ZH2: patrol
 #include "GameLogic/ZH2OrderQueue.h"	// ZH2: Shift+click order queue
 
 #define DEFINE_SHADOW_NAMES
@@ -3207,6 +3208,8 @@ void InGameUI::setGUICommand( const CommandButton *command )
 {
 	if (TheRecorder->getMode() == RECORDERMODETYPE_PLAYBACK)
 		return;
+
+	zh2PatrolGUICommandChanged();	// ZH2: another command ends patrol targeting
 
 	// sanity
 	if( command )

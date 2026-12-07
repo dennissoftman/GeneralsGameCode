@@ -46,6 +46,8 @@
 #include "Common/Geometry.h"
 #include "GameClient/GUICommandTranslator.h"
 #include "GameClient/CommandXlat.h"
+#include "GameClient/Keyboard.h"
+#include "GameClient/ZH2Patrol.h"	// ZH2: patrol
 
 
 // PRIVATE ////////////////////////////////////////////////////////////////////////////////////////
@@ -280,12 +282,21 @@ static CommandStatus doAttackMoveCommand( const CommandButton *command, const IC
 	if( !TheTacticalView->screenToTerrain( mouse, &world ) )
 		return COMMAND_COMPLETE;
 
+	// ZH2: patrol targeting (P) sends the same attack-move, marked as a patrol
+	const Bool patrol = zh2PatrolArmed();
+	if( patrol )
+		TheMessageStream->appendMessage( GameMessage::MSG_ZH2_PATROL );
+
 	// send the message to set the rally point
 	GameMessage *msg = TheMessageStream->appendMessage( GameMessage::MSG_DO_ATTACKMOVETO );
 	msg->appendLocationArgument( world );
 
 	// Play the unit voice response
 	pickAndPlayUnitVoiceResponse(TheInGameUI->getAllSelectedDrawables(), GameMessage::MSG_DO_ATTACKMOVETO);
+
+	// ZH2: with Shift held the patrol mode stays on, for more points
+	if( patrol && TheKeyboard && TheKeyboard->isShift() )
+		return COMMAND_INCOMPLETE;
 
 	return COMMAND_COMPLETE;
 

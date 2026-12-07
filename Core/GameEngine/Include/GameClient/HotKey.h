@@ -94,6 +94,7 @@ public:
 
 	void addHotKey( GameWindow *win, const AsciiString& key);
 	Bool executeHotKey( const AsciiString& key); // called front eh HotKeyTranslator
+	Bool zh2IsHotKeyShown( const AsciiString& key ) const; ///< ZH2: a shown control bar button uses this key
 
 	AsciiString searchHotKey( const AsciiString& label);
 	AsciiString searchHotKey( const UnicodeString& uStr );

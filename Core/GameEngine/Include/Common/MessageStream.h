@@ -250,6 +250,7 @@ public:
 		MSG_META_ZH2_TOGGLE_FRAME_GRAPH,						///< ZH2: show/hide the frame-time graph
 		MSG_META_ZH2_SELECT_NEXT_UPGRADABLE_UNIT,		///< ZH2: next unit with an upgrade available (Ctrl+Q)
 		MSG_META_ZH2_SELECT_NEXT_UPGRADABLE_BUILDING,	///< ZH2: next building with an upgrade available (Ctrl+W)
+		MSG_META_ZH2_PATROL,												///< ZH2: patrol targeting (P), StarCraft style
 
 		MSG_META_BEGIN_PATH_BUILD,									///< enter path-building mode
 		MSG_META_END_PATH_BUILD,										///< exit path-building mode
@@ -611,6 +612,7 @@ public:
 		MSG_SET_MINE_CLEARING_DETAIL,								///< Order selected unit(s) to clear mines
 		MSG_ENABLE_RETALIATION_MODE,								///< Turn retaliation mode on or off. Added in Zero Hour
 		MSG_ZH2_QUEUE_ORDER,												///< ZH2: the next order goes into the units' queues (Shift held)
+		MSG_ZH2_PATROL,															///< ZH2: the next attack-move order is a patrol
 
 		MSG_BEGIN_DEBUG_NETWORK_MESSAGES = 1900,		///< network messages that exist only in debug/internal builds. all grouped separately.
 

@@ -54,16 +54,26 @@ struct UnitQueue
 	BuildPhase buildPhase = BUILD_NONE;
 	UnsignedInt nextBuildTry = 0;
 	Bool toldNoMoney = FALSE;
+	// Patrol (P): attack-moves to these points in a round, for ever. Orders in pending go first.
+	std::vector<QueuedOrder> patrol;
+	size_t patrolNext = 0;
+	UnsignedInt patrolNotBefore = 0;	///< a point it can't get to doesn't make it turn every frame
 };
 
 // Ordered by ObjectID: the same order on every machine.
 std::map<ObjectID, UnitQueue> s_queues;
 Bool s_queueNext[MAX_PLAYER_COUNT];
+Bool s_patrolNext[MAX_PLAYER_COUNT];
 UnsignedInt s_nextSerial = 1;
 
 // A unit that has just been given an order is not "done" for this many frames, so an order that
 // only takes effect a frame later is not mistaken for one that finished at once.
 const UnsignedInt MIN_ORDER_FRAMES = 3;
+
+// Patrol points closer than this to the start make no patrol (a plain attack-move).
+const Real MIN_PATROL_DISTANCE = 30.0f;
+// A patrol leg lasts at least this long before the next one starts.
+const UnsignedInt MIN_PATROL_LEG_FRAMES = LOGICFRAMES_PER_SECOND;
 
 // Dozers repairing because their player told them to (unit -> frame of the order). A dozer that has
 // stood idle a while repairs damaged buildings nearby on its own; that is no order, and the queue
@@ -473,6 +483,125 @@ void updateBuild(Object *obj, UnitQueue &q, UnsignedInt now)
 	runOrder(o, units);
 }
 
+// The middle of the units (in ObjectID order of the group, the same on every machine).
+Coord3D unitsCenter(const std::vector<Object *> &units)
+{
+	Coord3D c;
+	c.zero();
+	for (size_t i = 0; i < units.size(); ++i)
+		c.add(*units[i]->getPosition());
+	c.scale(1.0f / (Real)units.size());
+	return c;
+}
+
+Bool farEnough(const Coord3D &a, const Coord3D &b)
+{
+	Coord3D d = a;
+	d.sub(b);
+	d.z = 0;
+	return d.length() >= MIN_PATROL_DISTANCE;
+}
+
+QueuedOrder patrolOrderAt(const QueuedOrder &like, const Coord3D &where, UnsignedInt serial)
+{
+	QueuedOrder o = like;
+	o.serial = serial;
+	o.args[0].value.location = where;
+	return o;
+}
+
+// P + click: the units attack-move there now (the message runs as usual) and come back to where
+// they were, and so on.
+void startPatrol(const GameMessage *msg, const std::vector<Object *> &units)
+{
+	if (units.empty())
+		return;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	const QueuedOrder target = storeOrder(msg, s_nextSerial++);
+	const Coord3D home = unitsCenter(units);
+	if (!farEnough(home, target.args[0].value.location))
+		return;
+	const QueuedOrder back = patrolOrderAt(target, home, s_nextSerial++);
+	for (size_t i = 0; i < units.size(); ++i)
+	{
+		UnitQueue &q = s_queues[units[i]->getID()];
+		q.patrol.clear();
+		q.patrol.push_back(back);
+		q.patrol.push_back(target);
+		q.patrolNext = 0;
+		q.hasCurrent = TRUE;
+		q.current = target;
+		q.startFrame = now;
+		q.patrolNotBefore = now + MIN_PATROL_LEG_FRAMES;
+	}
+}
+
+// Where a unit will be when its queue so far is done: the last point of it, or where it is.
+Coord3D queueEnd(const Object *obj, const UnitQueue *q, UnsignedInt *serialOut)
+{
+	*serialOut = 0;
+	ZH2QueuedPoint p;
+	if (q)
+	{
+		for (size_t i = q->pending.size(); i > 0; --i)
+			if (orderPoint(q->pending[i - 1], p))
+			{
+				*serialOut = q->pending[i - 1].serial;
+				return p.pos;
+			}
+		if (q->hasCurrent && orderPoint(q->current, p))
+		{
+			*serialOut = q->current.serial;
+			return p.pos;
+		}
+	}
+	return *obj->getPosition();
+}
+
+// P + Shift+click: one more point in the round. Units that don't patrol yet start a patrol from
+// where their queue ends, once the queue is done.
+void addPatrolPoint(const GameMessage *msg, const std::vector<Object *> &units)
+{
+	const QueuedOrder target = storeOrder(msg, s_nextSerial++);
+	const Coord3D center = unitsCenter(units);
+	UnsignedInt centerSerial = 0;
+	std::map<UnsignedInt, UnsignedInt> startSerials;	// the order a start comes from -> serial of the way back
+	for (size_t i = 0; i < units.size(); ++i)
+	{
+		UnitQueue &q = s_queues[units[i]->getID()];
+		if (!q.patrol.empty())
+		{
+			q.patrol.push_back(target);
+			continue;
+		}
+		UnsignedInt from = 0;
+		Coord3D start = queueEnd(units[i], &q, &from);
+		UnsignedInt serial;
+		if (from == 0)
+		{
+			start = center;	// idle: together, from the middle of the group
+			if (centerSerial == 0)
+				centerSerial = s_nextSerial++;
+			serial = centerSerial;
+		}
+		else
+		{
+			std::map<UnsignedInt, UnsignedInt>::iterator it = startSerials.find(from);
+			if (it == startSerials.end())
+				it = startSerials.insert(std::make_pair(from, s_nextSerial++)).first;
+			serial = it->second;
+		}
+		if (!farEnough(start, target.args[0].value.location))
+		{
+			q.pending.push_back(target);	// too close for a round: a plain attack-move
+			continue;
+		}
+		q.patrol.push_back(patrolOrderAt(target, start, serial));
+		q.patrol.push_back(target);
+		q.patrolNext = 1;
+	}
+}
+
 // Runs a stored order for the given units only, through the normal handler.
 void runOrder(const QueuedOrder &o, const std::vector<Object *> &units)
 {
@@ -547,12 +676,19 @@ Bool zh2OrderQueueIntercept(GameMessage *msg, Player *player, AIGroupPtr &select
 		s_queueNext[index] = TRUE;
 		return TRUE;
 	}
+	if (type == GameMessage::MSG_ZH2_PATROL)
+	{
+		s_patrolNext[index] = TRUE;
+		return TRUE;
+	}
 	if (type == GameMessage::MSG_LOGIC_CRC || type == GameMessage::MSG_SET_REPLAY_CAMERA)
 		return FALSE;
 
-	// The marker counts for the message right after it only.
+	// The markers count for the message right after them only.
 	const Bool queued = s_queueNext[index];
+	const Bool patrol = s_patrolNext[index] && type == GameMessage::MSG_DO_ATTACKMOVETO && msg->getArgumentCount() >= 1;
 	s_queueNext[index] = FALSE;
+	s_patrolNext[index] = FALSE;
 
 	const Bool queueable = isQueueableOrder(type);
 	if (!queueable && !isOtherUnitOrder(type))
@@ -581,10 +717,17 @@ Bool zh2OrderQueueIntercept(GameMessage *msg, Player *player, AIGroupPtr &select
 				notePlayerOrder(*it, type, TheGameLogic->getFrame());
 			}
 		}
+		if (patrol)
+			startPatrol(msg, units);	// the attack-move runs now, the way back is queued
 		return FALSE;
 	}
 	if (units.empty())
 		return FALSE;	// nothing that can queue (a building's power, ...): do it now
+	if (patrol)
+	{
+		addPatrolPoint(msg, units);
+		return TRUE;
+	}
 
 	const QueuedOrder order = storeOrder(msg, s_nextSerial++);
 	for (size_t i = 0; i < units.size(); ++i)
@@ -613,6 +756,7 @@ void zh2UpdateOrderQueues()
 		if (!obj || obj->isEffectivelyDead() || obj->getAI() == nullptr
 			|| (q.hasCurrent && obj->getControllingPlayer() != ThePlayerList->getNthPlayer(q.current.playerIndex))
 			|| (!q.hasCurrent && !q.pending.empty() && obj->getControllingPlayer() != ThePlayerList->getNthPlayer(q.pending.front().playerIndex))
+			|| (!q.patrol.empty() && obj->getControllingPlayer() != ThePlayerList->getNthPlayer(q.patrol.front().playerIndex))
 			|| obj->getContainedBy() != nullptr)	// got in (a transport, a building): the queue ends there
 		{
 			it = s_queues.erase(it);
@@ -650,9 +794,21 @@ void zh2UpdateOrderQueues()
 				}
 				break;
 			}
+			if (!q.hasCurrent && !q.patrol.empty() && now >= q.patrolNotBefore)
+			{
+				// Patrol: the next point of the round.
+				q.current = q.patrol[q.patrolNext];
+				q.patrolNext = (q.patrolNext + 1) % q.patrol.size();
+				q.hasCurrent = TRUE;
+				q.startFrame = now;
+				q.patrolNotBefore = now + MIN_PATROL_LEG_FRAMES;
+				notePlayerOrder(obj->getID(), q.current.type, now);
+				starts[q.current.serial].push_back(obj);
+				startOrders[q.current.serial] = &q.current;
+			}
 		}
 
-		if (!q.hasCurrent && q.pending.empty())
+		if (!q.hasCurrent && q.pending.empty() && q.patrol.empty())
 			it = s_queues.erase(it);
 		else
 			++it;
@@ -672,7 +828,10 @@ void zh2ResetOrderQueues()
 	s_queues.clear();
 	s_playerRepairs.clear();
 	for (Int i = 0; i < MAX_PLAYER_COUNT; ++i)
+	{
 		s_queueNext[i] = FALSE;
+		s_patrolNext[i] = FALSE;
+	}
 	s_nextSerial = 1;
 }
 
@@ -710,6 +869,13 @@ void zh2GetOrderQueuePoints(const Object *obj, std::vector<ZH2QueuedPoint> &out)
 	for (size_t i = 0; i < q.pending.size(); ++i)
 		if (orderPoint(q.pending[i], p))
 			out.push_back(p);
+	// The patrol round, from the next point on (it ends where the current leg goes: a loop).
+	for (size_t i = 0; i < q.patrol.size(); ++i)
+		if (orderPoint(q.patrol[(q.patrolNext + i) % q.patrol.size()], p))
+		{
+			p.kind = ZH2QP_PATROL;
+			out.push_back(p);
+		}
 }
 
 // ------------------------------------------------------------------------------------------------

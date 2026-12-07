@@ -93,6 +93,7 @@
 #include "GameClient/ZH2AIOverlay.h"	// ZH2
 #include "GameClient/ZH2FrameGraph.h"	// ZH2
 #include "GameClient/ZH2UpgradeSelect.h"	// ZH2: Ctrl+Q / Ctrl+W
+#include "GameClient/ZH2Patrol.h"	// ZH2: patrol (P)
 #include "GameLogic/ZH2OrderQueue.h"	// ZH2: Shift+click order queue
 
 #if defined(RTS_DEBUG)
@@ -3501,6 +3502,11 @@ GameMessageDisposition CommandTranslator::translateGameMessage(const GameMessage
 		case GameMessage::MSG_META_ZH2_SELECT_NEXT_UPGRADABLE_UNIT:
 		case GameMessage::MSG_META_ZH2_SELECT_NEXT_UPGRADABLE_BUILDING:
 			zh2SelectNextUpgradable( t == GameMessage::MSG_META_ZH2_SELECT_NEXT_UPGRADABLE_BUILDING );
+			disp = DESTROY_MESSAGE;
+			break;
+
+		case GameMessage::MSG_META_ZH2_PATROL:
+			zh2PatrolKey();
 			disp = DESTROY_MESSAGE;
 			break;
 

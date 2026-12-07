@@ -574,6 +574,7 @@ static void zh2DrawOrderQueueLines(SegmentedLineClass *line, RenderObjClass *nod
 				case ZH2QP_MOVE:		line->Set_Color(Vector3(0.25f, 0.95f, 0.3f)); break;
 				case ZH2QP_ATTACK:	line->Set_Color(Vector3(1.0f, 0.25f, 0.2f)); break;
 				case ZH2QP_BUILD:		line->Set_Color(Vector3(0.3f, 0.75f, 1.0f)); break;
+				case ZH2QP_PATROL:	line->Set_Color(Vector3(1.0f, 0.55f, 0.1f)); break;
 				default:						line->Set_Color(Vector3(1.0f, 0.85f, 0.2f)); break;
 			}
 			line->Set_Points(2, seg);
