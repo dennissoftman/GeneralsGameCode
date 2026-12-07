@@ -55,6 +55,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/Module/ProductionUpdate.h"
+#include "GameClient/ZH2MultiBuilder.h"	// ZH2: several builders selected
 
 
 
@@ -229,9 +230,17 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 		//---------------------------------------------------------------------------------------------
 		case GUI_COMMAND_DOZER_CONSTRUCT:
 		{
+			// ZH2: several builders selected: the first of them drives the placement preview; the best
+			// one is picked when the building is placed (ZH2MultiBuilder)
+			Drawable *sourceDrawable = m_currentSelectedDrawable;
+			if( sourceDrawable == nullptr && m_currContext == CB_CONTEXT_MULTI_SELECT )
+			{
+				sourceDrawable = zh2FirstSelectedBuilder();
+				obj = sourceDrawable ? sourceDrawable->getObject() : nullptr;
+			}
 
 			// sanity
-			if( m_currentSelectedDrawable == nullptr )
+			if( sourceDrawable == nullptr || obj == nullptr )
 				break;
 
 			//Kris: September 27, 2002
@@ -262,7 +271,7 @@ CBCommandStatus ControlBar::processCommandUI( GameWindow *control,
 			}
 
 			// tell the UI that we want to build something so we get a building at the cursor
-			TheInGameUI->placeBuildAvailable( commandButton->getThingTemplate(), m_currentSelectedDrawable );
+			TheInGameUI->placeBuildAvailable( commandButton->getThingTemplate(), sourceDrawable );
 
 			break;
 

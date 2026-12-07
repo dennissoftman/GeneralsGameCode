@@ -45,6 +45,7 @@
 
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/ZH2OrderQueue.h"	// ZH2: Shift+click order queue
+#include "GameClient/ZH2MultiBuilder.h"	// ZH2: several builders selected
 
 
 
@@ -270,6 +271,9 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 							}
 						}
 					}
+
+					// ZH2: several builders selected: the best of them builds it (sends the reordered selection)
+					builderObj = zh2PickBuilderForPlacement( builderObj, &worldStart );
 
 					// create the right kind of message
 					if( isLineBuild )

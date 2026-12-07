@@ -65,6 +65,7 @@
 #include "Common/TerrainTypes.h"
 #include "Common/Upgrade.h"
 #include "Common/OptionPreferences.h"
+#include "GameClient/ZH2CameraMemory.h"	// ZH2: remembered camera height
 #include "Common/Xfer.h"
 #include "Common/XferCRC.h"
 #include "Common/GameLOD.h"
@@ -461,6 +462,7 @@ void GameEngine::init()
 				defaultHeight = maxHeight;
 			TheWritableGlobalData->m_maxCameraHeight = maxHeight;
 			TheWritableGlobalData->m_userDefaultCameraHeight = defaultHeight;
+			zh2CameraMemoryLoad( pref );	// ZH2: the height the player last zoomed to
 		}
 
 

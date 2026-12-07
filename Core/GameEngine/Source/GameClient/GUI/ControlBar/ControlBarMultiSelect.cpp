@@ -39,6 +39,7 @@
 #include "GameClient/GameWindow.h"
 #include "GameClient/InGameUI.h"
 #include "GameLogic/Object.h"
+#include "GameClient/ZH2MultiBuilder.h"	// ZH2: several builders selected
 
 
 
@@ -58,6 +59,9 @@ void ControlBar::resetCommonCommandData()
 	}
 
 }
+
+// ZH2: every selected unit is a builder of one command set, so the build buttons stay
+static Bool s_zh2SameBuilders = FALSE;
 
 //-------------------------------------------------------------------------------------------------
 /** add the common commands of this drawable to the common command set */
@@ -123,7 +127,9 @@ void ControlBar::addCommonCommands( Drawable *draw, Bool firstDrawable )
 			command = commandSet->getCommandButton(i);
 
 			// add if present and can be used in a multi select
-			if( command && BitIsSet( command->getOptions(), OK_FOR_MULTI_SELECT ) == TRUE )
+			// ZH2: builders of one command set also keep their build buttons (StarCraft style)
+			if( command && (BitIsSet( command->getOptions(), OK_FOR_MULTI_SELECT ) == TRUE
+					|| (s_zh2SameBuilders && command->getCommandType() == GUI_COMMAND_DOZER_CONSTRUCT)) )
 			{
 
 				// put it in the common command set
@@ -213,6 +219,7 @@ void ControlBar::populateMultiSelect()
 
 	// first reset the common command data
 	resetCommonCommandData();
+	s_zh2SameBuilders = zh2SelectionIsSameBuilders();	// ZH2
 
 	// by default, hide all the controls in the command section
 	for( Int i = 0; i < MAX_COMMANDS_PER_SET; i++ )

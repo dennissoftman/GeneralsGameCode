@@ -1170,7 +1170,11 @@ target_sources(z_gameengine PRIVATE
     Include/GameClient/ZH2AIOverlay.h
     Source/GameClient/ZH2AIOverlay.cpp
     Include/GameClient/ZH2UpgradeSelect.h
+    Include/GameClient/ZH2MultiBuilder.h
+    Include/GameClient/ZH2CameraMemory.h
     Source/GameClient/ZH2UpgradeSelect.cpp
+    Source/GameClient/ZH2MultiBuilder.cpp
+    Source/GameClient/ZH2CameraMemory.cpp
     Include/GameClient/ZH2RandomGenerals.h
     Source/GameClient/ZH2RandomGenerals.cpp
     Include/GameClient/ZH2FrameGraph.h

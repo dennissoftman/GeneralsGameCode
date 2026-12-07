@@ -83,6 +83,7 @@
 #include "GameLogic/ZH2CRCDump.h"
 #include "GameLogic/ZH2OrderQueue.h"
 #include "GameClient/GameWindowTransitions.h"
+#include "GameClient/ZH2CameraMemory.h"	// ZH2: remembered camera height
 
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
@@ -413,6 +414,7 @@ void GameLogic::init()
 void GameLogic::reset()
 {
 	zh2PerfGameEnded();	// ZH2: profiler report of the game that ended (ZH2_PERF)
+	zh2CameraMemorySave();	// ZH2: keep the camera height the player zoomed to
 	m_thingTemplateBuildableOverrides.clear();
 	m_controlBarOverrides.clear();
 
@@ -2085,6 +2087,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	TheTacticalView->setAngleToDefault();
 	TheTacticalView->setPitchToDefault();
 	TheTacticalView->setZoomToDefault();
+	zh2CameraMemoryApply();	// ZH2: the height the player last zoomed to
 
 	if( TheRecorder )
 		TheRecorder->initControls();
@@ -2132,6 +2135,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	TheTacticalView->setAngleToDefault();
 	TheTacticalView->setPitchToDefault();
 	TheTacticalView->setZoomToDefault();
+	zh2CameraMemoryApply();	// ZH2: the height the player last zoomed to
 
 	// update the loadscreen
 	updateLoadProgress(LOAD_PROGRESS_POST_STARTING_CAMERA_2);

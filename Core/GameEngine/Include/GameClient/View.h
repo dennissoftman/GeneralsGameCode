@@ -46,6 +46,10 @@
 // FORWARD DECLARATIONS ///////////////////////////////////////////////////////////////////////////
 class Drawable;
 class ViewLocation;
+class View;
+
+/// ZH2: the player zoomed the camera (wheel or keys); see GameClient/ZH2CameraMemory.h
+void zh2NoteUserZoom( View *view );
 class Thing;
 class Waypoint;
 class LookAtTranslator;
@@ -206,6 +210,8 @@ public:
 	virtual Real getZoom() { return m_zoom; }
 	virtual void setZoom(Real z) { m_zoom = z; }
 	virtual Real getHeightAboveGround() { return m_heightAboveGround; }
+	Real zh2GetMaxHeightAboveGround() const { return m_maxHeightAboveGround; }	///< ZH2: camera memory
+	Real zh2GetMinHeightAboveGround() const { return m_minHeightAboveGround; }	///< ZH2: camera memory
 	virtual void setHeightAboveGround(Real z);
 	virtual void zoom( Real height ); ///< Zoom in/out, closer to the ground, limit to min, or farther away from the ground, limit to max
 	virtual void setZoomToDefault() { m_zoom  = 1.0f; } ///< Set zoom to default value
@@ -218,7 +224,7 @@ public:
 	Bool userSetPitch(Real radians)                      { return doUserAction(&View::setPitch, radians); }
 	Bool userSetDefaultPitch(Real radians)               { return doUserAction(&View::setDefaultPitch, radians); }
 	Bool userSetPitchToDefault()                         { return doUserAction(&View::setPitchToDefault); }
-	Bool userZoom(Real height)                           { return doUserAction(&View::zoom, height); }
+	Bool userZoom(Real height)                           { const Bool done = doUserAction(&View::zoom, height); if (done) zh2NoteUserZoom(this); return done; }	// ZH2: remember the player's zoom
 	Bool userSetZoom(Real z)                             { return doUserAction(&View::setZoom, z); }
 	Bool userSetZoomToDefault()                          { return doUserAction(&View::setZoomToDefault); }
 	Bool userSetFieldOfView(Real angle)                  { return doUserAction(&View::setFieldOfView, angle); }

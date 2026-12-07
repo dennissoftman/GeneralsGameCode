@@ -148,6 +148,14 @@ Bool WorkerAIUpdate::isCurrentlyFerryingSupplies() const
 }
 
 //-------------------------------------------------------------------------------------------------
+// ZH2: the idle-worker button leaves out a worker on a supply run (to a supply source or back to the
+// supply center); one that stands with its boxes and does nothing still counts as idle
+Bool WorkerAIUpdate::zh2IsFerryingSupplies() const
+{
+	return m_workerMachine != nullptr && m_workerMachine->getCurrentStateID() == AS_SUPPLY_TRUCK && isCurrentlyFerryingSupplies();
+}
+
+//-------------------------------------------------------------------------------------------------
 Bool WorkerAIUpdate::isAvailableForSupplying() const
 {
 	return true;

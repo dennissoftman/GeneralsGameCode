@@ -113,6 +113,7 @@ class WorkerAIInterface
 {
 	public:
 		virtual void exitingSupplyTruckState() = 0; ///< This worker is leaving a supply truck task and should go back to Dozer mode.
+		virtual Bool zh2IsFerryingSupplies() const = 0; ///< ZH2: in supply truck mode and on a supply run (not waiting with its boxes)
 };
 
 class WorkerAIUpdate : public AIUpdateInterface, public DozerAIInterface, public SupplyTruckAIInterface, public WorkerAIInterface
@@ -202,6 +203,7 @@ public:
 	void resetDozerBrain();
 
 	virtual void exitingSupplyTruckState() override; ///< This worker is leaving a supply truck task and should go back to Dozer mode.
+	virtual Bool zh2IsFerryingSupplies() const override;
 
 	virtual UpdateSleepTime update() override;				///< the update entry point
 

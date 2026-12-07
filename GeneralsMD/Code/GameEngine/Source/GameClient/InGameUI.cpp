@@ -93,6 +93,8 @@
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Module/SupplyWarehouseDockUpdate.h"
 #include "GameLogic/Module/MobMemberSlavedUpdate.h"//ML
+#include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/Module/WorkerAIUpdate.h"	// ZH2: busy GLA workers are not idle
 
 #include "GameNetwork/GameInfo.h"
 #include "GameNetwork/NetworkInterface.h"
@@ -5924,12 +5926,30 @@ void InGameUI::removeIdleWorker( Object *obj, Int playerNumber )
 	}
 }
 
+// ZH2: a GLA worker on a supply run is busy, not idle (the dozer side of it marked it idle and the
+// supply side doesn't unmark it); one that stands with its boxes and does nothing still counts
+static std::list<Object*> zh2FreeWorkers( const std::list<Object*>& idleWorkers )
+{
+	std::list<Object*> out;
+	for (std::list<Object*>::const_iterator it = idleWorkers.begin(); it != idleWorkers.end(); ++it)
+	{
+		Object *obj = *it;
+		const AIUpdateInterface *ai = obj ? obj->getAI() : nullptr;
+		const WorkerAIInterface *worker = ai ? ai->getWorkerAIInterface() : nullptr;
+		if (worker && worker->zh2IsFerryingSupplies())
+			continue;
+		out.push_back(obj);
+	}
+	return out;
+}
+
 void InGameUI::selectNextIdleWorker()
 {
 	Player* player = rts::getObservedOrLocalPlayer();
 	Int index = player->getPlayerIndex();
+	const ObjectList freeWorkers = zh2FreeWorkers(m_idleWorkers[index]);	// ZH2
 
-	if(m_idleWorkers[index].empty())
+	if(freeWorkers.empty())
 	{
 		DEBUG_CRASH(("InGameUI::selectNextIdleWorker We're trying to select a worker when our list is empty for player %ls", player->getPlayerDisplayName().str()));
 		return;
@@ -5938,7 +5958,7 @@ void InGameUI::selectNextIdleWorker()
 
 	if(getSelectCount() == 0 || getSelectCount() > 1)
 	{
-		selectThisObject = *m_idleWorkers[index].begin();
+		selectThisObject = *freeWorkers.begin();
 		// If our idle worker is contained by anything, we need to select the container instead.
 		while (selectThisObject->getContainedBy())
 			selectThisObject = selectThisObject->getContainedBy();
@@ -5949,7 +5969,7 @@ void InGameUI::selectNextIdleWorker()
 		// TheSuperHackers @tweak Stubbjax 22/07/2025 Idle worker iteration now correctly identifies and
 		// iterates contained idle workers. Previous iteration logic would not go past contained workers,
 		// and was not guaranteed to select top-level containers.
-		ObjectPtrVector uniqueIdleWorkers = getUniqueIdleWorkers(m_idleWorkers[index]);
+		ObjectPtrVector uniqueIdleWorkers = getUniqueIdleWorkers(freeWorkers);
 
 		ObjectPtrVector::iterator it = uniqueIdleWorkers.begin();
 		while(it != uniqueIdleWorkers.end())
@@ -6004,7 +6024,7 @@ ObjectPtrVector InGameUI::getUniqueIdleWorkers(const ObjectList& idleWorkers)
 	ObjectPtrVector uniqueIdleWorkers;
 	uniqueIdleWorkers.reserve(idleWorkers.size());
 
-	for (ObjectList::const_iterator it = idleWorkers.begin(); it != idleWorkers.end(); ++it)
+	for (std::list<Object*>::const_iterator it = idleWorkers.begin(); it != idleWorkers.end(); ++it)
 	{
 		Object* itObj = *it;
 		while (itObj->getContainedBy())
@@ -6020,7 +6040,7 @@ Int InGameUI::getIdleWorkerCount()
 {
 	Player* player = rts::getObservedOrLocalPlayer();
 	Int index = player->getPlayerIndex();
-	return m_idleWorkers[index].size();
+	return zh2FreeWorkers(m_idleWorkers[index]).size();	// ZH2: workers on a supply run are busy
 }
 
 void InGameUI::showIdleWorkerLayout()

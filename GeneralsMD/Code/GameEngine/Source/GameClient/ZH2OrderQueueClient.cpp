@@ -19,6 +19,7 @@
 #include "GameClient/GameClient.h"
 #include "GameClient/InGameUI.h"
 #include "GameClient/Keyboard.h"
+#include "GameClient/ZH2MultiBuilder.h"
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/PartitionManager.h"
@@ -71,6 +72,8 @@ Bool isBuildForBusyDozer(const GameMessage *msg)
 	if (!selected || selected->empty())
 		return FALSE;
 	Object *builder = selected->front()->getObject();	// the logic builds with the first selected (getSingleObjectFromSelection)
+	if (zh2PlacementBuilder() != INVALID_ID)	// several builders: the one picked for this building goes first
+		builder = TheGameLogic->findObjectByID(zh2PlacementBuilder());
 	AIUpdateInterface *ai = builder ? builder->getAI() : nullptr;
 	DozerAIInterface *dozer = ai ? ai->getDozerAIInterface() : nullptr;
 	return dozer && dozer->isTaskPending(DOZER_TASK_BUILD);
