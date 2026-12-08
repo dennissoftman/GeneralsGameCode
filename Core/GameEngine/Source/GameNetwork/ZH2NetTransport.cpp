@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <deque>
+#include <set>
 #include <vector>
 
 ZH2NetCounters g_zh2NetCounters;
@@ -29,10 +30,21 @@ namespace
 {
 	constexpr size_t ADDRESS_BYTES = 6;		///< sender's game address in front of every message
 	constexpr size_t MAX_PENDING = 256;
-	// Reliable, in order: the game resends unacknowledged commands only after 2 s (Connection::m_retryTime),
-	// so with UDP every lost packet froze the match for about 2 s; GNS repairs a loss in about one round trip.
-	// The game's own late resends arrive as duplicates, which it already ignores.
+	// Every game message gets a sequence number per peer and goes out twice:
+	// - reliable (KIND_RELIABLE): the game resends unacknowledged commands only after 2 s
+	//   (Connection::m_retryTime), so a message must never be lost for good;
+	// - unreliable, bundled with the last REDUNDANT messages to that peer (KIND_BUNDLE): the reliable
+	//   stream is in order, so one lost packet holds every later message for about a round trip (twice
+	//   through the packet router), which stalled the match. With the bundle, the next packet (one frame
+	//   later) already carries what was lost.
+	// The receiver delivers whichever copy comes first and drops the rest. Delivery can be out of order,
+	// as with the UDP the game was written for.
 	constexpr Int SEND_FLAGS = k_nSteamNetworkingSend_ReliableNoNagle;
+	constexpr Int BUNDLE_FLAGS = k_nSteamNetworkingSend_UnreliableNoNagle;
+	constexpr UnsignedByte KIND_RELIABLE = 0;		///< [seq 4][message]
+	constexpr UnsignedByte KIND_BUNDLE = 1;			///< { [seq 4][length 2][message] } oldest first
+	constexpr size_t REDUNDANT = 3;
+	constexpr size_t MAX_BUNDLE_BYTES = 1100;		///< stay within one UDP packet
 
 	typedef unsigned long long PeerKey;
 
@@ -46,7 +58,11 @@ namespace
 		PeerKey key = 0;							///< 0 until we know who it is
 		HSteamNetConnection conn = k_HSteamNetConnection_Invalid;
 		Bool connected = FALSE;
-		std::deque< std::vector<UnsignedByte> > pending;	///< messages for it, with the address in front
+		std::deque< std::vector<UnsignedByte> > pending;	///< reliable messages for it, ready to send
+		UnsignedInt sendSeq = 0;						///< last sequence number sent
+		std::deque< std::pair< UnsignedInt, std::vector<UnsignedByte> > > recent;	///< last messages sent, for bundles
+		UnsignedInt recvNext = 1;						///< every sequence number below this was delivered
+		std::set<UnsignedInt> recvAhead;				///< delivered ones at or above recvNext
 	};
 
 	struct Received
@@ -107,6 +123,61 @@ namespace
 			const std::vector<UnsignedByte> &m = peer.pending.front();
 			gns->SendMessageToConnection( peer.conn, m.data(), (uint32)m.size(), SEND_FLAGS, nullptr );
 			peer.pending.pop_front();
+		}
+	}
+
+	/// Takes one received game message: into the inbox unless it was delivered already.
+	Bool deliver( Peer &peer, PeerKey key, UnsignedInt seq, const UnsignedByte *data, size_t size )
+	{
+		if (seq < peer.recvNext || peer.recvAhead.count( seq ) != 0)
+		{
+			++g_zh2NetCounters.duplicates;
+			return FALSE;
+		}
+		peer.recvAhead.insert( seq );
+		if (peer.recvAhead.size() > 4096)	// a message the sender dropped (pending queue full) never comes
+			peer.recvNext = *peer.recvAhead.begin();
+		while (!peer.recvAhead.empty() && *peer.recvAhead.begin() == peer.recvNext)
+		{
+			peer.recvAhead.erase( peer.recvAhead.begin() );
+			++peer.recvNext;
+		}
+		Received r;
+		r.key = key;
+		r.data.assign( data, data + size );
+		s_active.inbox.push_back( std::move( r ) );
+		return TRUE;
+	}
+
+	/// The game messages in one GNS message (after the address): KIND_RELIABLE or KIND_BUNDLE.
+	void unpack( Peer &peer, PeerKey key, const UnsignedByte *p, size_t size )
+	{
+		if (size < 1 + sizeof(UnsignedInt))
+			return;
+		const UnsignedByte kind = p[0];
+		++p;
+		--size;
+		UnsignedInt seq;
+		if (kind == KIND_RELIABLE)
+		{
+			memcpy( &seq, p, sizeof(seq) );
+			deliver( peer, key, seq, p + sizeof(seq), size - sizeof(seq) );
+			return;
+		}
+		while (size >= sizeof(seq) + sizeof(UnsignedShort))
+		{
+			UnsignedShort len;
+			memcpy( &seq, p, sizeof(seq) );
+			memcpy( &len, p + sizeof(seq), sizeof(len) );
+			p += sizeof(seq) + sizeof(len);
+			size -= sizeof(seq) + sizeof(len);
+			if (len > size)
+				break;
+			const Bool older = len < size;	// not the newest message of the bundle
+			if (deliver( peer, key, seq, p, len ) && older)
+				++g_zh2NetCounters.recovered;
+			p += len;
+			size -= len;
 		}
 	}
 
@@ -188,6 +259,8 @@ namespace
 								if (&other != peer && other.key == key && other.conn == k_HSteamNetConnection_Invalid)
 								{
 									peer->pending.insert( peer->pending.end(), other.pending.begin(), other.pending.end() );
+									peer->sendSeq = other.sendSeq;
+									peer->recent = other.recent;
 									const HSteamNetConnection mine = peer->conn;
 									s_active.peers.erase( s_active.peers.begin() + j );
 									peer = findPeerByConn( mine );
@@ -197,10 +270,7 @@ namespace
 							peer->key = key;
 							flushPending( *peer );
 						}
-						Received r;
-						r.key = key;
-						r.data.assign( p + ADDRESS_BYTES, p + m->m_cbSize );
-						s_active.inbox.push_back( std::move( r ) );
+						unpack( *peer, key, p + ADDRESS_BYTES, (size_t)m->m_cbSize - ADDRESS_BYTES );
 					}
 				}
 				m->Release();
@@ -233,6 +303,14 @@ void zh2NetTransportUseGns( Transport *transport )
 Bool zh2NetTransportOnGns( Transport *transport )
 {
 	return s_active.open && s_active.owner == transport;
+}
+
+Real zh2NetTransportRunAheadLatency( Transport *transport, Real measured, Int fps )
+{
+	const Int ping = zh2NetTransportOnGns( transport ) ? zh2NetTransportMaxPing() : -1;
+	if (ping < 0 || fps <= 0)
+		return measured;
+	return std::max( measured, (ping + 1000.0f / fps) / 1000.0f );
 }
 
 void zh2NetTransportForget( Transport *transport )
@@ -298,16 +376,53 @@ Int zh2NetTransportWrite( Transport *transport, UDP &udp, const unsigned char *m
 		peer = &s_active.peers.back();
 	}
 
-	std::vector<UnsignedByte> m( ADDRESS_BYTES + len );
+	const UnsignedInt seq = ++peer->sendSeq;
 	const UnsignedInt myIp = (UnsignedInt)(s_active.myKey >> 16);
 	const UnsignedShort myPort = (UnsignedShort)(s_active.myKey & 0xffff);
-	memcpy( m.data(), &myIp, sizeof(myIp) );
-	memcpy( m.data() + sizeof(myIp), &myPort, sizeof(myPort) );
-	memcpy( m.data() + ADDRESS_BYTES, msg, len );
+	auto header = [&]( std::vector<UnsignedByte> &out, UnsignedByte kind )
+	{
+		out.resize( ADDRESS_BYTES + 1 );
+		memcpy( out.data(), &myIp, sizeof(myIp) );
+		memcpy( out.data() + sizeof(myIp), &myPort, sizeof(myPort) );
+		out[ADDRESS_BYTES] = kind;
+	};
+	auto append = [&]( std::vector<UnsignedByte> &out, const void *data, size_t size )
+	{
+		const UnsignedByte *b = (const UnsignedByte *)data;
+		out.insert( out.end(), b, b + size );
+	};
+
+	std::vector<UnsignedByte> m;
+	header( m, KIND_RELIABLE );
+	append( m, &seq, sizeof(seq) );
+	append( m, msg, len );
+
+	peer->recent.emplace_back( seq, std::vector<UnsignedByte>( msg, msg + len ) );
+	if (peer->recent.size() > REDUNDANT + 1)
+		peer->recent.pop_front();
 
 	if (peer->connected && peer->conn != k_HSteamNetConnection_Invalid)
 	{
-		const EResult r = SteamNetworkingSockets()->SendMessageToConnection( peer->conn, m.data(), (uint32)m.size(), SEND_FLAGS, nullptr );
+		ISteamNetworkingSockets *gns = SteamNetworkingSockets();
+		// the bundle first (it overtakes nothing), newest message always, older ones while they fit
+		std::vector<UnsignedByte> bundle;
+		header( bundle, KIND_BUNDLE );
+		size_t first = peer->recent.size() - 1;
+		size_t bytes = bundle.size() + sizeof(UnsignedInt) + sizeof(UnsignedShort) + len;
+		while (first > 0 && bytes + sizeof(UnsignedInt) + sizeof(UnsignedShort) + peer->recent[first - 1].second.size() <= MAX_BUNDLE_BYTES)
+		{
+			--first;
+			bytes += sizeof(UnsignedInt) + sizeof(UnsignedShort) + peer->recent[first].second.size();
+		}
+		for (size_t i = first; i < peer->recent.size(); ++i)
+		{
+			const UnsignedShort size = (UnsignedShort)peer->recent[i].second.size();
+			append( bundle, &peer->recent[i].first, sizeof(UnsignedInt) );
+			append( bundle, &size, sizeof(size) );
+			append( bundle, peer->recent[i].second.data(), size );
+		}
+		gns->SendMessageToConnection( peer->conn, bundle.data(), (uint32)bundle.size(), BUNDLE_FLAGS, nullptr );
+		const EResult r = gns->SendMessageToConnection( peer->conn, m.data(), (uint32)m.size(), SEND_FLAGS, nullptr );
 		if (r != k_EResultOK)
 			++g_zh2NetCounters.sendFailed;
 		return r == k_EResultOK ? (Int)len : -1;
@@ -420,6 +535,7 @@ AsciiString zh2NetTransportStatus()
 
 void zh2NetTransportUseGns( Transport * ) {}
 Bool zh2NetTransportOnGns( Transport * ) { return FALSE; }
+Real zh2NetTransportRunAheadLatency( Transport *, Real measured, Int ) { return measured; }
 void zh2NetTransportForget( Transport * ) {}
 Int zh2NetTransportBind( Transport *, UDP &udp, UnsignedInt ip, UnsignedShort port ) { return udp.Bind( ip, port ); }
 Int zh2NetTransportWrite( Transport *, UDP &udp, const unsigned char *msg, UnsignedInt len, UnsignedInt ip, UnsignedShort port ) { return udp.Write( msg, len, ip, port ); }

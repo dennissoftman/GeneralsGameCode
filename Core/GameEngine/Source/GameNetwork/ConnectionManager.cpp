@@ -1388,12 +1388,14 @@ void ConnectionManager::updateRunAhead(Int oldRunAhead, Int frameRate, Bool didS
 			// The runahead should always be rounded up to the next integer value to prevent variations in latency from causing stutter
 			// The network slack pushes the runahead up to the next value when the latency is within the slack percentage of the current runahead
 			const Real runAheadSlackScale = 1.0f + ( (Real)TheGlobalData->m_networkRunAheadSlack / 100.0f );
-			Int newRunAhead = ceilf( getMaximumLatency() * runAheadSlackScale * (Real)minFps );
+			// ZH2: on GNS at least the measured ping plus a frame (at the start the other players haven't reported a latency yet)
+			const Real zh2Latency = zh2NetTransportRunAheadLatency(m_transport, getMaximumLatency(), minFps);
+			Int newRunAhead = ceilf( zh2Latency * runAheadSlackScale * (Real)minFps );
 
 			// TheSuperHackers @info if the runahead goes below 3 logic frames it can start to introduce stutter
 			// We also limit the upper range of the runahead to prevent it getting out of hand
 			newRunAhead = clamp<Int>(MIN_RUNAHEAD, newRunAhead, MAX_FRAMES_AHEAD / 2);
-			zh2NetGameNoteRunAhead( getMaximumLatency(), newRunAhead );	// ZH2: -zh2netgame trace
+			zh2NetGameNoteRunAhead( zh2Latency, newRunAhead );	// ZH2: -zh2netgame trace
 
 			NetRunAheadCommandMsg *msg = newInstance(NetRunAheadCommandMsg);
 			msg->setPlayerID(m_localSlot);

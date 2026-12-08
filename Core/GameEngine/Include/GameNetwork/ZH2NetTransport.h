@@ -9,9 +9,11 @@
 **	One GNS connection per peer. Every message starts with the sender's game address (the IP and
 **	port its slot has in the game info, 6 bytes), so a peer is known from its first message, with
 **	no handshake. Of two peers the one with the higher address connects, the other accepts, so a
-**	pair never ends up with two connections. Messages are sent reliable and in order (no Nagle
-**	delay): the game's own acks stay, but its resends come only after 2 s, so a lost UDP packet
-**	used to freeze the match that long; GNS repairs it in about one round trip. Until a peer is
+**	pair never ends up with two connections. Every message gets a sequence number per peer and is
+**	sent twice: reliable (the game resends only after 2 s, so nothing may get lost for good) and
+**	unreliable in a bundle with the last 3 messages to that peer, so a lost packet is made up by the
+**	next one instead of holding the in-order reliable stream for a round trip. The receiver keeps
+**	the first copy of each message (delivery can be out of order, as with UDP). Until a peer is
 **	connected (or, when it connects to us, until its first message), up to 256 messages for it
 **	wait in a queue.
 **	Built without GNS (no ZH2_HAS_GNS) everything falls through to UDP.
@@ -29,6 +31,8 @@ struct ZH2NetCounters
 	UnsignedInt resends = 0;		///< commands the game sent again (no ack after Connection::m_retryTime)
 	UnsignedInt inboxFull = 0;		///< reads put off because Transport's in-buffer was full
 	UnsignedInt sendFailed = 0;		///< messages GNS refused, or dropped while a peer wasn't connected yet
+	UnsignedInt recovered = 0;		///< messages that first came as an older entry of a bundle (their own packet was lost or late)
+	UnsignedInt duplicates = 0;		///< copies dropped because the message was delivered already
 };
 extern ZH2NetCounters g_zh2NetCounters;
 
@@ -36,6 +40,9 @@ extern ZH2NetCounters g_zh2NetCounters;
 void zh2NetTransportUseGns( Transport *transport );
 /// True while this transport's messages go over GNS (bound and open).
 Bool zh2NetTransportOnGns( Transport *transport );
+/// The latency (seconds) the packet router bases the run-ahead on: on GNS at least the highest ping plus
+/// one frame, so the run-ahead is right from the start (before the players have reported a latency).
+Real zh2NetTransportRunAheadLatency( Transport *transport, Real measured, Int fps );
 /// The transport is being destroyed.
 void zh2NetTransportForget( Transport *transport );
 /// Instead of udp.Bind; returns 0 on success like UDP::Bind.

@@ -346,7 +346,7 @@ Int zh2RunNetGame()
 	DWORD nextTrace = 0;
 	DWORD stallAtTrace = 0;
 	if (trace)
-		fprintf( trace, "sec frame runAhead fps routerLatencyMs routerRunAhead stallMs pingMs resends inboxFull sendFailed\n" );
+		fprintf( trace, "sec frame runAhead fps routerLatencyMs routerRunAhead stallMs pingMs resends inboxFull sendFailed recovered\n" );
 	for (;;)
 	{
 		passMessagesOn( updates >= 2 );
@@ -394,9 +394,9 @@ Int zh2RunNetGame()
 		maxRunAhead = std::max( maxRunAhead, TheNetwork->getRunAhead() );
 		if (trace && now >= gameStart + nextTrace)
 		{
-			fprintf( trace, "%u %u %u %u %.0f %d %u %d %u %u %u\n", nextTrace / 1000, TheGameLogic->getFrame(), TheNetwork->getRunAhead(),
+			fprintf( trace, "%u %u %u %u %.0f %d %u %d %u %u %u %u\n", nextTrace / 1000, TheGameLogic->getFrame(), TheNetwork->getRunAhead(),
 				TheNetwork->getFrameRate(), s_noteLatency * 1000.0f, s_noteRunAhead, stallMs - stallAtTrace, zh2NetTransportMaxPing(),
-				g_zh2NetCounters.resends, g_zh2NetCounters.inboxFull, g_zh2NetCounters.sendFailed );
+				g_zh2NetCounters.resends, g_zh2NetCounters.inboxFull, g_zh2NetCounters.sendFailed, g_zh2NetCounters.recovered );
 			stallAtTrace = stallMs;
 			nextTrace += 1000;
 		}
