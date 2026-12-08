@@ -162,7 +162,7 @@ The "story order" of the hub tabs is Generals China, GLA, USA, then Zero Hour US
 
 ## 6. Ideas and open items
 Roadmap toward 2.0 (direction, not a schedule; see section 0):
-- **Multiplayer on GameNetworkingSockets:** a new transport module behind the existing transport seam, then lobby/matchmaking, NAT traversal and reconnects. Desync hunting with the match runner's `--check` and `ZH2_CRC_DUMP`.
+- **Multiplayer on GameNetworkingSockets:** plan, decisions and phases in `ZH2/MULTIPLAYER_PLAN.md` (2026-12-08: host relays, LAN + direct IP first, GameSpy button hidden, reconnect by replay catch-up; next step phase 0, a 32-bit GNS build spike).
 - **Mechanics rework:** stealth and camo nets (in progress, 2026-12-08), then other vanilla mechanics that feel dated; C&C 3 style features where they help playability.
 - **Campaign rework,** possibly the generals too. Until then the vanilla campaign may break; that's accepted.
 - **Language switch** in Options (backlog item below).

@@ -1,0 +1,108 @@
+# ZH 2.0 multiplayer on GameNetworkingSockets: plan
+
+Status: **plan, approved decisions below; nothing implemented yet** (written 2026-12-08). Linked from `DEVELOPMENT.md` section 6.
+
+Goal (section 0 of `DEVELOPMENT.md`): replace the raw UDP transport, LAN broadcast lobby and GameSpy-era online code with Valve's GameNetworkingSockets (GNS), and make the lockstep game desync-free and resilient. ZH 2.0 doesn't need retail compatibility; LAN games already only list identical builds (`ZH2NetworkTag.*`).
+
+## Decisions (user, 2026-12-08)
+
+| Question | Choice |
+|---|---|
+| Topology in a match | **Host relays.** Every player connects only to the host, who forwards commands. Only the host must be reachable; 1v1 has no extra hop. |
+| First internet version | **LAN + direct IP.** Joiners type the host's IP:port (host opens one UDP port, or everyone uses a VPN such as Radmin/ZeroTier). A lobby/NAT server is a later phase. |
+| GameSpy Online button | **Hide the button, keep the code** (no merge conflicts with upstream, who still fix it). |
+| Reconnect | **Replay catch-up:** the returning player reloads and fast-forwards through the host's command log, then rejoins live. |
+
+## 1. Today's networking (map)
+
+All in `Core/GameEngine/{Include,Source}/GameNetwork/` (about 40,000 lines with GameSpy), plus ZH menus in `GeneralsMD/.../GUICallbacks/Menus/`.
+
+**In-game (lockstep)**
+- `Network.cpp` (`TheNetwork`, made by `NetworkInterface::createNetwork()`): lockstep driver. `update()` runs every engine tick; `timeForNewFrame()` paces logic frames by `QueryPerformanceCounter` and slows 10% when the run-ahead cushion is thin; `isFrameDataReady()` gates `GameLogic`. Run-ahead and frame rate change by `NETCOMMANDTYPE_RUNAHEAD` commands that execute on a set frame.
+- `ConnectionManager.cpp` (2,600 lines): one `Connection` per slot, `FrameDataManager`/`FrameData` per slot (commands per frame, command counts in `NETCOMMANDTYPE_FRAMEINFO`), run-ahead metrics, disconnect handling with `DisconnectManager` (vote screen), file/map transfer (`FileTransfer`, `NETCOMMANDTYPE_FILE*`), chat. Already supports **relaying** through a "packet router" slot (`m_relayedCommands`, `relay` mask on sends), which the host-relay topology can build on.
+- `Connection.cpp`: per-peer queue of `NetCommandRef`s, its own reliability: commands that need acks are resent every `m_retryTime` until `ACKSTAGE1/ACKBOTH` arrives.
+- `NetPacket.cpp`, `NetPacketStructs.*`, `NetCommandMsg.*`, `NetCommandList.*`, `NetCommandWrapperList.*` (splits commands too big for one packet): the wire format, about 1,100-byte UDP payloads (`MAX_UDP_PAYLOAD_SIZE`).
+- `Transport.cpp`: "a thin layer around a UDP socket, with queues": fixed 256-entry in/out arrays, `queueSend(ip, port, buf, len)`, `doSend`/`doRecv`, magic `0xF00D` + CRC check, debug latency/loss injection, bandwidth stats. `udp.cpp`: Winsock wrapper. Game port fixed at **8088** (`LANAPICallbacks.cpp`, `NETWORK_BASE_PORT_NUMBER`), lobby port **8086** (`LANAPI.cpp`), so two instances can't run on one PC.
+- Desync detection: `GameLogic` sends `MSG_LOGIC_CRC` every `GameInfo::getCRCInterval()` frames and compares (`GameLogic.cpp` ~2660); on mismatch it only flags `TheNetwork->setSawCRCMismatch()` and the game shows a message. No data is collected.
+- No reconnect: a dropped player is gone (disconnect screen, vote, `DESTROYPLAYER`).
+
+**LAN lobby**: `LANAPI.cpp`, `LANAPIhandlers.cpp`, `LANAPICallbacks.cpp`, `LANGameInfo.cpp`: fixed-size `LANMessage` structs over UDP broadcast/unicast on port 8086 (announce game, join/accept/deny, slot options, chat, start). On start it creates `TheNetwork`, `initTransport()` on 8088, `parseUserList()`. Direct connect (`NetworkDirectConnect.cpp` → `LANAPI::RequestGameJoinDirectConnect(ip)`) is the same LAN protocol unicast to an IP.
+
+**Online (GameSpy)**: `GameSpy/*` (peer/buddy/persistent-storage/ping/results threads), `NAT.cpp` + `FirewallHelper.cpp` (port probing/NAT negotiation that hands a ready `Transport` to `TheNetwork->attachTransport`), `StagingRoomGameInfo.cpp`, `GeneralsMD/.../GameSpy*.cpp`. ZH 2.0 can't play retail players there anyway.
+
+**ZH2 today**: `ZH2NetworkTag.*` adds `Z2=<CRC of exe + INI>` to the game options string; LAN lists only identical builds. Mods change the tag.
+
+**Upstream (TheSuperHackers), 2026-12**: no plan to replace the transport (no GNS issue). They keep retail compatibility, so their network work is fixes and hardening: open PRs #3756/#3766 (validate slots in disconnect/leave commands), #3631 (disconnect bug), #3769 (ALL_SLOTS constant), #3111 (debug direct-connect start options), #3010 (self-healing NAT), #3166 (configurable GameSpy host), #3036 (remove Online IP option); issue #233 (lower the 10-frame/333 ms minimum run-ahead; a contributor has working code). Consequence: they keep editing `ConnectionManager`, `DisconnectManager`, `NAT`, `LANAPI`; we hook, not rewrite, those files, and take their fixes (especially #233) instead of doing our own.
+
+## 2. GameNetworkingSockets: facts that matter
+
+- **License** BSD-3-Clause. Latest v1.6.x ("native ICE client out of beta" in 1.6.0).
+- **Features**: connections over UDP with reliable and unreliable messages, fragmentation, encryption and authentication per connection, message **lanes** (priority/weights; reliable messages are ordered per lane), poll groups, built-in fake lag/loss for testing, IPv4/IPv6.
+- **Dependencies**: protobuf (and Abseil for protobuf 22+), plus one crypto backend: OpenSSL 1.1.1+, libsodium, or Windows **bcrypt** (no extra library). C++17 for files that include protobuf; our build is C++20, so fine. vcpkg port `gamenetworkingsockets` (features `ice`, `webrtc`, `libsodium`). The docs only show x64 builds; **x86 (32-bit) is not documented** and must be proven in phase 0 (vcpkg triplet `x86-windows-static-md`, or the manual Windows build). If x86 fails, fallback: build GNS from source with bcrypt and a pinned protobuf in our CMake.
+- **P2P / NAT** (open-source build): a native ICE client, compiled in by default, with STUN and TURN support (TURN since 1.6.0). The **app must provide signalling** (a channel that delivers small messages between the two peers, through a server that can push to clients; the repo has a trivial signalling server example). **Steam Datagram Relay is Steam-only**, so for symmetric NATs we need our own TURN server (e.g. coturn).
+- **Threading**: GNS runs its own service thread for socket I/O, retransmission and timeouts; the API is thread-safe. The app polls from its thread: `ReceiveMessagesOnPollGroup`, and `RunCallbacks()` for connection status changes. That fits the frame loop: poll once per engine tick where `Network::update()` / `LANAPI::update()` run today. Sends never block the game.
+
+## 3. Design
+
+### 3.1 Module and seam (`FORK_GUIDELINES.md` 3a)
+New files, Core: `ZH2Net.h/.cpp` (GNS init/shutdown, config, logging into `DEBUG_LOG`), `ZH2NetTransport.h/.cpp` (the in-game transport), later `ZH2NetLobby.*`, `ZH2NetDiscovery.*`, `ZH2NetReconnect.*`, `ZH2NetDesync.*`. Third-party code via `cmake/gns.cmake` (like `cmake/gamespy.cmake`).
+
+The seam is `Transport`: `ConnectionManager`, `Connection` and `LANAPI` only use `init`, `update`, `doRecv`, `doSend`, `queueSend(ip, port, buf, len)`, the `m_inBuffer` array and the stats. Step one keeps that interface and puts GNS under it: a `// ZH2:` hook in `Transport.cpp` forwards to `ZH2NetTransport` (one connection per peer address; `queueSend` becomes a GNS send, received messages fill `m_inBuffer` as before). Everything above (`NetPacket`, frame data, run-ahead, disconnect screen, map transfer) keeps working unchanged. Then, step by step, the parts GNS does better move over: Connection's own ack/resend gives way to GNS reliable messages, and the 1,100-byte packet limit and `NetCommandWrapperList` splitting become unnecessary (GNS fragments up to 512 KB).
+
+Lanes per connection: 0 = lockstep commands and frame info (reliable, highest priority), 1 = chat/lobby/control (reliable), 2 = bulk (map transfer, desync dumps, reconnect log; reliable, low weight so it never delays commands), unreliable for pings/keep-alive.
+
+### 3.2 Topology: host relays
+Clients connect to the host only; the host forwards each command to the others (the retail packet-router relay already exists in `ConnectionManager`). The host is the packet router. Benefits: one reachable machine for direct IP, one place that holds the full command log (reconnect, desync reports), one authority for disconnect decisions. Cost: an extra hop for client-to-client commands in 3+ player games; the lower run-ahead (upstream #233) more than pays for it. Host migration is not planned; if the host leaves, the game ends (as retail with the packet router mostly does).
+
+### 3.3 Lobby and discovery
+- **LAN discovery**: GNS has none. A small UDP broadcast beacon (`ZH2NetDiscovery`): hosts broadcast "game name, players, map, `Z2` tag, GNS port" a few times a second; clients list matching tags. This is the only raw UDP left.
+- **Lobby**: joining opens the GNS connection to the host immediately; the lobby messages (join/accept, slots, options, chat, start) travel on it, reliable. First version may simply carry the existing `LANMessage` structs over GNS so `LANAPIhandlers.cpp` stays as is; the broadcast lobby protocol goes away.
+- **Direct IP**: the retail Direct Connect screen (`NetworkDirectConnect`) becomes "join by IP[:port]"; the host shows its address and port. Port configurable (`Options.ini` `ZH2NetPort`, default 8088), which also allows two instances on one PC.
+- **The game connection is the lobby connection**: no second socket and no port 8088 handshake at start.
+- **GameSpy**: the Online button is hidden in ZH 2.0; GameSpy code is left untouched.
+- **Later (phase 8)**: a lobby/signalling server on a small VPS (game list, chat, ICE signalling) plus a TURN server, so nobody has to open ports. Then the topology can stay host-relay (clients ICE to the host only).
+
+### 3.4 Desync handling
+Lockstep stays (deterministic logic + identical builds); the work is to catch and explain desyncs:
+- On a CRC mismatch, every player writes `ZH2_CRC_DUMP`-style dumps for the mismatching frame (the per-object dump already exists) and sends them to the host on the bulk lane; the host saves all of them with the replay in `Replays\Desync\<date>\`, and everyone sees a clear message instead of the retail text. Diffing the dumps names the object/player that differs.
+- The `Z2=` tag stays the gate (same build, same data, same mod).
+- More frequent CRC checks in ZH 2.0 games (retail interval is coarse) once the transport is cheap enough; measured, not guessed.
+- Known risk to keep watching: floating-point differences between CPUs (SSE2 build helps; the match runner `--check` only catches same-machine non-determinism). A two-PC test is part of every phase from 2 on.
+
+### 3.5 Reconnect: replay catch-up
+- The host keeps the full command log (it relays everything anyway; it is the replay data).
+- A dropped client gets a grace period (e.g. 60 s, game pauses or keeps running with the player idle; to decide with a prototype) and can rejoin with the same identity.
+- On rejoin: the client loads the map with the original game settings, receives the command log on the bulk lane, and runs the logic with no rendering and no frame cap (like the cutscene skip / replay fast-forward) until it reaches the live frame, then switches to normal lockstep. The others keep playing; the host buffers live commands meanwhile.
+- Speed: the headless match runner does ~100x real time; with the client loaded, expect tens of times faster, so roughly a minute for a 30-minute game. Measure in phase 7.
+- Savegame transfer was rejected: ZH 2.0 state (order queues, patrol, AI retreat/attack memory) isn't in savegames, so it would desync.
+
+## 4. Testing
+- **Two instances on one PC**: configurable port, plus command-line options to skip the menus: `-zh2host <port>` and `-zh2join <ip:port>` with a map and slots, so a script can start a 2-player game without clicks.
+- **Network match runner**: extend `ZH2MatchRunner`/`match_runner.py` to start a host and N clients headless, each with AI players in their slots, play over GNS, and compare CRCs every frame; with GNS fake lag/loss/jitter settings. Output: frames played, stalls, run-ahead, bytes, any mismatch with dumps.
+- **Soak**: 30-60 minute 4-player games over loopback with 200 ms lag and 5% loss; then the same with a client killed and reconnecting.
+- **Two PCs**: the user's PC plus another machine (or a VM) for real LAN, then direct IP over the internet.
+- **Regression**: replays recorded in network games must play back with `-replay` without mismatch.
+
+## 5. Phases (rough sizes: S = a few days, M = 1-2 weeks, L = 3+ weeks of sessions)
+
+| # | Phase | Size | Done when |
+|---|---|---|---|
+| 0 | **Spike**: build GNS x86 static (vcpkg or source, bcrypt crypto), link into `generalszh`, a test option that connects two instances and exchanges messages | S | Two local instances talk over GNS; exe size and start-up checked |
+| 1 | **In-game transport on GNS** behind `Transport` (`ZH2NetTransport`), configurable port, `-zh2host/-zh2join` test start, lobby still LANAPI | M | A full 2- and 4-player LAN game plays on GNS; replays match |
+| 2 | **Network match runner** with fake lag/loss, CRC compare | M | Automated multi-instance AI games pass; used from here on |
+| 3 | **Host-relay topology + GNS reliability**: clients connect only to host, Connection's ack/resend and packet splitting off in the GNS path, lanes; take upstream's lower run-ahead (#233) | M | Lower input delay measured; soak tests pass |
+| 4 | **LAN lobby and discovery on GNS**: beacon, lobby over the connection, map transfer on the bulk lane; Online button hidden | M | LAN play without ports 8086/8088 broadcast protocol |
+| 5 | **Direct IP**: join by IP:port screen (RU strings, 4K layout), host shows address | S | Internet game between two homes with one forwarded port |
+| 6 | **Desync reports**: dumps collected from all players, saved with replay, clear message | M | A forced desync produces a diffable report |
+| 7 | **Reconnect** by replay catch-up | L | A killed client rejoins a running 4-player game and stays in sync |
+| 8 | **Lobby/signalling server + ICE/TURN** (VPS, coturn) | L | Play without opening ports; needs the user to run a server |
+| 9 | **Clean-up**: old `Transport`/`udp` path and the LAN broadcast lobby deleted, one commit each, once nothing uses them | S | `git grep` shows no users |
+
+Phases 1-5 give a complete, playable LAN/direct-IP multiplayer; 6-7 make it resilient; 8 is optional comfort.
+
+## 6. Risks and open questions
+- **32-bit build of GNS and protobuf** (phase 0 decides; fallback: source build with bcrypt).
+- **Upstream churn** in `ConnectionManager`, `DisconnectManager`, `LANAPI`: hooks only; re-check open PRs before each phase.
+- **Determinism across CPUs**: not a transport problem, but the first real two-PC games will show it; the desync reports (phase 6) are the tool.
+- **Mods**: the transport doesn't care about data; the `Z2` tag already includes the mod.
+- **Russian/4K**: every new screen or message (direct IP, desync, reconnect) needs RU strings and a 4K check.
