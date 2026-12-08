@@ -494,6 +494,11 @@ private:
 	UnsignedInt										m_nextStateAnimLoopDuration;
 	Int														m_hexColor;
 	Int														m_whichAnimInCurState;						///< the index of the currently playing anim in cur state (if any)
+	// ZH2: smooth motion, turret angle and pitch blended between the last two logic frames
+	Real													m_zh2TurretPrev[MAX_TURRETS][2];
+	Real													m_zh2TurretCur[MAX_TURRETS][2];
+	UnsignedInt										m_zh2TurretFrame;
+	Bool													m_zh2TurretValid;
 	WeaponRecoilInfoVec						m_weaponRecoilInfoVec[WEAPONSLOT_COUNT];
 	Bool													m_needRecalcBoneParticleSystems;
 	Bool													m_fullyObscuredByShroud;

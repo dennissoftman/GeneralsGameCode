@@ -49,6 +49,7 @@
 #include "GameClient/FXList.h"
 #include "GameClient/Shadow.h"
 #include "GameLogic/GameLogic.h"		// for real-time frame
+#include "Common/FramePacer.h"		// ZH2: smooth motion
 #include "GameLogic/Object.h"
 #include "GameLogic/WeaponSet.h"
 #include "GameLogic/FPUControl.h"
@@ -1711,6 +1712,10 @@ const ModelConditionInfo* W3DModelDrawModuleData::findBestInfo(const ModelCondit
 W3DModelDraw::W3DModelDraw(Thing *thing, const ModuleData* moduleData) : DrawModule(thing, moduleData)
 {
 	int i;
+	for (i = 0; i < MAX_TURRETS; ++i)	// ZH2: smooth motion
+		m_zh2TurretPrev[i][0] = m_zh2TurretPrev[i][1] = m_zh2TurretCur[i][0] = m_zh2TurretCur[i][1] = 0.0f;
+	m_zh2TurretFrame = 0;
+	m_zh2TurretValid = FALSE;
 	m_animationMode = RenderObjClass::ANIM_MODE_LOOP;
 	m_hideHeadlights = true;
 	m_pauseAnimation = false;
@@ -2405,10 +2410,27 @@ void W3DModelDraw::stopClientParticleSystems()
 	DANGER WARNING READ ME
 	DANGER WARNING READ ME
 */
+// ZH2: smooth motion, the angle from a to b by t (the short way round)
+static Real zh2LerpAngle( Real a, Real b, Real t )
+{
+	Real d = b - a;
+	while (d > PI) d -= 2.0f * PI;
+	while (d < -PI) d += 2.0f * PI;
+	return a + d * t;
+}
+
 void W3DModelDraw::handleClientTurretPositioning()
 {
 	if (!m_curState || !(m_curState->m_validStuff & ModelConditionInfo::TURRETS_VALID))
 		return;
+
+	// ZH2: smooth motion. Turret angles change once per logic frame; draw them between the last two.
+	const UnsignedInt zh2Frame = TheGameLogic->getFrame();
+	const Bool zh2NewFrame = !m_zh2TurretValid || zh2Frame != m_zh2TurretFrame;
+	const Bool zh2Continues = m_zh2TurretValid && zh2Frame == m_zh2TurretFrame + 1;
+	const Real zh2Phase = TheFramePacer ? TheFramePacer->getLogicFramePhase() : 1.0f;
+	m_zh2TurretFrame = zh2Frame;
+	m_zh2TurretValid = TRUE;
 
 	for (int tslot = 0; tslot < MAX_TURRETS; ++tslot)
 	{
@@ -2423,6 +2445,21 @@ void W3DModelDraw::handleClientTurretPositioning()
 				const AIUpdateInterface* ai = obj->getAIUpdateInterface();
 				if (ai)
 					ai->getTurretRotAndPitch((WhichTurretType)tslot, &turretAngle, &turretPitch);
+			}
+
+			// ZH2: smooth motion
+			if (zh2NewFrame)
+			{
+				m_zh2TurretPrev[tslot][0] = zh2Continues ? m_zh2TurretCur[tslot][0] : turretAngle;
+				m_zh2TurretPrev[tslot][1] = zh2Continues ? m_zh2TurretCur[tslot][1] : turretPitch;
+			}
+			m_zh2TurretCur[tslot][0] = turretAngle;
+			m_zh2TurretCur[tslot][1] = turretPitch;
+			if (zh2Phase < 1.0f)
+			{
+				const Real t = zh2Phase < 0.0f ? 0.0f : zh2Phase;
+				turretAngle = zh2LerpAngle( m_zh2TurretPrev[tslot][0], turretAngle, t );
+				turretPitch = zh2LerpAngle( m_zh2TurretPrev[tslot][1], turretPitch, t );
 			}
 
 			// do turret, if any

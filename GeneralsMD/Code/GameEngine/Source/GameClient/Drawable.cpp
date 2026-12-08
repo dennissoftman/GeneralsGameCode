@@ -392,6 +392,10 @@ Drawable::Drawable( const ThingTemplate *thingTemplate, DrawableStatusBits statu
 
 	m_locoInfo = nullptr;
 	m_physicsXform = nullptr;
+	m_zh2PrevMtx.Make_Identity();	// ZH2: smooth motion
+	m_zh2CurMtx.Make_Identity();
+	m_zh2MtxFrame = 0;
+	m_zh2MtxValid = FALSE;
 
 	// sanity
 	if( TheGameClient == nullptr || thingTemplate == nullptr )
@@ -1358,6 +1362,49 @@ void Drawable::flashAsSelected( const RGBColor *color ) ///< drawable takes care
 
 		}
 	}
+}
+
+//-------------------------------------------------------------------------------------------------
+// ZH2: smooth motion at high refresh rates. A unit's transform changes once per logic frame, so at
+// 120 Hz each position was drawn 4 times and units moved in visible steps. Draw it between the last
+// two logic frames instead, by the frame phase (as the vehicle tilt above): at most one logic frame
+// behind. Logic is untouched, so it stays deterministic. A drawable that wasn't drawn last logic frame
+// (new, off screen, after a load or a cutscene skip) or that jumped (teleport, unloading) snaps.
+//-------------------------------------------------------------------------------------------------
+void Drawable::zh2SmoothTransform( const Matrix3D& logicMtx, Matrix3D& out )
+{
+	const Real SNAP_DISTANCE = 50.0f;	// per logic frame: faster than anything that moves
+
+	if (getObject() == nullptr || TheGameLogic == nullptr || TheFramePacer == nullptr)
+	{
+		out = logicMtx;	// client-only drawables move every render frame already
+		m_zh2MtxValid = FALSE;
+		return;
+	}
+	const UnsignedInt frame = TheGameLogic->getFrame();
+	if (!m_zh2MtxValid || frame != m_zh2MtxFrame)
+	{
+		const Bool next = m_zh2MtxValid && frame == m_zh2MtxFrame + 1;
+		m_zh2PrevMtx = next ? m_zh2CurMtx : logicMtx;
+		m_zh2CurMtx = logicMtx;
+		m_zh2MtxFrame = frame;
+		m_zh2MtxValid = TRUE;
+		const Vector3 step = m_zh2CurMtx.Get_Translation() - m_zh2PrevMtx.Get_Translation();
+		if (step.Length2() > SNAP_DISTANCE * SNAP_DISTANCE)
+			m_zh2PrevMtx = m_zh2CurMtx;
+	}
+	else
+	{
+		m_zh2CurMtx = logicMtx;	// moved again within the same logic frame (scripts, editor): follow it
+	}
+
+	const Real t = TheFramePacer->getLogicFramePhase();
+	if (t >= 1.0f || memcmp( &m_zh2PrevMtx, &m_zh2CurMtx, sizeof(Matrix3D) ) == 0)
+	{
+		out = logicMtx;
+		return;
+	}
+	Matrix3D::Lerp( m_zh2PrevMtx, m_zh2CurMtx, t < 0.0f ? 0.0f : t, out );
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -2633,7 +2680,8 @@ void Drawable::draw()
 #endif
 
 	// call the database defined draw action method
-	Matrix3D transformMtx = *getTransformMatrix();
+	Matrix3D transformMtx;
+	zh2SmoothTransform( *getTransformMatrix(), transformMtx );	// ZH2: smooth motion at high refresh rates
 	if (!isInstanceIdentity())
 	{
 #ifdef ALLOW_TEMPORARIES
