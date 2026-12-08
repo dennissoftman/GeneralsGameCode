@@ -318,6 +318,12 @@ Bool NetPacket::isFrameRepeat(NetCommandRef *msg) {
 	if (framemsg->getCommandCount() != 0) {
 		return FALSE;
 	}
+	// ZH2: a repeat is decoded as the previous command's player. The packet router relays frame info of
+	// several players in one packet, and their IDs and frames often line up, so without this check one
+	// player's frame info was read as another's and was lost until the 2 s resend (a 2 s freeze).
+	if (framemsg->getPlayerID() != lastmsg->getPlayerID()) {
+		return FALSE;
+	}
 	if (framemsg->getExecutionFrame() != (lastmsg->getExecutionFrame() + 1)) {
 		return FALSE;
 	}
@@ -335,6 +341,9 @@ Bool NetPacket::isAckRepeat(NetCommandRef *msg) {
 		return FALSE;
 	}
 	if (m_lastCommand->getCommand()->getNetCommandType() != msg->getCommand()->getNetCommandType()) {
+		return FALSE;
+	}
+	if (m_lastCommand->getCommand()->getPlayerID() != msg->getCommand()->getPlayerID()) {	// ZH2: as in isFrameRepeat, a repeat takes the previous player
 		return FALSE;
 	}
 	if (msg->getCommand()->getNetCommandType() == NETCOMMANDTYPE_ACKBOTH) {
