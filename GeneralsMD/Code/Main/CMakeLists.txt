@@ -26,12 +26,12 @@ file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/GeneratedVersion.h
 "
 )
 
-# Based on original binary values for these variables.
+# Based on original binary values for these variables. ZH2: version 2.0 (retail is 1.04).
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/BuildVersion.h
 "#pragma once
 
-#define VERSION_MAJOR 1
-#define VERSION_MINOR 4
+#define VERSION_MAJOR 2
+#define VERSION_MINOR 0
 #define VERSION_BUILDNUM 601
 "
 )
