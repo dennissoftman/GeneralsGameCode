@@ -36,7 +36,17 @@ Conflicts only happen in files that both sides change, so:
 - A **technical fallback** is fine when required data is missing, for example the hub falling back to the old menu when its `.wnd` isn't installed. Such a fallback is not a user setting.
 - For A/B testing or finding which change caused a bug, compare against the user's untouched `generalszh.exe` or an older build. Don't ship toggles for it.
 - **Prefer data to code:** INI, WND, CSF and maps belong in the mod archives (built by `ChallengeOps_mod\build.py` in the game folder), not in engine code.
-- Multiplayer and retail compatibility is not a goal of this fork, but where it costs nothing, don't break it.
+- Compatibility with vanilla (retail multiplayer, replays, saves, the retail exe) is not a goal of this fork; see `DEVELOPMENT.md` section 0. Where it costs nothing, don't break it, and try to keep third-party mods working.
+
+## 3a. Removing and modernising code
+
+ZH 2.0 may remove dead or deprecated code and replace old parts with modern ones (C++20, the standard library, modern Windows/Direct3D APIs, GameNetworkingSockets for multiplayer). That pulls against rule 2, so:
+
+- **Remove only what is really dead or truly replaced.** Show it: no callers (`git grep`), no INI/script/map reference, nothing a mod is known to use.
+- **Check upstream first.** If TheSuperHackers are removing or modernising the same code (`git log origin/main -- <path>`, their open PRs), wait for theirs or send ours upstream as a PR.
+- **Big replacements go behind a new seam,** not as edits sprinkled across upstream files. Example: the GameNetworkingSockets transport is a new module (`ZH2Net*` or similar) that the old transport interface calls into. Delete the old code in a separate commit once nothing uses it.
+- **One removal per commit** (`refactor:` or `chore:`), never mixed with feature work, so a merge conflict can be resolved by redoing or dropping just that commit.
+- Weigh the gain against the merge cost: a dead file nobody touches costs nothing to keep.
 
 ## 4. Commits
 

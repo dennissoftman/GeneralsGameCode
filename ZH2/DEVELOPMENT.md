@@ -2,6 +2,24 @@
 
 Everything a fresh session needs to keep working on "Zero Hour 2.0". Merge rules are in `FORK_GUIDELINES.md` (same folder); read both before you change anything.
 
+## 0. What ZH 2.0 is for
+
+ZH 2.0 is a new version of Zero Hour, not a patch that has to stay compatible with vanilla. The aim: a game that is fun, more realistic and modern to play in 2026, without breaking what already works.
+
+**Goals**
+- **Playability first.** Modern RTS comforts, many of them from C&C 3 / StarCraft 2: order queues, patrol, smarter targeting and movement, clear UI, readable feedback, high refresh rates and 4K.
+- **More realism and better feel**, where it makes the game more enjoyable: mechanics may be revised, added or removed (stealth and camo nets are being reworked). Balance follows from that; vanilla balance is not sacred.
+- **Single player worth replaying:** Spec Ops and the Nation Tour (draft, counters, spoils, enemy traits), a stronger skirmish AI, and later a **reworked original campaign**, possibly reworked generals too. Changes may break the vanilla campaign's balance or scripts in the meantime; that is accepted, since the campaign will be reworked.
+- **Modern multiplayer.** Plan: replace the old networking (GameSpy-era lobby, LAN broadcast, the raw UDP transport) with **Valve's GameNetworkingSockets** (reliable/unreliable messages, NAT traversal, encryption), and make the lockstep game desync-free and resilient. ZH2 logic already runs in every game and must stay deterministic.
+- **Mods should keep working where possible.** Mod compatibility is not guaranteed, but try to keep popular mods running (the Mods screen, `-mod`), and note what breaks (section 6).
+
+**Principles**
+- **Don't break anything:** every change is built, run through the match runner's determinism check where logic is touched, and played by the user before it counts as done.
+- **No compatibility with vanilla is required:** not retail multiplayer, replays, saves or the retail exe. Don't break it for no reason, but don't hold features back for it.
+- **Dead and deprecated code may go,** and old parts may be replaced by modern alternatives (C++20, standard library, modern Windows/Direct3D APIs, GameNetworkingSockets). It must really be unused or truly replaced, and each removal is its own commit. Upstream merges still matter, so weigh the conflict cost: see `FORK_GUIDELINES.md` section 2.
+- **Fun beats fidelity:** when "more realistic" and "more fun" disagree, fun wins.
+- **No off switches** for ZH 2.0 features; settings only for real preferences (section 2, `FORK_GUIDELINES.md` section 3).
+
 ## 1. Where things live
 
 | What | Where |
@@ -19,7 +37,8 @@ Everything a fresh session needs to keep working on "Zero Hour 2.0". Merge rules
 ## 2. The user and how they work
 
 - They play single player in **Russian** (`00RussianZH.big`, which puts a Russian `generals.csf` at the `Data\English` path), at **4K, 120 Hz**. They also use GenLauncher/GenTool.
-- **ZH 2.0 logic runs in every game, multiplayer included** (`zh2SmoothMovement()` / `zh2SmartTargeting()` are always true; the user doesn't want ZH 2.0 limited to single player). So ZH 2.0 is not compatible with retail in multiplayer, and LAN games only list hosts running the identical build and data (`ZH2NetworkTag.*`). ZH2 logic must be deterministic: no local-player, client, real-time or option state in game logic (use `TheGameLogic->getGameMode()`, not `TheCampaignManager`, which keeps a campaign from earlier games). Retail replays desync. The user plans to rework multiplayer to make it reliable and remove desyncs.
+- **ZH 2.0 logic runs in every game, multiplayer included** (`zh2SmoothMovement()` / `zh2SmartTargeting()` are always true; the user doesn't want ZH 2.0 limited to single player). So ZH 2.0 is not compatible with retail in multiplayer, and LAN games only list hosts running the identical build and data (`ZH2NetworkTag.*`). ZH2 logic must be deterministic: no local-player, client, real-time or option state in game logic (use `TheGameLogic->getGameMode()`, not `TheCampaignManager`, which keeps a campaign from earlier games). Retail replays desync. The user plans to rework multiplayer on Valve's GameNetworkingSockets to make it reliable and desync-free (section 0).
+- What they enjoy: counter-play and meaningful choices (the Nation Tour's counters, spoils and enemy traits), C&C 3 style conveniences, and polish ("sometimes I feel perfectionist"). Ask them to choose between concrete options, with a recommendation, before building larger features.
 - **Preview before replacing anything installed.** That means rendered UI previews (`CampaignHub_mod\preview.py`) and translations shown before they ship.
 - **Install only after the user approves, with the game closed.** Never overwrite the user's `generalszh.exe`: the test exe is `generalszh_test.exe`, and the previous one is kept as `generalszh_test.prev.exe`.
 - **Commit only when asked, locally; never push.**
@@ -142,6 +161,14 @@ Everything a fresh session needs to keep working on "Zero Hour 2.0". Merge rules
 The "story order" of the hub tabs is Generals China, GLA, USA, then Zero Hour USA, GLA, China.
 
 ## 6. Ideas and open items
+Roadmap toward 2.0 (direction, not a schedule; see section 0):
+- **Multiplayer on GameNetworkingSockets:** a new transport module behind the existing transport seam, then lobby/matchmaking, NAT traversal and reconnects. Desync hunting with the match runner's `--check` and `ZH2_CRC_DUMP`.
+- **Mechanics rework:** stealth and camo nets (in progress, 2026-12-08), then other vanilla mechanics that feel dated; C&C 3 style features where they help playability.
+- **Campaign rework,** possibly the generals too. Until then the vanilla campaign may break; that's accepted.
+- **Language switch** in Options (backlog item below).
+- **Clean-up:** dead and deprecated code out, modern replacements in (`FORK_GUIDELINES.md` section 3a).
+
+Open items:
 - Playtested 2026-12-08 and fine: Nation Tour (draft, counters, spoils), skirmish AI attack routes and attack-move fronts, Shift queue with hijackers, patrol, the hotkeys list, queued building placement (Ctrl snaps the rotation to 45 degrees, an upstream feature). Open bug: a USA pilot was seen shooting his own side's driverless (sniped) tank in a GLA campaign mission; cause not found yet.
 - `ChallengeMenu.cpp` hard-codes 12 general slots, and the enemy is found by persona BioName, so every enemy must also be a player persona.
 - Possible clean-up: move the Nation Tour UI out of `ChallengeMenu.cpp` into its own file.
