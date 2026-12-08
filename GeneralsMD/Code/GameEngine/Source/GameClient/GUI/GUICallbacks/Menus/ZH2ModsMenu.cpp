@@ -191,7 +191,20 @@ void zh2ModsSetupMainMenu( GameWindow *parent )
 		options->winGetPosition( &ox, &oy );
 		exitButton->winGetPosition( &ex, &ey );
 		credits->winGetSize( &w, &h );
-		const Int row = cy - oy;
+		// one row: from the nearest button above Credits in its column. Not from Options: mods such as Rise of
+		// the Reds and Project Raptor have a World Builder button between them, which made the row two rows
+		// tall and left an empty row between Mods and Credits.
+		Int aboveY = oy;
+		for (GameWindow *sib = credits->winGetParent()->winGetChild(); sib; sib = sib->winGetNext())
+		{
+			Int sx, sy;
+			if (sib == credits || !(sib->winGetStyle() & GWS_PUSH_BUTTON))
+				continue;
+			sib->winGetPosition( &sx, &sy );
+			if (sy < cy && sy > aboveY && abs( sx - cx ) <= w / 4)
+				aboveY = sy;
+		}
+		const Int row = cy - aboveY;
 		if (row <= 0 || ey <= cy)
 			return;	// not the retail layout
 

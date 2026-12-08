@@ -2236,7 +2236,11 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	if (TheNetwork == nullptr && !(TheRecorder && TheRecorder->isPlaybackMode()))
 		beginSinglePlayerGameSpeed(isChallengeCampaign, m_gameMode == GAME_SINGLE_PLAYER && currentCampaign && !isChallengeCampaign);
 	else
+	{
 		endChallengeGameSpeed();
+		if (TheNetwork != nullptr)
+			beginNetworkGameRender();	// ZH2: not uncapped (700+ FPS in LAN games)
+	}
 	zh2ResetAIDebts();	// ZH2
 	zh2ResetAIKnowledge();	// ZH2
 	zh2ResetOrderQueues();	// ZH2: Shift+click order queue
