@@ -3016,7 +3016,14 @@ void DX8Wrapper::Set_Light_Environment(LightEnvironmentClass* light_env)
 	if (light_env)
 	{
 		int light_count = light_env->Get_Light_Count();
-		unsigned int color=Convert_Color(light_env->Get_Equivalent_Ambient(),0.0f);
+		// ZH2: clamp the ambient to 0..1 before packing it. The disabled/EMP tint (and other dark tints)
+		// subtract from it, and a negative component packed unclamped wrapped to 255: units under
+		// EMP or without power turned bright yellow on dark maps instead of dark grey.
+		Vector3 ambient=light_env->Get_Equivalent_Ambient();
+		ambient.X=WWMath::Clamp(ambient.X,0.0f,1.0f);
+		ambient.Y=WWMath::Clamp(ambient.Y,0.0f,1.0f);
+		ambient.Z=WWMath::Clamp(ambient.Z,0.0f,1.0f);
+		unsigned int color=Convert_Color(ambient,0.0f);
 		if (RenderStates[D3DRS_AMBIENT]!=color)
 		{
 			Set_DX8_Render_State(D3DRS_AMBIENT,color);
