@@ -217,6 +217,7 @@ Bool ConvertToHijackedVehicleCrateCollide::executeCrateBehavior( Object *other )
 	if( hijackerUpdate )
 	{
 		hijackerUpdate->setTargetObject( other );
+		hijackerUpdate->zh2KeepOwnGuard( ai );	// ZH2: guards again when the vehicle is wrecked
 		hijackerUpdate->setIsInVehicle( TRUE );
 		hijackerUpdate->setUpdate( TRUE );
 

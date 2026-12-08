@@ -5,6 +5,7 @@
 
 #include <deque>
 #include <map>
+#include <set>
 
 #include "Common/BuildAssistant.h"
 #include "Common/Player.h"
@@ -65,6 +66,8 @@ struct UnitQueue
 
 // Ordered by ObjectID: the same order on every machine.
 std::map<ObjectID, UnitQueue> s_queues;
+std::set<ObjectID> s_hijackedVehicles;			///< driven by a hijacker: keep the queue when it dies
+std::map<ObjectID, UnitQueue> s_wreckQueues;	///< queues of hijacked vehicles that died, by vehicle
 Bool s_queueNext[MAX_PLAYER_COUNT];
 Bool s_patrolNext[MAX_PLAYER_COUNT];
 UnsignedInt s_nextSerial = 1;
@@ -788,6 +791,14 @@ void zh2UpdateOrderQueues()
 	{
 		Object *obj = TheGameLogic->findObjectByID(it->first);
 		UnitQueue &q = it->second;
+		if ((!obj || obj->isEffectivelyDead()) && s_hijackedVehicles.count(it->first))
+		{
+			// The hijacker will want these orders when it gets out (zh2InheritOrderQueue).
+			s_wreckQueues[it->first] = q;
+			s_hijackedVehicles.erase(it->first);
+			it = s_queues.erase(it);
+			continue;
+		}
 		if (!obj || obj->isEffectivelyDead() || obj->getAI() == nullptr
 			|| (q.hasCurrent && obj->getControllingPlayer() != ThePlayerList->getNthPlayer(q.current.playerIndex))
 			|| (!q.hasCurrent && !q.pending.empty() && obj->getControllingPlayer() != ThePlayerList->getNthPlayer(q.pending.front().playerIndex))
@@ -861,6 +872,8 @@ void zh2UpdateOrderQueues()
 void zh2ResetOrderQueues()
 {
 	s_queues.clear();
+	s_hijackedVehicles.clear();
+	s_wreckQueues.clear();
 	s_playerRepairs.clear();
 	for (Int i = 0; i < MAX_PLAYER_COUNT; ++i)
 	{
@@ -868,6 +881,42 @@ void zh2ResetOrderQueues()
 		s_patrolNext[i] = FALSE;
 	}
 	s_nextSerial = 1;
+}
+
+// ------------------------------------------------------------------------------------------------
+void zh2NoteHijackedVehicle(ObjectID vehicle)
+{
+	s_hijackedVehicles.insert(vehicle);
+}
+
+// ------------------------------------------------------------------------------------------------
+Bool zh2InheritOrderQueue(Object *heir, ObjectID vehicle)
+{
+	s_hijackedVehicles.erase(vehicle);
+	UnitQueue q;
+	std::map<ObjectID, UnitQueue>::iterator it = s_queues.find(vehicle);
+	if (it != s_queues.end())
+	{
+		q = it->second;
+		s_queues.erase(it);
+	}
+	else
+	{
+		it = s_wreckQueues.find(vehicle);
+		if (it == s_wreckQueues.end())
+			return FALSE;
+		q = it->second;
+		s_wreckQueues.erase(it);
+	}
+	if (q.hasCurrent && !isBuildOrder(q.current.type))
+		q.pending.push_front(q.current);
+	q.hasCurrent = FALSE;
+	q.buildPhase = BUILD_NONE;
+	q.patrolNotBefore = 0;
+	if (q.pending.empty() && q.patrol.empty())
+		return FALSE;
+	s_queues[heir->getID()] = q;
+	return TRUE;
 }
 
 // ------------------------------------------------------------------------------------------------

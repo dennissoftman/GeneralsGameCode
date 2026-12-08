@@ -47,6 +47,8 @@
 #include "GameLogic/Module/EjectPilotDie.h"
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/ExperienceTracker.h"
+#include "GameLogic/AIStateMachine.h"
+#include "GameLogic/ZH2OrderQueue.h"
 
 //-------------------------------------------------------------------------------------------------
 //-------------------------------------------------------------------------------------------------
@@ -57,7 +59,33 @@ HijackerUpdate::HijackerUpdate( Thing *thing, const ModuleData *moduleData ) : U
 	setIsInVehicle( FALSE );
 	m_wasTargetAirborne = false;
 	m_ejectPos.zero();
+	m_zh2GuardType = GUARDTARGET_NONE;
+	m_zh2GuardMode = GUARDMODE_NORMAL;
+	m_zh2GuardPos.zero();
+	m_zh2GuardObject = INVALID_ID;
+	m_zh2GuardArea = nullptr;
+	m_zh2OwnGuardType = GUARDTARGET_NONE;
+	m_zh2OwnGuardMode = GUARDMODE_NORMAL;
+	m_zh2OwnGuardPos.zero();
+	m_zh2OwnGuardObject = INVALID_ID;
+	m_zh2OwnGuardArea = nullptr;
 //	m_ejectPilotDMI = nullptr;
+}
+
+//-------------------------------------------------------------------------------------------------
+// ZH2: called as the hijacker jumps into a vehicle, before it is set idle. A guard order still
+// running (the guard state clears its target type when it ends) is kept for when it gets out.
+//-------------------------------------------------------------------------------------------------
+void HijackerUpdate::zh2KeepOwnGuard( const AIUpdateInterface *ai )
+{
+	m_zh2OwnGuardType = GUARDTARGET_NONE;
+	if (ai == nullptr || ai->getGuardTargetType() == GUARDTARGET_NONE)
+		return;
+	m_zh2OwnGuardType = ai->getGuardTargetType();
+	m_zh2OwnGuardMode = ai->getGuardMode();
+	m_zh2OwnGuardPos = *ai->getGuardLocation();
+	m_zh2OwnGuardObject = ai->getGuardObject();
+	m_zh2OwnGuardArea = ai->getAreaToGuard();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -88,6 +116,22 @@ UpdateSleepTime HijackerUpdate::update()
 		{
 			// @todo I think we should test for ! IsEffectivelyDead() as well, here
 			obj->setPosition( target->getPosition() );
+
+			// ZH2: remember the vehicle's orders, the hijacker keeps them if it gets wrecked.
+			if (!target->isEffectivelyDead())
+			{
+				zh2NoteHijackedVehicle( target->getID() );
+				m_zh2GuardType = GUARDTARGET_NONE;
+				const AIUpdateInterface *targetAI = target->getAI();
+				if (targetAI && (targetAI->getAIStateType() == AI_GUARD || targetAI->getAIStateType() == AI_GUARD_RETALIATE))
+				{
+					m_zh2GuardType = targetAI->getGuardTargetType();
+					m_zh2GuardMode = targetAI->getGuardMode();
+					m_zh2GuardPos = *targetAI->getGuardLocation();
+					m_zh2GuardObject = targetAI->getGuardObject();
+					m_zh2GuardArea = targetAI->getAreaToGuard();
+				}
+			}
 			m_wasTargetAirborne = target->isSignificantlyAboveTerrain();
 			m_ejectPos = *target->getPosition();
 
@@ -123,6 +167,26 @@ UpdateSleepTime HijackerUpdate::update()
 				if ( ai )
 				{
 					ai->aiIdle( CMD_FROM_AI );
+
+					// ZH2: go on with what the vehicle was ordered to do (its queue, or guard), else
+					// with the hijacker's own guard order from before it jumped in.
+					if (!m_wasTargetAirborne && !zh2InheritOrderQueue( obj, m_targetID ))
+					{
+						const Bool vehicleGuard = m_zh2GuardType != GUARDTARGET_NONE;
+						const Int type = vehicleGuard ? m_zh2GuardType : m_zh2OwnGuardType;
+						const GuardMode mode = (GuardMode)(vehicleGuard ? m_zh2GuardMode : m_zh2OwnGuardMode);
+						const Coord3D pos = vehicleGuard ? m_zh2GuardPos : m_zh2OwnGuardPos;
+						Object *guarded = TheGameLogic->findObjectByID( vehicleGuard ? m_zh2GuardObject : m_zh2OwnGuardObject );
+						const PolygonTrigger *area = vehicleGuard ? m_zh2GuardArea : m_zh2OwnGuardArea;
+						if (type == GUARDTARGET_LOCATION)
+							ai->aiGuardPosition( &pos, mode, CMD_FROM_PLAYER );
+						else if (type == GUARDTARGET_OBJECT && guarded && !guarded->isEffectivelyDead())
+							ai->aiGuardObject( guarded, mode, CMD_FROM_PLAYER );
+						else if (type == GUARDTARGET_AREA && area)
+							ai->aiGuardArea( area, mode, CMD_FROM_PLAYER );
+					}
+					m_zh2GuardType = GUARDTARGET_NONE;
+					m_zh2OwnGuardType = GUARDTARGET_NONE;
 				}
 
 				if (m_wasTargetAirborne)
@@ -215,13 +279,14 @@ void HijackerUpdate::crc( Xfer *xfer )
 // ------------------------------------------------------------------------------------------------
 /** Xfer method
 	* Version Info:
-	* 1: Initial version */
+	* 1: Initial version
+	* 2: ZH2: the hijacker's own guard order */
 // ------------------------------------------------------------------------------------------------
 void HijackerUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -242,6 +307,16 @@ void HijackerUpdate::xfer( Xfer *xfer )
 
 	// was target airborne
 	xfer->xferBool( &m_wasTargetAirborne );
+
+	if (version >= 2)
+	{
+		xfer->xferInt( &m_zh2OwnGuardType );
+		xfer->xferInt( &m_zh2OwnGuardMode );
+		xfer->xferCoord3D( &m_zh2OwnGuardPos );
+		xfer->xferObjectID( &m_zh2OwnGuardObject );
+		if (xfer->getXferMode() == XFER_LOAD && m_zh2OwnGuardType == GUARDTARGET_AREA)
+			m_zh2OwnGuardType = GUARDTARGET_NONE;	// the area isn't saved
+	}
 
 }
 

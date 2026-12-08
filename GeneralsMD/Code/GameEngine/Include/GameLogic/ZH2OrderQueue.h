@@ -46,6 +46,14 @@ void zh2CopyMessageArgs(const GameMessage *from, GameMessage *to);
 /// New game / game loaded: forget all queues.
 void zh2ResetOrderQueues();
 
+/// A hijacker drives this vehicle (called while it does): if the vehicle dies, its queue is kept
+/// for the hijacker.
+void zh2NoteHijackedVehicle(ObjectID vehicle);
+
+/// The hijacker got out of a wrecked vehicle: it takes over the vehicle's queued orders and patrol
+/// (the order under way starts again). FALSE when the vehicle had none.
+Bool zh2InheritOrderQueue(Object *heir, ObjectID vehicle);
+
 /// Runs a stored order through GameLogic's own handler for that message (a friend of GameLogic).
 class ZH2OrderQueueDispatch
 {

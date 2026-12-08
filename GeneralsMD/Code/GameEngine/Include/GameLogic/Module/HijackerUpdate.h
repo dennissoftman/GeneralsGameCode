@@ -76,6 +76,7 @@ public:
 	Object* getTargetObject() const;
 	void setUpdate(Bool u ) {m_update = u;}
 	void setIsInVehicle(Bool i ) {m_isInVehicle = i;}
+	void zh2KeepOwnGuard( const class AIUpdateInterface *ai );	///< ZH2: the hijacker's guard order when it jumps in
 
 private:
 
@@ -84,6 +85,21 @@ private:
 	Bool     m_update;
 	Bool		 m_isInVehicle;
 	Bool		 m_wasTargetAirborne;
+
+	// ZH2: the hijacker's own guard order (it guards, hijacks what comes by, and goes on guarding when
+	// the vehicle is wrecked). Saved.
+	Int			 m_zh2OwnGuardType;			///< GuardTargetType
+	Int			 m_zh2OwnGuardMode;
+	Coord3D	 m_zh2OwnGuardPos;
+	ObjectID m_zh2OwnGuardObject;
+	const class PolygonTrigger *m_zh2OwnGuardArea;	///< not saved
+	// ZH2: the vehicle's guard order, kept while driving so the hijacker goes on guarding when the
+	// vehicle is wrecked. Not saved: it is read again every frame from the vehicle.
+	Int			 m_zh2GuardType;				///< GuardTargetType
+	Int			 m_zh2GuardMode;				///< GuardMode
+	Coord3D	 m_zh2GuardPos;
+	ObjectID m_zh2GuardObject;
+	const class PolygonTrigger *m_zh2GuardArea;
 
 //	DieModuleInterface *m_ejectPilotDMI; // point to ejectpilotdiemodule
 																			 // of target vehicle if it has one
