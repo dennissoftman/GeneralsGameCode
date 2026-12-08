@@ -37,6 +37,28 @@ Bool StealthUpdate::zh2AnyoneDetects() const
 }
 
 // ------------------------------------------------------------------------------------------------
+// an enemy has found this building (for good, or for now with ZH2RehideTime): own heat overlay
+Bool StealthUpdate::zh2FoundByEnemy() const
+{
+	if (m_zh2FoundMask != 0)
+		return TRUE;
+	if (getStealthUpdateModuleData()->m_zh2RehideFrames == 0)
+		return FALSE;
+	const UnsignedInt now = TheGameLogic->getFrame();
+	for (Int i = 0; i < MAX_PLAYER_COUNT; ++i)
+		if (m_zh2SeenUntil[i] > now)
+			return TRUE;
+	return FALSE;
+}
+
+// ------------------------------------------------------------------------------------------------
+Real StealthUpdate::zh2CreepSpeed() const
+{
+	const Real speed = getStealthUpdateModuleData()->m_zh2CreepSpeed;
+	return speed >= 0.0f ? speed : ZH2_CREEP_SPEED;
+}
+
+// ------------------------------------------------------------------------------------------------
 // The finder's player and its allies see this object: buildings for good, units for 'frames'.
 void StealthUpdate::zh2MarkSeenBy( const Player *finder, UnsignedInt frames )
 {
@@ -49,7 +71,10 @@ void StealthUpdate::zh2MarkSeenBy( const Player *finder, UnsignedInt frames )
 	}
 	Object *self = getObject();
 	const UnsignedInt now = TheGameLogic->getFrame();
-	const Bool building = self->isKindOf(KINDOF_STRUCTURE);
+	const UnsignedInt rehide = getStealthUpdateModuleData()->m_zh2RehideFrames;
+	const Bool building = self->isKindOf(KINDOF_STRUCTURE) && rehide == 0;	// found for good
+	if (self->isKindOf(KINDOF_STRUCTURE) && frames < rehide)
+		frames = rehide;
 	const Bool newly = !zh2DetectedBy(finder->getPlayerIndex());
 	const Team *finderTeam = finder->getDefaultTeam();
 	for (Int i = 0; i < ThePlayerList->getPlayerCount(); ++i)
@@ -107,12 +132,14 @@ void StealthUpdate::zh2Update()
 		return;	// garrisoned units: detectors only (retail)
 
 	const Bool building = self->isKindOf(KINDOF_STRUCTURE);
+	const Bool forGood = building && getStealthUpdateModuleData()->m_zh2RehideFrames == 0;
+	const Real ownRange = getStealthUpdateModuleData()->m_zh2SpotRange;
 	PartitionFilterRelationship filterTeam(self, PartitionFilterRelationship::ALLOW_ENEMIES);
 	PartitionFilterAlive filterAlive;
 	PartitionFilterSameMapStatus filterMap(self);
 	PartitionFilter *filters[] = { &filterTeam, &filterAlive, &filterMap, nullptr };
 	SimpleObjectIterator *iter = ThePartitionManager->iterateObjectsInRange(self,
-		building ? ZH2_SPOT_BUILDING_RANGE : ZH2_SPOT_UNIT_RANGE, FROM_BOUNDINGSPHERE_2D, filters);
+		ownRange > 0.0f ? ownRange : (building ? ZH2_SPOT_BUILDING_RANGE : ZH2_SPOT_UNIT_RANGE), FROM_BOUNDINGSPHERE_2D, filters);
 	MemoryPoolObjectHolder hold(iter);
 	for (Object *them = iter->first(); them; them = iter->next())
 	{
@@ -128,8 +155,8 @@ void StealthUpdate::zh2Update()
 		const Player *p = them->getControllingPlayer();
 		if (p == nullptr || !p->isPlayerActive())
 			continue;
-		if (building && zh2DetectedBy(p->getPlayerIndex()))
-			continue;
+		if (forGood && zh2DetectedBy(p->getPlayerIndex()))
+			continue;	// a building that hides again is spotted again (keeps it found while they stay)
 		zh2MarkSeenBy(p, ZH2_SPOT_SEEN_FRAMES);
 	}
 }
@@ -184,7 +211,8 @@ Real zh2StealthSpeedFactor( const Object *obj )
 		return 1.0f;
 	if (obj->isKindOf(KINDOF_STRUCTURE) || obj->isKindOf(KINDOF_AIRCRAFT) || obj->isKindOf(KINDOF_PROJECTILE) || obj->isKindOf(KINDOF_MINE))
 		return 1.0f;
-	return ZH2_CREEP_SPEED;
+	const StealthUpdate *stealth = obj->getStealth();
+	return stealth ? stealth->zh2CreepSpeed() : ZH2_CREEP_SPEED;
 }
 
 // ------------------------------------------------------------------------------------------------

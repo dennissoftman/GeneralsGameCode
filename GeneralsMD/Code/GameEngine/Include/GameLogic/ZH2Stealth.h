@@ -10,6 +10,9 @@
 //   ZH2_SPOT_BUILDING_RANGE (ground eyes only; aircraft don't). Detector units keep their own range.
 // - a hidden object that fires is seen by the player it shoots at; one that is hit is seen by the attacker.
 // - a hidden ground unit nobody sees moves at ZH2_CREEP_SPEED of its speed.
+// - per object, StealthUpdate can change that (the Stealth General's objects do):
+//   ZH2CreepSpeed (percent), ZH2SpotRange (replaces 60 / 150), ZH2RehideTime (a found building is not
+//   found for good: it hides again from a player this long after that player last spotted or hit it).
 // - a hidden enemy unit in an area the local player sees is drawn as a faint shimmer (client only).
 #pragma once
 
@@ -27,7 +30,7 @@ enum
 };
 #define ZH2_SPOT_UNIT_RANGE			60.0f		// from edge to edge
 #define ZH2_SPOT_BUILDING_RANGE	150.0f
-#define ZH2_CREEP_SPEED					0.6f
+#define ZH2_CREEP_SPEED					0.7f
 
 // TRUE when 'viewer' sees through obj's stealth (also TRUE when obj isn't hidden at all, or the viewer is an
 // observer). viewer null: the retail global answer (OBJECT_STATUS_DETECTED).

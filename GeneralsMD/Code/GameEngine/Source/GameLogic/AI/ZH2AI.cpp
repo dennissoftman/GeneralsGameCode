@@ -53,6 +53,7 @@
 #include "GameClient/ControlBar.h"
 #include "GameLogic/Module/SpecialAbilityUpdate.h"
 #include "GameLogic/ZH2Stealth.h"
+#include "GameLogic/ZH2AIStealth.h"
 
 static const Script *s_executingScript = nullptr;
 static UnsignedInt s_aiDebt[MAX_PLAYER_COUNT];
@@ -603,6 +604,7 @@ void zh2UpdateAIKnowledge()
 	zh2UpdateAICaptures();
 	zh2UpdateAIRetreats();
 	zh2UpdateAIAttacks();
+	zh2UpdateAIStealth();
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -724,6 +726,7 @@ void zh2ResetAIKnowledge()
 	zh2ResetAIRetreats();
 	zh2ResetAICounters();
 	zh2ResetAIAttacks();
+	zh2ResetAIStealth();
 	zh2ResetMapAnalysis();
 	zh2AddMissingSkirmishAreas();
 	delete s_queued;
