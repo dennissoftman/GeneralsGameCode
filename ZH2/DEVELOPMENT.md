@@ -54,7 +54,7 @@ ZH 2.0 is a new version of Zero Hour, not a patch that has to stay compatible wi
 - Since 2026-12-04 the build is modern MSVC (C++20, SSE2 floating point), not VC6. Header changes rebuild what includes them (`deps = msvc`), so no manual `.obj` clean-up. ZH2 code may use modern C++; keep upstream files as they are.
 - Its floating-point results differ from VC6 and retail: replays and LAN games only work between the same build (the `Z2=` tag already enforces that). Checked: 6 matches with `--check`, every replay matched; speed the same as VC6 headless (68 s vs 72 s).
 - Install: copy the exe to `<game>\generalszh_test.exe` (back up the old one to `generalszh_test.prev.exe` first), then compare hashes.
-- Version is **2.0** (`VERSION_MAJOR`/`MINOR` in `GeneralsMD/Code/Main/CMakeLists.txt`; retail is 1.04). The csf formats print `%02d`, so `ChallengeOps_mod/build.py` `VERSION_FIXES` changes them to `%d.%d` in EN and RU, giving "Version 2.0" in the window title and menus.
+- Version is **2.0** (`VERSION_MAJOR`/`MINOR` in `GeneralsMD/Code/Main/CMakeLists.txt`; retail is 1.04). The window title and menus show it as "Version 2.00" (the csf formats print `%d.%02d`; the user is fine with that).
 - The exe is linked `/LARGEADDRESSAWARE` (since 2026-12-08, `GeneralsMD/Code/Main/CMakeLists.txt`): 4 GB of address space on 64-bit Windows instead of 2 GB. Check an exe with the PE header's Characteristics bit 0x20. A finished exe can also get the bit with `editbin /LARGEADDRESSAWARE` (that's how the first LAA test exe was made, from the `2a282796` build).
 - **The exe must run from the game folder.** Run from the build dir, it crashes in `INI::loadFileDirectory`.
 
