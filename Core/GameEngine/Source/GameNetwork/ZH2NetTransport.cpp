@@ -8,6 +8,7 @@
 #include "GameNetwork/ZH2NetTransport.h"
 
 #include "GameNetwork/NetworkDefs.h"
+#include "GameNetwork/Transport.h"
 #include "GameNetwork/udp.h"
 #include "GameNetwork/ZH2Net.h"
 
@@ -19,6 +20,8 @@
 #include <algorithm>
 #include <deque>
 #include <vector>
+
+ZH2NetCounters g_zh2NetCounters;
 
 #if defined(ZH2_HAS_GNS)
 
@@ -227,6 +230,11 @@ void zh2NetTransportUseGns( Transport *transport )
 		s_gnsTransports.push_back( transport );
 }
 
+Bool zh2NetTransportOnGns( Transport *transport )
+{
+	return s_active.open && s_active.owner == transport;
+}
+
 void zh2NetTransportForget( Transport *transport )
 {
 	zh2NetTransportClose( transport );
@@ -300,10 +308,15 @@ Int zh2NetTransportWrite( Transport *transport, UDP &udp, const unsigned char *m
 	if (peer->connected && peer->conn != k_HSteamNetConnection_Invalid)
 	{
 		const EResult r = SteamNetworkingSockets()->SendMessageToConnection( peer->conn, m.data(), (uint32)m.size(), SEND_FLAGS, nullptr );
+		if (r != k_EResultOK)
+			++g_zh2NetCounters.sendFailed;
 		return r == k_EResultOK ? (Int)len : -1;
 	}
 	if (peer->pending.size() >= MAX_PENDING)
-		peer->pending.pop_front();	// like a lost UDP packet: the game resends what matters
+	{
+		peer->pending.pop_front();
+		++g_zh2NetCounters.sendFailed;
+	}	// like a lost UDP packet: the game resends what matters
 	peer->pending.push_back( std::move( m ) );
 	return (Int)len;
 }
@@ -318,6 +331,22 @@ Int zh2NetTransportRead( Transport *transport, UDP &udp, unsigned char *msg, Uns
 		pump();
 	if (s_active.inbox.empty())
 		return 0;
+	// Transport drops a message it has no free slot for (fine for UDP, where the game resends after
+	// 2 s); GNS keeps it for the next read instead
+	Bool room = FALSE;
+	for (const TransportMessage &slot : transport->m_inBuffer)
+	{
+		if (slot.length <= 0)
+		{
+			room = TRUE;
+			break;
+		}
+	}
+	if (!room)
+	{
+		++g_zh2NetCounters.inboxFull;
+		return 0;
+	}
 	Received r = std::move( s_active.inbox.front() );
 	s_active.inbox.pop_front();
 	const UnsignedInt size = std::min( (UnsignedInt)r.data.size(), len );
@@ -333,6 +362,20 @@ void zh2NetTransportClose( Transport *transport )
 {
 	if (s_active.open && s_active.owner == transport)
 		closeActive();
+}
+
+Int zh2NetTransportMaxPing()
+{
+	Int worst = -1;
+	if (!s_active.open)
+		return worst;
+	for (const Peer &p : s_active.peers)
+	{
+		SteamNetConnectionRealTimeStatus_t rt;
+		if (p.connected && SteamNetworkingSockets()->GetConnectionRealTimeStatus( p.conn, &rt, 0, nullptr ) == k_EResultOK)
+			worst = std::max( worst, rt.m_nPing );
+	}
+	return worst;
 }
 
 AsciiString zh2NetTransportStatus()
@@ -376,11 +419,13 @@ AsciiString zh2NetTransportStatus()
 #else // no GameNetworkingSockets: plain UDP
 
 void zh2NetTransportUseGns( Transport * ) {}
+Bool zh2NetTransportOnGns( Transport * ) { return FALSE; }
 void zh2NetTransportForget( Transport * ) {}
 Int zh2NetTransportBind( Transport *, UDP &udp, UnsignedInt ip, UnsignedShort port ) { return udp.Bind( ip, port ); }
 Int zh2NetTransportWrite( Transport *, UDP &udp, const unsigned char *msg, UnsignedInt len, UnsignedInt ip, UnsignedShort port ) { return udp.Write( msg, len, ip, port ); }
 Int zh2NetTransportRead( Transport *, UDP &udp, unsigned char *msg, UnsignedInt len, sockaddr_in *from ) { return udp.Read( msg, len, from ); }
 void zh2NetTransportClose( Transport * ) {}
+Int zh2NetTransportMaxPing() { return -1; }
 AsciiString zh2NetTransportStatus() { return "UDP"; }
 
 #endif

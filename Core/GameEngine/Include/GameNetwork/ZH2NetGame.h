@@ -14,7 +14,8 @@
 **	frames). Keys: map, humans (2-8), me, ai, seed, cash, minutes, baseport, replay (copy of this
 **	instance's replay), lag/loss/jitter (GNS fake lag in ms, loss in percent, jitter mean in ms, both
 **	directions), desync (a frame: the last player draws one extra random number then, to test that a
-**	desync is caught).
+**	desync is caught), trace (a file: one line a second with the run-ahead, the latency the host
+**	measured, stalls and ping).
 **	Prints one "zh2netgame:" result line (frames, wall time, run-ahead, stalls, traffic) and the same as
 **	one "zh2netgame-json:" line. ZH2_mod
 et_runner.py runs these games in batches.
@@ -33,6 +34,9 @@ Bool zh2NetGameRequested();
 
 /// Runs the game (after TheGameEngine->init) and returns the process exit code.
 Int zh2RunNetGame();
+
+/// ConnectionManager::updateRunAhead tells the -zh2netgame trace the latency it measured and the run-ahead it chose.
+void zh2NetGameNoteRunAhead( Real latencySeconds, Int runAhead );
 
 /// The game info of the running -zh2netgame match, else null (GameLogic uses it instead of TheLAN's).
 GameInfo *zh2NetGameInfo();

@@ -54,6 +54,7 @@ namespace
 		Real lossPercent = 0.0f;
 		Int jitterMs = 0;
 		UnsignedInt desyncFrame = 0;
+		AsciiString trace;
 	};
 
 	/// A plain game info (LANGameInfo needs TheLAN). All players are on 127.0.0.1 (GNS can't reach
@@ -67,6 +68,8 @@ namespace
 	};
 
 	Bool s_requested = FALSE;
+	Real s_noteLatency = 0.0f;	// what the packet router measured last (seconds), see zh2NetGameNoteRunAhead
+	Int s_noteRunAhead = 0;
 	AsciiString s_specText;
 	NetTestGameInfo *s_game = nullptr;
 
@@ -110,6 +113,7 @@ namespace
 			else if (key.compareNoCase( "lag" ) == 0) spec.lagMs = atoi( value.str() );
 			else if (key.compareNoCase( "loss" ) == 0) spec.lossPercent = (Real)atof( value.str() );
 			else if (key.compareNoCase( "jitter" ) == 0) spec.jitterMs = atoi( value.str() );
+			else if (key.compareNoCase( "trace" ) == 0) spec.trace = value;
 			else if (key.compareNoCase( "desync" ) == 0) spec.desyncFrame = (UnsignedInt)atoi( value.str() );
 			else if (key.compareNoCase( "ai" ) == 0)
 			{
@@ -258,6 +262,12 @@ Bool zh2NetGameRequested()
 	return s_requested;
 }
 
+void zh2NetGameNoteRunAhead( Real latencySeconds, Int runAhead )
+{
+	s_noteLatency = latencySeconds;
+	s_noteRunAhead = runAhead;
+}
+
 GameInfo *zh2NetGameInfo()
 {
 	return s_game;
@@ -330,6 +340,13 @@ Int zh2RunNetGame()
 	Real inBytes = 0, outBytes = 0;
 	AsciiString transportStatus;
 	UnsignedInt lastRunAhead = 0;
+	// trace=: one line a second: time, frame, run-ahead in use, the router's measured latency and the
+	// run-ahead it chose from it, stalled ms in that second, highest GNS ping
+	FILE *trace = spec.trace.isNotEmpty() ? fopen( spec.trace.str(), "w" ) : nullptr;
+	DWORD nextTrace = 0;
+	DWORD stallAtTrace = 0;
+	if (trace)
+		fprintf( trace, "sec frame runAhead fps routerLatencyMs routerRunAhead stallMs pingMs resends inboxFull sendFailed\n" );
 	for (;;)
 	{
 		passMessagesOn( updates >= 2 );
@@ -375,6 +392,14 @@ Int zh2RunNetGame()
 		if (gameStart == 0)
 			gameStart = now;
 		maxRunAhead = std::max( maxRunAhead, TheNetwork->getRunAhead() );
+		if (trace && now >= gameStart + nextTrace)
+		{
+			fprintf( trace, "%u %u %u %u %.0f %d %u %d %u %u %u\n", nextTrace / 1000, TheGameLogic->getFrame(), TheNetwork->getRunAhead(),
+				TheNetwork->getFrameRate(), s_noteLatency * 1000.0f, s_noteRunAhead, stallMs - stallAtTrace, zh2NetTransportMaxPing(),
+				g_zh2NetCounters.resends, g_zh2NetCounters.inboxFull, g_zh2NetCounters.sendFailed );
+			stallAtTrace = stallMs;
+			nextTrace += 1000;
+		}
 		lastRunAhead = TheNetwork->getRunAhead();
 		if (TheGameLogic->getFrame() == limit / 2)	// at the end the first player out has closed its connections
 			transportStatus = zh2NetTransportStatus();
@@ -392,9 +417,23 @@ Int zh2RunNetGame()
 		}
 	}
 
+	if (trace)
+		fclose( trace );
 	const UnsignedInt frames = TheGameLogic->getFrame();
 	const DWORD wall = GetTickCount() - (gameStart ? gameStart : start);
 	const Bool inSync = strcmp( result, "mismatch" ) != 0 && strcmp( result, "stalled" ) != 0;
+
+	// keep sending for a while: a player still a frame or two behind needs our last frame data, or it
+	// stalls once we close the connections
+	if (strcmp( result, "done" ) == 0 || strcmp( result, "win" ) == 0)
+	{
+		const DWORD flushEnd = GetTickCount() + 3000;
+		while (GetTickCount() < flushEnd)
+		{
+			TheNetwork->liteupdate();
+			Sleep( 5 );
+		}
+	}
 
 	// end like the match runner, so the recorder closes the replay
 	passMessagesOn( FALSE );

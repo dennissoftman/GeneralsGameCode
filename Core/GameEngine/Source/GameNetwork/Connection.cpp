@@ -28,6 +28,7 @@
 #include "GameNetwork/Connection.h"
 #include "GameNetwork/networkutil.h"
 #include "GameLogic/GameLogic.h"
+#include "GameNetwork/ZH2NetTransport.h" // ZH2
 
 enum { MaxQuitFlushTime = 30000 }; // wait this many milliseconds at most to retry things before quitting
 
@@ -267,6 +268,7 @@ UnsignedInt Connection::doSend() {
 					if (CommandRequiresAck(msg->getCommand())) {
 						if (timeLastSent != -1) {
 							++m_numRetries;
+							++g_zh2NetCounters.resends;	// ZH2: -zh2netgame trace
 						}
 						doRetryMetrics();
 						msg->setTimeLastSent(curtime);

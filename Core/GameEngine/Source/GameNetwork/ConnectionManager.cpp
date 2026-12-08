@@ -47,6 +47,7 @@
 #include "GameNetwork/NAT.h"
 #include "GameNetwork/NetCommandWrapperList.h"
 #include "GameNetwork/networkutil.h"
+#include "GameNetwork/ZH2NetGame.h" // ZH2
 #include "GameNetwork/ZH2NetTransport.h" // ZH2
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptActions.h"
@@ -1392,6 +1393,7 @@ void ConnectionManager::updateRunAhead(Int oldRunAhead, Int frameRate, Bool didS
 			// TheSuperHackers @info if the runahead goes below 3 logic frames it can start to introduce stutter
 			// We also limit the upper range of the runahead to prevent it getting out of hand
 			newRunAhead = clamp<Int>(MIN_RUNAHEAD, newRunAhead, MAX_FRAMES_AHEAD / 2);
+			zh2NetGameNoteRunAhead( getMaximumLatency(), newRunAhead );	// ZH2: -zh2netgame trace
 
 			NetRunAheadCommandMsg *msg = newInstance(NetRunAheadCommandMsg);
 			msg->setPlayerID(m_localSlot);
@@ -1769,6 +1771,12 @@ NetCommandList *ConnectionManager::getFrameCommandList(UnsignedInt frame)
 }
 
 void ConnectionManager::setFrameGrouping(time_t frameGrouping) {
+	// ZH2: on GNS nothing is gained by holding messages back: GNS sends each one at once (no Nagle) and
+	// repairs losses itself. Holding them made the wait part of the measured latency, which raised the
+	// run-ahead, which lengthened the wait (1 s of input delay at 120 ms ping with 4 players).
+	if (zh2NetTransportOnGns(m_transport)) {
+		frameGrouping = 1;
+	}
 	// Since we are the packet router, we should send more packets per second since we
 	// may become the latency bottleneck for sending packets from one player to the next.
 	// This is probably ok since the packet router should have the fastest connection of all

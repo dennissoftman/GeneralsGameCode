@@ -23,8 +23,19 @@ class Transport;
 class UDP;
 struct sockaddr_in;
 
+/// Counters for the -zh2netgame trace and ZH2_NET_VERBOSE.
+struct ZH2NetCounters
+{
+	UnsignedInt resends = 0;		///< commands the game sent again (no ack after Connection::m_retryTime)
+	UnsignedInt inboxFull = 0;		///< reads put off because Transport's in-buffer was full
+	UnsignedInt sendFailed = 0;		///< messages GNS refused, or dropped while a peer wasn't connected yet
+};
+extern ZH2NetCounters g_zh2NetCounters;
+
 /// The ConnectionManager's match transport uses GNS (call right after creating it).
 void zh2NetTransportUseGns( Transport *transport );
+/// True while this transport's messages go over GNS (bound and open).
+Bool zh2NetTransportOnGns( Transport *transport );
 /// The transport is being destroyed.
 void zh2NetTransportForget( Transport *transport );
 /// Instead of udp.Bind; returns 0 on success like UDP::Bind.
@@ -35,5 +46,7 @@ Int zh2NetTransportWrite( Transport *transport, UDP &udp, const unsigned char *m
 Int zh2NetTransportRead( Transport *transport, UDP &udp, unsigned char *msg, UnsignedInt len, sockaddr_in *from );
 /// "GNS: <n> peers, ping <ms>/..." for the open match transport, or "UDP" (tests and logs).
 AsciiString zh2NetTransportStatus();
+/// The highest GNS ping (ms) of the connected peers of the match transport, or -1.
+Int zh2NetTransportMaxPing();
 /// Close the GNS sockets of this transport (Transport::reset).
 void zh2NetTransportClose( Transport *transport );
