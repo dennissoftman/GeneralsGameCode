@@ -713,6 +713,14 @@ private:
 
 	PhysicsXformInfo* m_physicsXform;
 
+	// ZH2: smooth motion at high refresh rates. The object's transform changes once per logic frame
+	// (30 Hz); drawing blends it from the previous logic frame to the current one by the frame phase.
+	Matrix3D		m_zh2PrevMtx;			///< object transform in the logic frame before m_zh2MtxFrame
+	Matrix3D		m_zh2CurMtx;			///< object transform in logic frame m_zh2MtxFrame
+	UnsignedInt		m_zh2MtxFrame;
+	Bool			m_zh2MtxValid;
+	void zh2SmoothTransform( const Matrix3D& logicMtx, Matrix3D& out );
+
 	RefCountPtr<DynamicAudioEventRTS> m_ambientSound;		///< sound module for ambient sound (lazily allocated)
 
 	Module** m_modules[NUM_DRAWABLE_MODULE_TYPES];
