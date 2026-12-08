@@ -7,6 +7,8 @@
 
 #include "GameNetwork/ZH2Net.h"
 
+#include "GameClient/ClientInstance.h"
+
 #if defined(ZH2_HAS_GNS)
 #include <steam/steamnetworkingsockets.h>
 #include <steam/isteamnetworkingutils.h>
@@ -407,6 +409,9 @@ Int parseZH2NetTest(char *args[], int num)
 	{
 		s_requested = TRUE;
 		s_specText = args[1];
+		// host and clients run side by side on one PC
+		rts::ClientInstance::setMultiInstance(TRUE);
+		rts::ClientInstance::skipPrimaryInstance();
 		return 2;
 	}
 	return 1;

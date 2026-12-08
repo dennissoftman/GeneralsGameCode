@@ -5,9 +5,20 @@ set(ZH2_GNS_ROOT "$ENV{ZH2_GNS_ROOT}" CACHE PATH "vcpkg installed folder with Ga
 add_library(zh2_gns INTERFACE)
 if(ZH2_GNS_ROOT)
     list(APPEND CMAKE_PREFIX_PATH "${ZH2_GNS_ROOT}")
+    # GNS's package config finds protobuf with CMake's FindProtobuf module, whose target lacks the abseil
+    # libraries protobuf needs; protobuf's own config first defines the full target, which the module keeps.
+    # protoc isn't needed here, but protobuf's config fails without it: use vcpkg's host build
+    file(GLOB ZH2_GNS_PROTOC "${ZH2_GNS_ROOT}/../*/tools/protobuf/protoc.exe")
+    if(ZH2_GNS_PROTOC)
+        list(GET ZH2_GNS_PROTOC 0 Protobuf_PROTOC_EXECUTABLE)
+    endif()
+    find_package(Protobuf CONFIG)
+    set(OPENSSL_ROOT_DIR "${ZH2_GNS_ROOT}")
+    set(OPENSSL_USE_STATIC_LIBS ON)
+    find_package(OpenSSL)
     find_package(GameNetworkingSockets CONFIG)
     if(GameNetworkingSockets_FOUND)
-        target_link_libraries(zh2_gns INTERFACE GameNetworkingSockets::static)
+        target_link_libraries(zh2_gns INTERFACE GameNetworkingSockets::static OpenSSL::Crypto)
         target_compile_definitions(zh2_gns INTERFACE ZH2_HAS_GNS)
         message(STATUS "ZH2: GameNetworkingSockets found in ${ZH2_GNS_ROOT}")
     endif()

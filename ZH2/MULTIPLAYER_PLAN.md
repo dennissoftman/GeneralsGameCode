@@ -1,6 +1,6 @@
 # ZH 2.0 multiplayer on GameNetworkingSockets: plan
 
-Status: **plan, approved decisions below; nothing implemented yet** (written 2026-12-08). Linked from `DEVELOPMENT.md` section 6.
+Status: **phase 0 done** (2026-12-08, branch `zh2-net-gns`, results in section 7); phase 1 next. Linked from `DEVELOPMENT.md` section 6.
 
 Goal (section 0 of `DEVELOPMENT.md`): replace the raw UDP transport, LAN broadcast lobby and GameSpy-era online code with Valve's GameNetworkingSockets (GNS), and make the lockstep game desync-free and resilient. ZH 2.0 doesn't need retail compatibility; LAN games already only list identical builds (`ZH2NetworkTag.*`).
 
@@ -87,7 +87,7 @@ Lockstep stays (deterministic logic + identical builds); the work is to catch an
 
 | # | Phase | Size | Done when |
 |---|---|---|---|
-| 0 | **Spike**: build GNS x86 static (vcpkg or source, bcrypt crypto), link into `generalszh`, a test option that connects two instances and exchanges messages | S | Two local instances talk over GNS; exe size and start-up checked |
+| 0 | **Spike** (done 2026-12-08, section 7): build GNS x86 static, link into `generalszh`, a test option that connects two instances and exchanges messages | S | Two local instances talk over GNS; exe size and start-up checked |
 | 1 | **In-game transport on GNS** behind `Transport` (`ZH2NetTransport`), configurable port, `-zh2host/-zh2join` test start, lobby still LANAPI | M | A full 2- and 4-player LAN game plays on GNS; replays match |
 | 2 | **Network match runner** with fake lag/loss, CRC compare | M | Automated multi-instance AI games pass; used from here on |
 | 3 | **Host-relay topology + GNS reliability**: clients connect only to host, Connection's ack/resend and packet splitting off in the GNS path, lanes; take upstream's lower run-ahead (#233) | M | Lower input delay measured; soak tests pass |
@@ -101,8 +101,43 @@ Lockstep stays (deterministic logic + identical builds); the work is to catch an
 Phases 1-5 give a complete, playable LAN/direct-IP multiplayer; 6-7 make it resilient; 8 is optional comfort.
 
 ## 6. Risks and open questions
-- **32-bit build of GNS and protobuf** (phase 0 decides; fallback: source build with bcrypt).
+- ~~32-bit build of GNS and protobuf~~: works (phase 0). Open: how the trunk build gets it (section 7).
 - **Upstream churn** in `ConnectionManager`, `DisconnectManager`, `LANAPI`: hooks only; re-check open PRs before each phase.
 - **Determinism across CPUs**: not a transport problem, but the first real two-PC games will show it; the desync reports (phase 6) are the tool.
 - **Mods**: the transport doesn't care about data; the `Z2` tag already includes the mod.
 - **Russian/4K**: every new screen or message (direct IP, desync, reconnect) needs RU strings and a 4K check.
+
+## 7. Phase 0 results (2026-12-08)
+
+**Build.** vcpkg (`<dev>\vcpkg`, cloned from microsoft/vcpkg) builds GNS 1.6.1 with the native ICE client, OpenSSL 3, protobuf and abseil for 32-bit in about 8 minutes, with an overlay triplet `<dev>\vcpkg-triplets\x86-windows-zh2.cmake`: x86, static libraries, dynamic CRT (`/MD`, like the `win32` preset), release only. Installed to `<dev>\vcpkg-installed-zh2\x86-windows-zh2`:
+```
+vcpkg install "gamenetworkingsockets[ice]:x86-windows-zh2" --overlay-triplets=<dev>/vcpkg-triplets --x-install-root=<dev>/vcpkg-installed-zh2
+```
+Two traps, both handled:
+- GNS defines `PROTOBUF_USE_DLLS` unless `Protobuf_USE_STATIC_LIBS=ON` (link errors on `__imp_...protobuf...`). The triplet passes it to the GNS port only. After changing a triplet, `vcpkg install` says "already installed": `vcpkg remove` the port first.
+- GNS's installed package config finds protobuf with CMake's `FindProtobuf` module, whose target lacks abseil (link errors on `absl::log_internal`). `cmake/gns.cmake` loads protobuf's own config first (and points it at vcpkg's `protoc`, without which it reports not found), plus static OpenSSL.
+
+The game finds it through `ZH2_GNS_ROOT` (CMake cache or environment); without it the build has no GNS and `-zh2nettest` says so. The exe grows from 6.8 MB to 11.0 MB (protobuf, abseil, OpenSSL).
+
+**Code.** `ZH2Net.h/.cpp` (Core): `-zh2nettest "<spec>"` with `-headless` runs a host or a client after engine init (hook in `GameMain.cpp`, like `-zh2match`) and allows several instances, like `-replay`. Run from the game folder with the build exe and `-useCwd`:
+```
+generalszh.exe -useCwd -headless -mod none -zh2nettest "role=host;port=8090"
+generalszh.exe -useCwd -headless -mod none -zh2nettest "role=join;addr=127.0.0.1:8090;count=300;lag=100;loss=5"
+```
+The client sends a 96-byte reliable "frame" message and an unreliable ping 30 times a second, then one 256 KB reliable message; the host echoes everything. GNS's own fake lag and loss apply in both directions of the client.
+
+**Results** (two instances on one PC, loopback):
+
+| Conditions | Reliable back in order | Round trip ms min / avg / p99 / max | Unreliable back | 256 KB message | Connect |
+|---|---|---|---|---|---|
+| none | 300/300 | 3.0 / 4.0 / 4.9 / 5.0 | 300/300 | intact, 2.1 s | 7 ms |
+| 100 ms, 5% loss each way | 300/300 | 102 / 137 / 303 / 305 | 276/300 | intact, 2.2 s | 208 ms |
+| 200 ms, 10% loss each way | 600/600 | 202 / 399 / 970 / 1070 | 482/600 | intact, 3.6 s | 410 ms |
+
+No reordering or duplicates in any run, and the connection never dropped. What it means for the next phases:
+- Reliable messages arrive once and in order even under heavy loss, so in phase 3 `Connection`'s own acks and resends can go.
+- A lost packet costs about one extra round trip (the p99 column), as with any resend scheme; the lockstep run-ahead has to cover that.
+- The 3-5 ms on loopback is mostly the test loop's 1 ms sleeps on both sides, not GNS.
+- Bulk data is capped by GNS's default send rate (about 128 KB/s at the start). Map transfers and reconnect logs need `k_ESteamNetworkingConfig_SendRateMin/Max` raised on the bulk connection (phase 4/7).
+
+**Open: how the trunk gets GNS.** Today it needs the local vcpkg install and `ZH2_GNS_ROOT`. Options for phase 1: switch `build_zh.ps1` to the repo's existing `win32-vcpkg` preset with `gamenetworkingsockets` in `vcpkg.json` (manifest mode, builds itself on a fresh machine), or keep the prebuilt folder. Recommended: manifest mode with the overlay triplet, so a clean checkout builds without manual steps.
