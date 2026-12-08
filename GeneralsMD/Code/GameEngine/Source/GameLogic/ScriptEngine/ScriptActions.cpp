@@ -50,6 +50,7 @@
 #include "GameClient/CampaignManager.h"
 #include "GameLogic/ZH2AI.h"
 #include "GameLogic/ZH2AIAttacks.h"	// ZH2: attack memory
+#include "GameLogic/ZH2AIStealth.h"	// ZH2: hidden approach
 #include "GameLogic/ZH2MoveProbe.h"	// ZH2: attack-move test switch
 #include "GameLogic/ZH2MapAnalysis.h"	// ZH2: analysed lanes
 #include "GameClient/CampaignProgress.h"	// ZH2
@@ -1749,6 +1750,7 @@ void ScriptActions::doTeamFollowSkirmishApproachPath(const AsciiString& teamName
 
 	// ZH2: the skirmish AI avoids a route where its attacks keep failing (ZH2AIAttacks.h)
 	const AsciiString zh2Label = zh2ChooseAttackRoute( TheScriptEngine->getCurrentPlayer(), theTeam, waypointPathLabel, pos );
+	zh2NoteHiddenApproach( TheScriptEngine->getCurrentPlayer(), theTeam );	// ZH2: a hidden team holds fire on the way
 	AsciiString pathLabel;
 	pathLabel.format("%s%d", zh2Label.str(), mpNdx);
 	Waypoint *way = TheTerrainLogic->getClosestWaypointOnPath( &pos, pathLabel );
@@ -1823,6 +1825,7 @@ void ScriptActions::doTeamMoveToSkirmishApproachPath(const AsciiString& teamName
 
 	// ZH2: the skirmish AI avoids a route where its attacks keep failing (ZH2AIAttacks.h)
 	const AsciiString zh2Label = zh2ChooseAttackRoute( TheScriptEngine->getCurrentPlayer(), theTeam, waypointPathLabel, pos );
+	zh2NoteHiddenApproach( TheScriptEngine->getCurrentPlayer(), theTeam );	// ZH2: a hidden team holds fire on the way
 	AsciiString pathLabel;
 	pathLabel.format("%s%d", zh2Label.str(), mpNdx);
 	Waypoint *way = TheTerrainLogic->getClosestWaypointOnPath( &pos, pathLabel );

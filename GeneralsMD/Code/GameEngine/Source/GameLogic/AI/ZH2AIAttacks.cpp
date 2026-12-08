@@ -19,6 +19,7 @@
 #include "GameLogic/ScriptEngine.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/ZH2MapAnalysis.h"
+#include "GameLogic/ZH2AIStealth.h"
 
 namespace
 {
@@ -286,6 +287,19 @@ AsciiString zh2ChooseAttackRoute( Player *ai, Team *team, const AsciiString& lab
 			if (s <= best + 0.01f)
 				options[count++] = r;
 		}
+		if (count > 0)
+			route = options[count > 1 ? GameLogicRandomValue( 0, count - 1 ) : 0];
+	}
+
+	// a hidden team prefers a side route to the Center (ZH2AIStealth.h), when one scores no worse
+	if (route == asked && asked == 0 && zh2AIStealthTactics( ai ) && zh2IsHiddenTeam( team ))
+	{
+		Int options[ROUTE_COUNT];
+		Int count = 0;
+		for (Int r = 1; r < ROUTE_COUNT; ++r)
+			if (routeAvailable( r, asked, ai->getMpStartIndex(), enemy->getMpStartIndex(), teamCenter )
+				&& routeScore( me, them, r, now ) <= askedScore + 0.01f)
+				options[count++] = r;
 		if (count > 0)
 			route = options[count > 1 ? GameLogicRandomValue( 0, count - 1 ) : 0];
 	}

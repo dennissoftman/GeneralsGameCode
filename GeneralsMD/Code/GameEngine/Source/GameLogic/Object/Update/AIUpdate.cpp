@@ -70,6 +70,7 @@
 #include "GameLogic/TurretAI.h"
 #include "GameLogic/Weapon.h"
 #include "GameLogic/ZH2Movement.h" // ZH2: smoother movement
+#include "GameLogic/ZH2AIStealth.h" // ZH2: hidden approach
 #include "Common/Radar.h"									// For TheRadar
 
 #define SLEEPY_AI
@@ -4501,6 +4502,10 @@ UnsignedInt AIUpdateInterface::getMoodMatrixActionAdjustment( MoodMatrixAction a
 			break;
 		}
 	};
+
+	// ZH2: a hidden team on its way holds fire: its path move stays a plain move (ZH2AIStealth.h)
+	if (action == MM_Action_Move && (returnVal & MAA_Action_To_AttackMove) && zh2InHiddenApproach( getObject() ))
+		returnVal = MAA_Action_Ok;
 
 	return returnVal;
 }

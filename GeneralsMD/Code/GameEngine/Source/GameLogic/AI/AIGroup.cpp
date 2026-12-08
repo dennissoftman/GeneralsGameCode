@@ -56,6 +56,7 @@
 #include "GameLogic/Module/SpecialPowerUpdateModule.h"
 #include "GameLogic/ObjectIter.h"
 #include "GameLogic/ZH2Movement.h"	// ZH2: group lanes and attack-move spread
+#include "GameLogic/ZH2AIStealth.h"	// ZH2: AI orders let hidden units hide again
 
 
 /**
@@ -1760,7 +1761,7 @@ void AIGroup::groupMoveToPosition( const Coord3D *p_posIn, Bool addWaypoint, Com
 		}
 		computeIndividualDestination( &dest, &goalPos, theUnit, &center, isFormation );
 
-		if( cmdSource == CMD_FROM_PLAYER && theUnit->getStatusBits().test( OBJECT_STATUS_CAN_STEALTH ) && ai->canAutoAcquire() )
+		if( (cmdSource == CMD_FROM_PLAYER || zh2AIStealthTactics( theUnit->getControllingPlayer() )) && theUnit->getStatusBits().test( OBJECT_STATUS_CAN_STEALTH ) && ai->canAutoAcquire() ) // ZH2: AI orders too
 		{
 			//When ordering a combat stealth unit to move, there is a single special case we want to handle.
 			//When a stealth unit is currently not stealthed and doesn't autoacquire while stealthed,
@@ -2106,7 +2107,7 @@ void AIGroup::groupIdle(CommandSourceType cmdSource)
 		{
 			ai->aiIdle(cmdSource);
 
-			if( cmdSource == CMD_FROM_PLAYER && obj->getStatusBits().test( OBJECT_STATUS_CAN_STEALTH ) && ai->canAutoAcquire() )
+			if( (cmdSource == CMD_FROM_PLAYER || zh2AIStealthTactics( obj->getControllingPlayer() )) && obj->getStatusBits().test( OBJECT_STATUS_CAN_STEALTH ) && ai->canAutoAcquire() ) // ZH2: AI orders too
 			{
 				//When ordering a combat stealth unit to stop, there is a single special case we want to handle.
 				//When a stealth unit is currently not stealthed and doesn't autoacquire while stealthed,
