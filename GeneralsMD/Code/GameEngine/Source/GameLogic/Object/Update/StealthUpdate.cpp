@@ -84,6 +84,9 @@ StealthUpdateModuleData::StealthUpdateModuleData()
     m_enemyDetectionEvaEvent = EVA_Invalid;
     m_ownDetectionEvaEvent = EVA_Invalid;
     m_grantedBySpecialPower = FALSE;
+    m_zh2CreepSpeed = -1.0f;	// ZH2: stealth tuning, defaults in ZH2Stealth.h
+    m_zh2SpotRange = 0.0f;
+    m_zh2RehideFrames = 0;
 }
 
 
@@ -116,6 +119,10 @@ void StealthUpdateModuleData::buildFieldParse(MultiIniFieldParse& p)
     { "OwnDetectionEvaEvent",		  		Eva::parseEvaMessageFromIni,  	nullptr, offsetof( StealthUpdateModuleData, m_ownDetectionEvaEvent ) },
 		{ "BlackMarketCheckDelay",				INI::parseDurationUnsignedInt,  nullptr, offsetof( StealthUpdateModuleData, m_blackMarketCheckFrames ) },
     { "GrantedBySpecialPower",        INI::parseBool,                 nullptr, offsetof( StealthUpdateModuleData, m_grantedBySpecialPower ) },
+		// ZH2: stealth tuning per object
+		{ "ZH2CreepSpeed",								INI::parsePercentToReal,				nullptr, offsetof( StealthUpdateModuleData, m_zh2CreepSpeed ) },
+		{ "ZH2SpotRange",									INI::parseReal,									nullptr, offsetof( StealthUpdateModuleData, m_zh2SpotRange ) },
+		{ "ZH2RehideTime",								INI::parseDurationUnsignedInt,	nullptr, offsetof( StealthUpdateModuleData, m_zh2RehideFrames ) },
 
 		{ nullptr, nullptr, nullptr, 0 }
 	};
@@ -841,7 +848,7 @@ UpdateSleepTime StealthUpdate::update()
 		StealthLookType stealthLook = calcStealthedStatusForPlayer( self, rts::getObservedOrLocalPlayer() );
 		draw->setStealthLook( stealthLook );
 		// ZH2: stealth, an own hidden building an enemy has found keeps a dim heat overlay
-		if( m_zh2FoundMask != 0 && stealthLook == STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED && draw->getSecondMaterialPassOpacity() < 0.3f )
+		if( zh2FoundByEnemy() && stealthLook == STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED && draw->getSecondMaterialPassOpacity() < 0.3f )
 			draw->setSecondMaterialPassOpacity( 0.3f );
 	}
 

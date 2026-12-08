@@ -101,6 +101,10 @@ public:
 	Bool					m_teamDisguised;
 	Bool					m_useRiderStealth;
   Bool          m_grantedBySpecialPower;
+	// ZH2: stealth tuning per object (see GameLogic/ZH2Stealth.h); negative / 0 = the ZH2 default
+	Real					m_zh2CreepSpeed;		///< ZH2CreepSpeed: speed while hidden and unseen (100% = no slowdown)
+	Real					m_zh2SpotRange;			///< ZH2SpotRange: enemies this close (edge to edge) spot it
+	UnsignedInt		m_zh2RehideFrames;	///< ZH2RehideTime: a found building hides again this long after the last spot or hit
 
   StealthUpdateModuleData();
 	static void buildFieldParse(MultiIniFieldParse& p);
@@ -184,7 +188,8 @@ private:
 public:
 	Bool zh2DetectedBy( Int playerIndex ) const;
 	void zh2MarkSeenBy( const Player *finder, UnsignedInt frames );
-	Bool zh2FoundByEnemy() const { return m_zh2FoundMask != 0; }
+	Bool zh2FoundByEnemy() const;
+	Real zh2CreepSpeed() const;
 private:
 	void zh2Init();
 	void zh2Update();
