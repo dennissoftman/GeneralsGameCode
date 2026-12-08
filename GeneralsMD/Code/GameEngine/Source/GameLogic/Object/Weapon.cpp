@@ -77,6 +77,7 @@
 #include "GameLogic/Module/SpawnBehavior.h"
 #include "GameLogic/TerrainLogic.h"
 #include "GameLogic/ZH2Stealth.h" // ZH2: stealth
+#include "GameLogic/ZH2AntiAir.h" // ZH2: anti-air
 
 #define RATIONALIZE_ATTACK_RANGE
 #define ATTACK_RANGE_IS_2D
@@ -1379,6 +1380,13 @@ void WeaponTemplate::dealDamageInternal(ObjectID sourceID, ObjectID victimID, co
 		Real primaryDamage = getPrimaryDamage(bonus);
 		Real secondaryDamage = getSecondaryDamage(bonus);
 		Int affects = getAffectsMask();
+
+		// ZH2: anti-air: guns miss fast jets, infantry missiles hit them harder
+		const Real zh2AA = zh2AntiAirFactor(this, source, primaryVictim, isProjectileDetonation);
+		if (zh2AA <= 0.0f)
+			return;
+		primaryDamage *= zh2AA;
+		secondaryDamage *= zh2AA;
 
 		DEBUG_ASSERTCRASH(secondaryRadius >= primaryRadius || secondaryRadius == 0.0f, ("secondary radius should be >= primary radius (or zero)"));
 
@@ -3628,3 +3636,6 @@ void WeaponBonusSet::appendBonuses(WeaponBonusConditionFlags flags, WeaponBonus&
 	}
 }
 
+
+// ZH2: anti-air
+#include "ZH2AntiAir.inl"

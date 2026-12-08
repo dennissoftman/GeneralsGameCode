@@ -26,6 +26,7 @@
 #include "GameLogic/Weapon.h"
 #include "GameLogic/WeaponSet.h"
 #include "GameLogic/ZH2AI.h"
+#include "GameLogic/ZH2AntiAir.h"
 #include "GameLogic/Module/ActiveBody.h"
 
 namespace
@@ -42,6 +43,7 @@ namespace
 		Real range;
 		DamageType type;
 		Bool air, ground;	///< can hit aircraft, ground
+		const WeaponTemplate *tmpl;	// ZH2: anti-air
 	};
 
 	struct UnitStat
@@ -133,6 +135,7 @@ namespace
 					: damage / delay;
 				ws.range = w->getAttackRange( bonus );
 				ws.type = w->getDamageType();
+				ws.tmpl = w;
 				ws.air = (w->getAntiMask() & WEAPON_ANTI_AIRBORNE_VEHICLE) != 0;
 				ws.ground = (w->getAntiMask() & WEAPON_ANTI_GROUND) != 0;
 				if (ws.air || ws.ground)
@@ -167,7 +170,8 @@ namespace
 			const WeaponStat& w = sa.weapons[i];
 			if (bAir ? !w.air : !w.ground)
 				continue;
-			const Real d = w.dpf * (sb.armor ? sb.armor->adjustDamage( w.type, 1.0f ) : 1.0f);
+			const Real d = w.dpf * (sb.armor ? sb.armor->adjustDamage( w.type, 1.0f ) : 1.0f)
+				* zh2AntiAirFactorEstimate( w.tmpl, a, b );	// ZH2: anti-air
 			if (d > best)
 			{
 				best = d;
