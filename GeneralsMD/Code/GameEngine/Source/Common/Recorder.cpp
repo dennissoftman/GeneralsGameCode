@@ -41,6 +41,7 @@
 #include "GameClient/GameText.h"
 
 #include "GameNetwork/LANAPICallbacks.h"
+#include "GameNetwork/ZH2NetGame.h" // ZH2: -zh2netgame
 #include "GameNetwork/GameMessageParser.h"
 #include "GameNetwork/GameSpy/PeerDefs.h"
 #include "GameNetwork/networkutil.h"
@@ -585,7 +586,12 @@ void RecorderClass::startRecording(GameDifficulty diff, GameMode originalGameMod
 	Int localIndex = -1;
 	if (TheNetwork)
 	{
-		if (TheLAN)
+		if (zh2NetGameInfo() != nullptr)
+		{
+			theSlotList = GameInfoToAsciiString(zh2NetGameInfo());	// ZH2: -zh2netgame (no lobby)
+			localIndex = zh2NetGameInfo()->getLocalSlotNum();
+		}
+		else if (TheLAN)
 		{
 			GameInfo *game = TheLAN->GetMyGame();
 			DEBUG_ASSERTCRASH(game, ("Starting a LAN game with no LANGameInfo object!"));

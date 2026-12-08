@@ -47,6 +47,7 @@
 #include "GameNetwork/NAT.h"
 #include "GameNetwork/NetCommandWrapperList.h"
 #include "GameNetwork/networkutil.h"
+#include "GameNetwork/ZH2NetTransport.h" // ZH2
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptActions.h"
 #include "GameLogic/ScriptEngine.h"
@@ -1577,6 +1578,7 @@ void ConnectionManager::initTransport() {
 
 	delete m_transport;
 	m_transport = new Transport;
+	zh2NetTransportUseGns(m_transport); // ZH2: the match runs on GameNetworkingSockets
 	m_transport->reset();
 	m_transport->init(m_localAddr, m_localPort);
 }

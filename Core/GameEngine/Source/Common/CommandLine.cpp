@@ -38,6 +38,7 @@
 #include "Common/MapLoadTest.h" // ZH2: -mapLoadTest
 #include "Common/ZH2MatchRunner.h" // ZH2: -zh2match
 #include "GameNetwork/ZH2Net.h" // ZH2: -zh2nettest
+#include "GameNetwork/ZH2NetGame.h" // ZH2: -zh2netgame
 
 
 
@@ -1196,6 +1197,7 @@ static CommandLineParam paramsForStartup[] =
 	// ZH2: headless AI-vs-AI skirmish match, see ZH2MatchRunner.h
 	{ "-zh2match", parseZH2Match },
 	{ "-zh2nettest", parseZH2NetTest }, // ZH2: GameNetworkingSockets test, see ZH2Net.h
+	{ "-zh2netgame", parseZH2NetGame }, // ZH2: LAN game without the lobby, see ZH2NetGame.h
 
 	// TheSuperHackers @feature CryoTheRenegade 14/08/2026
 	// Use the current working directory as provided by the OS, or an explicit path.

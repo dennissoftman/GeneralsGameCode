@@ -28,6 +28,7 @@
 #include "Common/crc.h"
 #include "GameNetwork/Transport.h"
 #include "GameNetwork/NetworkInterface.h"
+#include "GameNetwork/ZH2NetTransport.h" // ZH2: GameNetworkingSockets
 
 
 //--------------------------------------------------------------------------
@@ -75,6 +76,7 @@ Transport::Transport()
 
 Transport::~Transport()
 {
+	zh2NetTransportForget(this); // ZH2
 	reset();
 }
 
@@ -113,7 +115,7 @@ Bool Transport::init( UnsignedInt ip, UnsignedShort port )
 	int retval = -1;
 	time_t now = timeGetTime();
 	while ((retval != 0) && ((timeGetTime() - now) < 1000)) {
-		retval = m_udpsock->Bind(ip, port);
+		retval = zh2NetTransportBind(this, *m_udpsock, ip, port); // ZH2: GNS for the match transport
 	}
 
 	if (retval != 0) {
@@ -161,6 +163,7 @@ Bool Transport::init( UnsignedInt ip, UnsignedShort port )
 
 void Transport::reset()
 {
+	zh2NetTransportClose(this); // ZH2
 	delete m_udpsock;
 	m_udpsock = nullptr;
 
@@ -222,7 +225,7 @@ Bool Transport::doSend() {
 			// Therefore, transmitted data needs to add the extra bytes of the network header to the payloads length
 			int bytesToSend = m_outBuffer[i].length + sizeof(TransportMessageHeader);
 			// Send this message
-			if ((bytesSent = m_udpsock->Write((unsigned char *)(&m_outBuffer[i]), bytesToSend, m_outBuffer[i].addr, m_outBuffer[i].port)) > 0)
+			if ((bytesSent = zh2NetTransportWrite(this, *m_udpsock, (unsigned char *)(&m_outBuffer[i]), bytesToSend, m_outBuffer[i].addr, m_outBuffer[i].port)) > 0) // ZH2: GNS
 			{
 				//DEBUG_LOG(("Sending %d bytes to %d.%d.%d.%d:%d", bytesToSend, PRINTF_IP_AS_4_INTS(m_outBuffer[i].addr), m_outBuffer[i].port));
 				m_outgoingPackets[m_statisticsSlot]++;
@@ -296,7 +299,7 @@ Bool Transport::doRecv()
 	int len = MAX_NETWORK_MESSAGE_LEN;
 	size_t bufferIndex = 0;
 //	DEBUG_LOG(("Transport::doRecv - checking"));
-	while ( (len=m_udpsock->Read(buf, MAX_NETWORK_MESSAGE_LEN, &from)) > 0 )
+	while ( (len=zh2NetTransportRead(this, *m_udpsock, buf, MAX_NETWORK_MESSAGE_LEN, &from)) > 0 ) // ZH2: GNS
 	{
 #if defined(RTS_DEBUG)
 		// Packet loss simulation

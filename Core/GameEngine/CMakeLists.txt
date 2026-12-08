@@ -1192,6 +1192,10 @@ list(APPEND GAMEENGINE_SRC
 list(APPEND GAMEENGINE_SRC
     Include/GameNetwork/ZH2Net.h
     Source/GameNetwork/ZH2Net.cpp
+    Include/GameNetwork/ZH2NetTransport.h
+    Source/GameNetwork/ZH2NetTransport.cpp
+    Include/GameNetwork/ZH2NetGame.h
+    Source/GameNetwork/ZH2NetGame.cpp
 )
 
 # ZH2: LAN games only between identical ZH 2.0 builds

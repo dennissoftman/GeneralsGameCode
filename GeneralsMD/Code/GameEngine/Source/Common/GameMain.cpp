@@ -33,6 +33,7 @@
 #include "Common/ReplaySimulation.h"
 #include "Common/ZH2MatchRunner.h"	// ZH2
 #include "GameNetwork/ZH2Net.h"	// ZH2
+#include "GameNetwork/ZH2NetGame.h"	// ZH2
 
 
 /**
@@ -54,6 +55,10 @@ Int GameMain()
 	else if (zh2NetTestRequested())
 	{
 		exitcode = zh2RunNetTest();	// ZH2: GameNetworkingSockets test
+	}
+	else if (zh2NetGameRequested())
+	{
+		exitcode = zh2RunNetGame();	// ZH2: LAN game without the lobby
 	}
 	else if (!TheGlobalData->m_simulateReplays.empty())
 	{

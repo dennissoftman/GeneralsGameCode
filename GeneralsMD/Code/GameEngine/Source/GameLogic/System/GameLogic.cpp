@@ -117,6 +117,7 @@
 #include "GameNetwork/GameSpy/ThreadUtils.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/NetworkInterface.h"
+#include "GameNetwork/ZH2NetGame.h" // ZH2: -zh2netgame
 #include "GameNetwork/GameSpy/PersistentStorageThread.h"
 
 #include "Lib/Profile.h"
@@ -1243,7 +1244,11 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	TheGameInfo = nullptr;
 	if (TheNetwork)
 	{
-		if (TheLAN)
+		if (zh2NetGameInfo() != nullptr)
+		{
+			TheGameInfo = zh2NetGameInfo();	// ZH2: -zh2netgame (no lobby)
+		}
+		else if (TheLAN)
 		{
 			DEBUG_LOG(("Starting network game"));
 			TheGameInfo = TheLAN->GetMyGame();

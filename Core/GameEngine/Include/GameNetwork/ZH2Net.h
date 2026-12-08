@@ -19,6 +19,9 @@
 
 #pragma once
 
+/// Starts GameNetworkingSockets once per process; FALSE when it can't (or the build has no GNS).
+Bool zh2NetEnsureGns();
+
 /// Command line parser for -zh2nettest <spec>.
 Int parseZH2NetTest(char *args[], int num);
 

@@ -403,6 +403,26 @@ namespace
 #endif // ZH2_HAS_GNS
 }
 
+Bool zh2NetEnsureGns()
+{
+#if defined(ZH2_HAS_GNS)
+	static Bool s_started = FALSE;
+	if (s_started)
+		return TRUE;
+	SteamDatagramErrMsg error;
+	if (!GameNetworkingSockets_Init(nullptr, error))
+	{
+		DEBUG_LOG(("ZH2Net: GameNetworkingSockets_Init failed: %s", error));
+		return FALSE;
+	}
+	SteamNetworkingUtils()->SetDebugOutputFunction(k_ESteamNetworkingSocketsDebugOutputType_Msg, onDebugOutput);
+	s_started = TRUE;
+	return TRUE;
+#else
+	return FALSE;
+#endif
+}
+
 Int parseZH2NetTest(char *args[], int num)
 {
 	if (num > 1)
@@ -429,18 +449,12 @@ Int zh2RunNetTest()
 		return 2;
 
 #if defined(ZH2_HAS_GNS)
-	SteamDatagramErrMsg error;
-	if (!GameNetworkingSockets_Init(nullptr, error))
+	if (!zh2NetEnsureGns())
 	{
-		report("GameNetworkingSockets_Init failed: %s", error);
+		report("GameNetworkingSockets_Init failed");
 		return 3;
 	}
-	SteamNetworkingUtils()->SetDebugOutputFunction(k_ESteamNetworkingSocketsDebugOutputType_Msg, onDebugOutput);
-
-	const Int result = spec.host ? runHost(spec) : runJoin(spec);
-
-	GameNetworkingSockets_Kill();
-	return result;
+	return spec.host ? runHost(spec) : runJoin(spec);
 #else
 	report("this build has no GameNetworkingSockets");
 	return 3;

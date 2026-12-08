@@ -1,6 +1,6 @@
 # ZH 2.0 multiplayer on GameNetworkingSockets: plan
 
-Status: **phase 0 done** (2026-12-08, branch `zh2-net-gns`, results in section 7); phase 1 next. Linked from `DEVELOPMENT.md` section 6.
+Status: **phases 0 and 1 done** (2026-12-08, branch `zh2-net-gns`, results in sections 7 and 8); phase 2 next. Linked from `DEVELOPMENT.md` section 6.
 
 Goal (section 0 of `DEVELOPMENT.md`): replace the raw UDP transport, LAN broadcast lobby and GameSpy-era online code with Valve's GameNetworkingSockets (GNS), and make the lockstep game desync-free and resilient. ZH 2.0 doesn't need retail compatibility; LAN games already only list identical builds (`ZH2NetworkTag.*`).
 
@@ -88,7 +88,7 @@ Lockstep stays (deterministic logic + identical builds); the work is to catch an
 | # | Phase | Size | Done when |
 |---|---|---|---|
 | 0 | **Spike** (done 2026-12-08, section 7): build GNS x86 static, link into `generalszh`, a test option that connects two instances and exchanges messages | S | Two local instances talk over GNS; exe size and start-up checked |
-| 1 | **In-game transport on GNS** behind `Transport` (`ZH2NetTransport`), configurable port, `-zh2host/-zh2join` test start, lobby still LANAPI | M | A full 2- and 4-player LAN game plays on GNS; replays match |
+| 1 | **In-game transport on GNS** (done 2026-12-08, section 8) behind `Transport` (`ZH2NetTransport`), configurable port, `-zh2host/-zh2join` test start, lobby still LANAPI | M | A full 2- and 4-player LAN game plays on GNS; replays match |
 | 2 | **Network match runner** with fake lag/loss, CRC compare | M | Automated multi-instance AI games pass; used from here on |
 | 3 | **Host-relay topology + GNS reliability**: clients connect only to host, Connection's ack/resend and packet splitting off in the GNS path, lanes; take upstream's lower run-ahead (#233) | M | Lower input delay measured; soak tests pass |
 | 4 | **LAN lobby and discovery on GNS**: beacon, lobby over the connection, map transfer on the bulk lane; Online button hidden | M | LAN play without ports 8086/8088 broadcast protocol |
@@ -141,3 +141,38 @@ No reordering or duplicates in any run, and the connection never dropped. What i
 - Bulk data is capped by GNS's default send rate (about 128 KB/s at the start). Map transfers and reconnect logs need `k_ESteamNetworkingConfig_SendRateMin/Max` raised on the bulk connection (phase 4/7).
 
 **Open: how the trunk gets GNS.** Today it needs the local vcpkg install and `ZH2_GNS_ROOT`. Options for phase 1: switch `build_zh.ps1` to the repo's existing `win32-vcpkg` preset with `gamenetworkingsockets` in `vcpkg.json` (manifest mode, builds itself on a fresh machine), or keep the prebuilt folder. Recommended: manifest mode with the overlay triplet, so a clean checkout builds without manual steps.
+
+## 8. Phase 1 results (2026-12-08)
+
+**What changed.** The match transport (the one `ConnectionManager::initTransport` makes for every LAN game) runs on GNS; the LAN lobby's broadcast transport and GameSpy's NAT transport stay on UDP.
+- `ZH2NetTransport.*` (Core) replaces only `Transport`'s socket calls: `zh2NetTransportBind/Write/Read` instead of `UDP::Bind/Write/Read`, and `Close`/`Forget` from `reset` and the destructor. `Transport`'s queues, packet format, CRC and statistics are unchanged, and so is everything above it. Hooks: 6 lines in `Transport.cpp`, 1 in `ConnectionManager::initTransport`; no header of upstream changed.
+- One GNS connection per peer. Every message starts with the sender's game address (its slot's IP and port, 6 bytes), so a peer is known from its first message without a handshake; of two peers the higher address dials, the other accepts. Until a peer is connected, up to 256 messages for it wait.
+- **Sent reliable.** The game resends unacknowledged commands only after 2 s (`Connection::m_retryTime = 2000`), so every lost UDP packet froze the match for about 2 s. Measured with GNS unreliable (same as UDP) and 5% loss: stalled 104 s of a 222 s run for 2 game minutes; with GNS reliable: 0.6 s. The game's own acks stay; its late resends are duplicates it already ignores. Phase 3 can now drop them.
+- `ZH2_NET_VERBOSE=1` adds per-peer state, GNS counters and close reasons to the test output.
+- Port: real LAN games keep 8088 (slots carry `NETWORK_BASE_PORT_NUMBER`), so a real LAN game uses GNS on UDP 8088. A configurable port comes with the lobby (phase 4/5): the LAN protocol doesn't carry ports.
+
+**Test start without the lobby: `-zh2netgame`** (`ZH2NetGame.*`). Every instance gets the same spec and its index; human slots are observers on 127.0.0.1 with port `baseport+i`, the AIs fight, and every instance runs the real network loop headless (real time, paced by the network), compares CRCs like a LAN game and saves its replay. Hooks: `GameMain.cpp`, `CommandLine.cpp`, and the test game info in `GameLogic::startNewGame` and `RecorderClass::startRecording` (both looked for `TheLAN` or GameSpy). Run all instances at once from the game folder, for example 2 players:
+```
+generalszh.exe -useCwd -headless -mod none -zh2netgame "humans=2;me=0;map=Maps\Tournament Desert\Tournament Desert.map;ai=FactionChina:hard,FactionGLA:hard;seed=5;minutes=3;replay=<dev>/netgame/p0.rep"
+generalszh.exe -useCwd -headless -mod none -zh2netgame "humans=2;me=1;<same spec>;replay=<dev>/netgame/p1.rep"
+```
+Windows trap: GNS can't reach 127.0.0.2 and up (dials time out), so all test players are on 127.0.0.1 and the test game info names the local slot (the game normally finds it by IP).
+
+**Results** (one PC, Tournament Desert, 2 hard AIs, the players observe):
+
+| Game | Result | Stalled | Run-ahead at the end | Traffic per player |
+|---|---|---|---|---|
+| 2 players, 3 min | in sync, 181.5 s | 0 s | 4 frames | 450-710 B/s |
+| 2 players, 2 min, 100 ms lag | in sync | 0.1-1.2 s | 12 | 200-280 B/s |
+| 2 players, 2 min, 5% loss, reliable | in sync, 122.4 s | 0.5-0.7 s | 4 | 445-705 B/s |
+| 2 players, 2 min, 200 ms round trip + 5% loss | in sync, 137.5 s | 16.5 s | 21 | 140-185 B/s |
+| 4 players, 4 min | in sync, 245.5 s | about 4 s (the start) | 4 | host 2-3.8 KB/s, others 0.7-1.3 KB/s |
+
+The replays of the 4-player game (players 0 and 3) play back to 4:00 with `-replay` and no mismatch.
+
+**Not tested yet.**
+- A real LAN game through the lobby between two PCs (the lobby's port 8086 allows one instance per PC). It takes the same code path as the test game.
+- Games where humans give orders (the test players only observe; their CRC and frame messages are the traffic).
+
+**Left for phase 3:** the stalls with lag plus loss (run-ahead adapts slowly), dropping the game's own acks and resends, and the host relay.
+

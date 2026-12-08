@@ -1,0 +1,39 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	ZH 2.0 fork: the in-game Transport on GameNetworkingSockets (multiplayer plan phase 1).
+**
+**	Transport keeps its queues, packet format and statistics; only its socket calls (bind, write,
+**	read) go to GNS for the transport the ConnectionManager makes for a match. The LAN lobby's
+**	transport (broadcasts) and GameSpy's NAT transport stay on plain UDP.
+**
+**	One GNS connection per peer. Every message starts with the sender's game address (the IP and
+**	port its slot has in the game info, 6 bytes), so a peer is known from its first message, with
+**	no handshake. Of two peers the one with the higher address connects, the other accepts, so a
+**	pair never ends up with two connections. Messages are sent reliable and in order (no Nagle
+**	delay): the game's own acks stay, but its resends come only after 2 s, so a lost UDP packet
+**	used to freeze the match that long; GNS repairs it in about one round trip. Until a peer is
+**	connected (or, when it connects to us, until its first message), up to 256 messages for it
+**	wait in a queue.
+**	Built without GNS (no ZH2_HAS_GNS) everything falls through to UDP.
+*/
+
+#pragma once
+
+class Transport;
+class UDP;
+struct sockaddr_in;
+
+/// The ConnectionManager's match transport uses GNS (call right after creating it).
+void zh2NetTransportUseGns( Transport *transport );
+/// The transport is being destroyed.
+void zh2NetTransportForget( Transport *transport );
+/// Instead of udp.Bind; returns 0 on success like UDP::Bind.
+Int zh2NetTransportBind( Transport *transport, UDP &udp, UnsignedInt ip, UnsignedShort port );
+/// Instead of udp.Write; returns the bytes taken (> 0) or -1.
+Int zh2NetTransportWrite( Transport *transport, UDP &udp, const unsigned char *msg, UnsignedInt len, UnsignedInt ip, UnsignedShort port );
+/// Instead of udp.Read; returns the bytes read, 0 when nothing is waiting, -1 on error.
+Int zh2NetTransportRead( Transport *transport, UDP &udp, unsigned char *msg, UnsignedInt len, sockaddr_in *from );
+/// "GNS: <n> peers, ping <ms>/..." for the open match transport, or "UDP" (tests and logs).
+AsciiString zh2NetTransportStatus();
+/// Close the GNS sockets of this transport (Transport::reset).
+void zh2NetTransportClose( Transport *transport );
