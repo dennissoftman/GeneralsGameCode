@@ -7,6 +7,7 @@
 #include <map>
 #include <set>
 
+#include "Common/ActionManager.h"
 #include "Common/BuildAssistant.h"
 #include "Common/Player.h"
 #include "Common/PlayerList.h"
@@ -407,8 +408,9 @@ Int freeSlots(Object *container, ObjectID ignoreUnit)
 
 // A queued enter order that this unit can't use (target gone, wrong kind, or full with the units
 // already on their way): skip it and go on with the next order.
-// Driverless vehicles: one unit claims each. Once it has a driver, or a unit is on its way to it,
-// the others go on to the next vehicle in their queue instead of filling its seats.
+// Vehicles to take over (driverless ones, and enemy ones for a hijacker): one unit claims each.
+// Once it is taken, or a unit is on its way to it, the others go on to the next vehicle in their
+// queue instead of filling its seats.
 Bool shouldSkipEnter(Object *unit, const QueuedOrder &o)
 {
 	Object *target = TheGameLogic->findObjectByID(orderTargetObject(o));
@@ -416,8 +418,11 @@ Bool shouldSkipEnter(Object *unit, const QueuedOrder &o)
 		return TRUE;
 	if (o.claim)
 	{
-		if (!target->isDisabledByType(DISABLED_UNMANNED))
-			return TRUE;	// claimed already
+		const Bool driverless = target->isDisabledByType(DISABLED_UNMANNED);
+		const Bool hijack = !driverless && unit->getRelationship(target) == ENEMIES
+			&& TheActionManager->canHijackVehicle(unit, target, CMD_FROM_PLAYER);
+		if (!driverless && !hijack)
+			return TRUE;	// taken already (or this unit can't take it)
 		for (std::map<ObjectID, UnitQueue>::const_iterator it = s_queues.begin(); it != s_queues.end(); ++it)
 		{
 			if (it->first != unit->getID() && it->second.hasCurrent && it->second.current.type == GameMessage::MSG_ENTER
@@ -766,7 +771,8 @@ Bool zh2OrderQueueIntercept(GameMessage *msg, Player *player, AIGroupPtr &select
 	if (type == GameMessage::MSG_ENTER)
 	{
 		const Object *target = TheGameLogic->findObjectByID(orderTargetObject(order));
-		order.claim = target && target->isDisabledByType(DISABLED_UNMANNED);
+		order.claim = target && (target->isDisabledByType(DISABLED_UNMANNED)
+			|| (target->isKindOf(KINDOF_VEHICLE) && player && player->getRelationship(target->getTeam()) == ENEMIES));
 	}
 	for (size_t i = 0; i < units.size(); ++i)
 		s_queues[units[i]->getID()].pending.push_back(order);

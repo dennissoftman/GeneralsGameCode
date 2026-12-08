@@ -86,20 +86,13 @@ private:
 	Bool		 m_isInVehicle;
 	Bool		 m_wasTargetAirborne;
 
-	// ZH2: the hijacker's own guard order (it guards, hijacks what comes by, and goes on guarding when
-	// the vehicle is wrecked). Saved.
-	Int			 m_zh2OwnGuardType;			///< GuardTargetType
-	Int			 m_zh2OwnGuardMode;
-	Coord3D	 m_zh2OwnGuardPos;
-	ObjectID m_zh2OwnGuardObject;
-	const class PolygonTrigger *m_zh2OwnGuardArea;	///< not saved
-	// ZH2: the vehicle's guard order, kept while driving so the hijacker goes on guarding when the
-	// vehicle is wrecked. Not saved: it is read again every frame from the vehicle.
-	Int			 m_zh2GuardType;				///< GuardTargetType
-	Int			 m_zh2GuardMode;				///< GuardMode
-	Coord3D	 m_zh2GuardPos;
-	ObjectID m_zh2GuardObject;
-	const class PolygonTrigger *m_zh2GuardArea;
+	// ZH2: a hijacker that was on guard when it jumped in (it guards, hijacks what comes by) guards
+	// again where the vehicle is wrecked. Saved.
+	Bool		 m_zh2OwnGuard;
+	Int			 m_zh2OwnGuardMode;			///< GuardMode
+	// ZH2: the vehicle was on guard (read every frame while driving, not saved): the same.
+	Bool		 m_zh2VehicleGuard;
+	Int			 m_zh2VehicleGuardMode;		///< GuardMode
 
 //	DieModuleInterface *m_ejectPilotDMI; // point to ejectpilotdiemodule
 																			 // of target vehicle if it has one
