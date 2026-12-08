@@ -76,6 +76,7 @@
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/SpawnBehavior.h"
 #include "GameLogic/TerrainLogic.h"
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 
 #define RATIONALIZE_ATTACK_RANGE
 #define ATTACK_RANGE_IS_2D
@@ -2588,6 +2589,10 @@ Bool Weapon::privateFireWeapon(
 
 	if (!m_template)
 		return false;
+
+	// ZH2: stealth, a hidden shooter is seen by the player it shoots at
+	if( !isProjectileDetonation )
+		zh2StealthNoteShot( sourceObj, victimObj );
 
 	// If we are a networked weapon, tell everyone nearby they might want to get in on this shot
 	if( m_template->getRequestAssistRange()  &&  victimObj )

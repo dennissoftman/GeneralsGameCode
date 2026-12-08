@@ -37,6 +37,7 @@ class Thing;
 enum StealthLookType CPP_11(: Int);
 enum EvaMessage CPP_11(: Int);
 class FXList;
+class Player; // ZH2: stealth
 
 enum
 {
@@ -179,4 +180,16 @@ private:
 	Bool									m_xferRestoreDisguise;			//Tells us we need to restore our disguise
 	WeaponSetType					m_requiresWeaponSetType;
 
+	// ZH2: stealth, per-player detection (see GameLogic/ZH2Stealth.h, code in ZH2Stealth.inl)
+public:
+	Bool zh2DetectedBy( Int playerIndex ) const;
+	void zh2MarkSeenBy( const Player *finder, UnsignedInt frames );
+	Bool zh2FoundByEnemy() const { return m_zh2FoundMask != 0; }
+private:
+	void zh2Init();
+	void zh2Update();
+	Bool zh2AnyoneDetects() const;
+	void zh2Xfer( Xfer *xfer );
+	UnsignedInt						m_zh2SeenUntil[MAX_PLAYER_COUNT];	///< per player: seen until this frame
+	UnsignedInt						m_zh2FoundMask;										///< buildings: players that found it for good
 };

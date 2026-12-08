@@ -50,6 +50,7 @@
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/ScriptActions.h"
 #include "GameLogic/ScriptEngine.h"
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 
 
 ///@todo - do delayed script evaluations for team scripts. jba.
@@ -1522,7 +1523,7 @@ Object *Team::getTeamTargetObject()
 	if (target) {
 		//If the enemy unit is stealthed and not detected, then we can't attack it!
 	if( target->testStatus( OBJECT_STATUS_STEALTHED ) &&
-			!target->testStatus( OBJECT_STATUS_DETECTED ) &&
+			!zh2StealthDetectedFor( target, getControllingPlayer() ) && // ZH2: stealth, per player
 			!target->testStatus( OBJECT_STATUS_DISGUISED ) )
 		{
 			target = nullptr;

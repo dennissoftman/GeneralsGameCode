@@ -70,6 +70,7 @@
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/ZH2MoveProbe.h"	// ZH2: attack-move stall probe
 #include "GameLogic/ZH2AI.h"	// ZH2
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 
 
 static Bool cannotPossiblyAttackObject( State *thisState, void* userData );
@@ -2695,7 +2696,7 @@ StateReturnType AIAttackApproachTargetState::updateInternal()
 				return STATE_FAILURE;
 			}
 		}
-		if( victim->testStatus( OBJECT_STATUS_STEALTHED ) && !victim->testStatus( OBJECT_STATUS_DETECTED ) && !victim->testStatus( OBJECT_STATUS_DISGUISED ) )
+		if( zh2StealthHiddenFrom( victim, getMachineOwner()->getControllingPlayer() ) ) // ZH2: stealth, per player
 		{
 			// If obj is stealthed, can no longer approach.
 			// TheSuperHackers @bugfix Stubbjax 19/11/2025 Except when disarming stealthed mines or traps.
@@ -3055,7 +3056,7 @@ StateReturnType AIAttackPursueTargetState::updateInternal()
  	Object *victim = getMachineGoalObject();
 	if (victim)
 	{
-		if( victim->testStatus( OBJECT_STATUS_STEALTHED ) && !victim->testStatus( OBJECT_STATUS_DETECTED ) && !victim->testStatus( OBJECT_STATUS_DISGUISED ) )
+		if( zh2StealthHiddenFrom( victim, getMachineOwner()->getControllingPlayer() ) ) // ZH2: stealth, per player
 		{
 			return STATE_FAILURE;	// If obj is stealthed, can no longer pursue.
 		}

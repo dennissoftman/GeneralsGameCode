@@ -44,6 +44,7 @@
 #include "GameLogic/Module/PointDefenseLaserUpdate.h"
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Weapon.h"
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 
 
 
@@ -284,7 +285,7 @@ Object* PointDefenseLaserUpdate::scanClosestTarget()
 			continue;
 		}
 
-		if( other->testStatus( OBJECT_STATUS_STEALTHED ) && !other->testStatus( OBJECT_STATUS_DETECTED ) && !other->testStatus( OBJECT_STATUS_DISGUISED ) )
+		if( zh2StealthHiddenFrom( other, getObject()->getControllingPlayer() ) ) // ZH2: stealth, per player
 		{
 			//We can't see it.
 			continue;

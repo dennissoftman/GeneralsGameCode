@@ -220,7 +220,8 @@ enum StealthLookType CPP_11(: Int)
 																						///< is added to reveal the invisible unit as with heat vision
 	STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED,		///< unit is stealthed-but-visible due to being detected,
 																						///< and rendered in heatvision effect second material pass
-	STEALTHLOOK_INVISIBLE						///< unit is stealthed-and-invisible
+	STEALTHLOOK_INVISIBLE,						///< unit is stealthed-and-invisible
+	STEALTHLOOK_ZH2_SHIMMER					///< ZH2: stealth, hidden enemy unit in sight: a faint shimmer, not targetable
 };
 
 // ------------------------------------------------------------------------------------------------

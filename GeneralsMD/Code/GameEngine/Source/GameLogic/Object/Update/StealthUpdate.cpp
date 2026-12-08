@@ -60,6 +60,7 @@
 #include "GameLogic/Module/PhysicsUpdate.h"
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/Module/SpawnBehavior.h"
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 
 
 
@@ -158,6 +159,8 @@ StealthUpdate::StealthUpdate( Thing *thing, const ModuleData* moduleData ) : Upd
 
 	// we do not need to restore a disguise
 	m_xferRestoreDisguise = FALSE;
+
+	zh2Init(); // ZH2: stealth, per-player detection
 
 }
 
@@ -513,7 +516,8 @@ StealthLookType StealthUpdate::calcStealthedStatusForPlayer(const Object* obj, c
 				return STEALTHLOOK_NONE;
 		}
 
-		if( obj->getStatusBits().test( OBJECT_STATUS_DETECTED ) )			// we're detected.
+		// ZH2: stealth, detection is per player; allies still see "detected by anyone"
+		if( r == ALLIES ? obj->getStatusBits().test( OBJECT_STATUS_DETECTED ) : zh2StealthDetectedFor( obj, player ) )			// we're detected.
 		{
 			if (r == ALLIES)// if we're friendly to the given player, detection DOES matter though.
 				return STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED;
@@ -536,7 +540,7 @@ StealthLookType StealthUpdate::calcStealthedStatusForPlayer(const Object* obj, c
 //					return STEALTHLOOK_DISGUISED_ENEMY;
 //				}
 				// we're effectively hidden.
-				return STEALTHLOOK_INVISIBLE;
+				return zh2StealthHiddenLook( obj, player ); // ZH2: stealth, shimmer
 			}
 		}
 	}
@@ -688,7 +692,10 @@ UpdateSleepTime StealthUpdate::update()
 		}
 		else
 		{
-			draw->setEffectiveOpacity( 0.5f + ( Sin( m_pulsePhase ) * 0.5f ) );
+			Real pulse = 0.5f + ( Sin( m_pulsePhase ) * 0.5f );
+			if( draw->getStealthLook() == STEALTHLOOK_ZH2_SHIMMER )
+				pulse *= 0.15f; // ZH2: stealth, a faint shimmer
+			draw->setEffectiveOpacity( pulse );
 			// between one half and full opacity
 			m_pulsePhase += m_pulsePhaseRate;
 		}
@@ -774,8 +781,10 @@ UpdateSleepTime StealthUpdate::update()
 		hintDetectableWhileUnstealthed();
 	}
 
+	zh2Update(); // ZH2: stealth, close-range spotting, hits reveal
+
 	Bool detectedStatusChangedThisFrame = FALSE;
-	if (m_detectionExpiresFrame > now)
+	if (zh2AnyoneDetects()) // ZH2: stealth, any player (was m_detectionExpiresFrame > now)
 	{
 		// if this is the first time being detected, play stealth off sound
 		if( !self->getStatusBits().test( OBJECT_STATUS_DETECTED ) )
@@ -831,6 +840,9 @@ UpdateSleepTime StealthUpdate::update()
 	{
 		StealthLookType stealthLook = calcStealthedStatusForPlayer( self, rts::getObservedOrLocalPlayer() );
 		draw->setStealthLook( stealthLook );
+		// ZH2: stealth, an own hidden building an enemy has found keeps a dim heat overlay
+		if( m_zh2FoundMask != 0 && stealthLook == STEALTHLOOK_VISIBLE_FRIENDLY_DETECTED && draw->getSecondMaterialPassOpacity() < 0.3f )
+			draw->setSecondMaterialPassOpacity( 0.3f );
 	}
 
 	return calcSleepTime();
@@ -1141,7 +1153,7 @@ void StealthUpdate::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 2;
+	XferVersion currentVersion = 3; // ZH2: stealth, 3 adds per-player detection
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -1206,6 +1218,9 @@ void StealthUpdate::xfer( Xfer *xfer )
 		xfer->xferUnsignedInt( &m_framesGranted );
 	}
 
+	if( version >= 3 )
+		zh2Xfer( xfer ); // ZH2: stealth
+
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -1228,3 +1243,6 @@ void StealthUpdate::loadPostProcess()
 		m_xferRestoreDisguise = TRUE;
 
 }
+
+// ZH2: stealth rework, kept in its own file
+#include "ZH2Stealth.inl"

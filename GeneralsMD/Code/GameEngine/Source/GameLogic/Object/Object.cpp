@@ -115,6 +115,7 @@
 #include "Common/MiscAudio.h"
 #include "Common/AudioEventInfo.h"
 #include "Common/DynamicAudioEventInfo.h"
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 
 
 #ifdef DEBUG_OBJECT_ID_EXISTS
@@ -1762,7 +1763,7 @@ Bool Object::isLogicallyVisible() const
 	if (obj->isKindOf(KINDOF_DISGUISER))
 		return true;
 
-	if (obj->testStatus(OBJECT_STATUS_STEALTHED) && !obj->testStatus(OBJECT_STATUS_DETECTED))
+	if (obj->testStatus(OBJECT_STATUS_STEALTHED) && !zh2StealthDetectedFor(obj, rts::getObservedOrLocalPlayer())) // ZH2: stealth, per player
 	{
 		const Player* player = rts::getObservedOrLocalPlayer();
 		const Relationship relationship = player->getRelationship(getTeam());

@@ -2579,6 +2579,12 @@ void Drawable::setStealthLook(StealthLookType look)
 				m_hiddenByStealth = true;
 				m_secondMaterialPassOpacity = 0.0f;
 				break;
+
+			case STEALTHLOOK_ZH2_SHIMMER: // ZH2: stealth, a hidden enemy in sight shows as a faint shimmer
+				m_hiddenByStealth = false;
+				m_secondMaterialPassOpacity = 0.0f;
+				m_stealthOpacity = 0.05f;
+				break;
 		}
 		m_stealthLook = look;
 		updateHiddenStatus();
@@ -2618,7 +2624,7 @@ void Drawable::draw()
 		return;	// my, that was easy
 
 	if ( getObject() && !getObject()->isEffectivelyDead() )
-		setShadowsEnabled( m_stealthLook != STEALTHLOOK_VISIBLE_DETECTED );
+		setShadowsEnabled( m_stealthLook != STEALTHLOOK_VISIBLE_DETECTED && m_stealthLook != STEALTHLOOK_ZH2_SHIMMER ); // ZH2: stealth, no shadow for a shimmer
 
 
 

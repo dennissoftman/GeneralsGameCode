@@ -46,6 +46,7 @@
 #include "GameLogic/Module/BodyModule.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/ZH2Movement.h" // ZH2: smoother movement
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 
 
 static const Real DONUT_TIME_DELAY_SECONDS=2.5f;
@@ -1055,6 +1056,8 @@ void Locomotor::locoUpdate_moveTowardsPosition(Object* obj, const Coord3D& goalP
 	// sanity, we cannot use desired speed that is greater than our max speed we are capable of moving at
 	if( desiredSpeed > maxSpeed )
 		desiredSpeed = maxSpeed;
+
+	desiredSpeed *= zh2StealthSpeedFactor( obj ); // ZH2: stealth, hidden units creep
 
 	Real distToStopAtMaxSpeed = (maxSpeed/getBraking()) * (maxSpeed)/2.0f;
 	if (onPathDistToGoal>PATHFIND_CELL_SIZE_F && onPathDistToGoal > distToStopAtMaxSpeed)

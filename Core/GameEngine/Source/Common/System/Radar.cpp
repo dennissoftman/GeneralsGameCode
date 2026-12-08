@@ -116,7 +116,7 @@ Bool RadarObject::isTemporarilyHidden() const
 {
 	Drawable* draw = m_object->getDrawable();
 
-	if (draw == nullptr || draw->getStealthLook() == STEALTHLOOK_INVISIBLE || draw->isDrawableEffectivelyHidden())
+	if (draw == nullptr || draw->getStealthLook() == STEALTHLOOK_INVISIBLE || draw->getStealthLook() == STEALTHLOOK_ZH2_SHIMMER || draw->isDrawableEffectivelyHidden()) // ZH2: stealth, no radar blip for a shimmer
 		return true;
 
 	return false;

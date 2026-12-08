@@ -86,6 +86,7 @@
 
 #ifdef PM_CACHE_TERRAIN_HEIGHT
 #include "Common/MapObject.h"
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 #endif
 
 #ifdef DUMP_PERF_STATS
@@ -5571,7 +5572,7 @@ Bool PartitionFilterStealthedAndUndetected::allow( Object *objOther )
 	// objOther is guaranteed to be non-null, so we don't need to check (srj)
 
 	Bool stealthed = objOther->testStatus( OBJECT_STATUS_STEALTHED );
-	Bool detected = objOther->testStatus( OBJECT_STATUS_DETECTED );
+	Bool detected = zh2StealthDetectedFor( objOther, m_obj ); // ZH2: stealth, per player
 	Bool disguised = objOther->testStatus( OBJECT_STATUS_DISGUISED );
 
 	if( stealthed && !detected )
@@ -5621,7 +5622,7 @@ Bool PartitionFilterStealthedAndUndetected::allow( Object *objOther )
 				//Check if the first object inside is detected (if one is detected, all are detected).
 				ContainedItemsList::const_iterator it = contain->getContainedItemsList()->begin();
 				Object *member = (*it);
-				if( member && !(*it)->getStatusBits().test( OBJECT_STATUS_DETECTED ) )
+				if( member && !zh2StealthDetectedFor( member, m_obj ) ) // ZH2: stealth, per player
 				{
 					//Finally check the relationship!
 					if( victimApparentController && m_obj->getTeam()->getRelationship( victimApparentController->getDefaultTeam() ) == ENEMIES )

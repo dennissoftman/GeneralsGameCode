@@ -64,6 +64,7 @@
 #include "GameLogic/Weapon.h"
 
 #include "GameLogic/ExperienceTracker.h"//LORENZEN
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 
 
 // GLOBAL /////////////////////////////////////////////////////////////////////////////////////////
@@ -1076,7 +1077,7 @@ Bool ActionManager::canCaptureBuilding( const Object *obj, const Object *objectT
 
 	//If the enemy unit is stealthed and not detected, then we can't capture it!
 	if( objectToCapture->testStatus( OBJECT_STATUS_STEALTHED ) &&
-			!objectToCapture->testStatus( OBJECT_STATUS_DETECTED ) &&
+			!zh2StealthDetectedFor( objectToCapture, obj ) && // ZH2: stealth, per player
 			!objectToCapture->testStatus( OBJECT_STATUS_DISGUISED ) )
 	{
 		return FALSE;
@@ -1166,7 +1167,7 @@ Bool ActionManager::canDisableVehicleViaHacking( const Object *obj, const Object
 
 		//If the enemy unit is stealthed and not detected, then we can't attack it!
 	if( objectToHack->testStatus( OBJECT_STATUS_STEALTHED ) &&
-			!objectToHack->testStatus( OBJECT_STATUS_DETECTED ) &&
+			!zh2StealthDetectedFor( objectToHack, obj ) && // ZH2: stealth, per player
 			!objectToHack->testStatus( OBJECT_STATUS_DISGUISED ) )
 		{
 			return FALSE;
@@ -1296,7 +1297,7 @@ Bool ActionManager::canStealCashViaHacking( const Object *obj, const Object *obj
 
 		//If the enemy unit is stealthed and not detected, then we can't attack it!
 	if( objectToHack->testStatus( OBJECT_STATUS_STEALTHED ) &&
-			!objectToHack->testStatus( OBJECT_STATUS_DETECTED ) &&
+			!zh2StealthDetectedFor( objectToHack, obj ) && // ZH2: stealth, per player
 			!objectToHack->testStatus( OBJECT_STATUS_DISGUISED ) )
 		{
 			return FALSE;
@@ -1369,7 +1370,7 @@ Bool ActionManager::canDisableBuildingViaHacking( const Object *obj, const Objec
 
 	//If the enemy unit is stealthed and not detected, then we can't attack it!
 	if( objectToHack->testStatus( OBJECT_STATUS_STEALTHED ) &&
-			!objectToHack->testStatus( OBJECT_STATUS_DETECTED ) &&
+			!zh2StealthDetectedFor( objectToHack, obj ) && // ZH2: stealth, per player
 			!objectToHack->testStatus( OBJECT_STATUS_DISGUISED ) )
 	{
 		return FALSE;

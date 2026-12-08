@@ -55,6 +55,7 @@
 #include "WW3D2/texture.h"
 #include "WW3D2/dx8caps.h"
 #include "WWMath/vector2i.h"
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 
 
 
@@ -668,7 +669,7 @@ Bool W3DRadar::canRenderObject( const RadarObject *rObj, const Player *localPlay
 	//
 	if (TheControlBar->getCurrentlyViewedPlayerRelationship(obj->getTeam()) == ENEMIES &&
 		obj->testStatus( OBJECT_STATUS_STEALTHED ) &&
-		!obj->testStatus( OBJECT_STATUS_DETECTED ) &&
+		!zh2StealthDetectedFor( obj, localPlayer ) && // ZH2: stealth, per player
 		!obj->testStatus( OBJECT_STATUS_DISGUISED ) )
 	{
 		return false;

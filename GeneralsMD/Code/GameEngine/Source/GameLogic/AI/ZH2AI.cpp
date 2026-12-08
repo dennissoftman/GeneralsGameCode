@@ -52,6 +52,7 @@
 #include "Common/Upgrade.h"
 #include "GameClient/ControlBar.h"
 #include "GameLogic/Module/SpecialAbilityUpdate.h"
+#include "GameLogic/ZH2Stealth.h"
 
 static const Script *s_executingScript = nullptr;
 static UnsignedInt s_aiDebt[MAX_PLAYER_COUNT];
@@ -228,7 +229,7 @@ static Object *zh2RecentAttacker( Object *me, Real visionRange )
 	Object *attacker = TheGameLogic->findObjectByID( dmg->in.m_sourceID );
 	if (attacker == nullptr || attacker->isEffectivelyDead() || me->getRelationship( attacker ) != ENEMIES)
 		return nullptr;
-	if (attacker->testStatus( OBJECT_STATUS_STEALTHED ) && !attacker->testStatus( OBJECT_STATUS_DETECTED ))
+	if (zh2StealthHiddenFrom( attacker, me->getControllingPlayer() )) // stealth: per player
 		return nullptr;
 	// not across the map (superweapons, artillery far behind the lines)
 	const Real maxDist = 2.0f * visionRange;
@@ -375,8 +376,7 @@ static Bool zh2SeesObject( Int playerIndex, const Object *where )
 	if (s != OBJECTSHROUD_CLEAR && s != OBJECTSHROUD_PARTIAL_CLEAR)
 		return FALSE;
 	// stealthed and not detected: in plain sight, but invisible
-	return !(where->testStatus(OBJECT_STATUS_STEALTHED) && !where->testStatus(OBJECT_STATUS_DETECTED)
-		&& !where->testStatus(OBJECT_STATUS_DISGUISED));
+	return !zh2StealthHiddenFrom(where, ThePlayerList->getNthPlayer(playerIndex)); // stealth: per player
 }
 
 Bool zh2AIKnowsObjectNow( Player *observer, const Object *obj )
@@ -1014,8 +1014,7 @@ Object *zh2FairHuntVictim( Object *owner, const AttackPriorityInfo *info )
 	PartitionFilterRelationship filterEnemy(owner, PartitionFilterRelationship::ALLOW_ENEMIES);
 	PartitionFilterAlive filterAlive;
 	PartitionFilterPossibleToAttack filterAttack(ATTACK_NEW_TARGET, owner, CMD_FROM_AI);
-	PartitionFilterRejectByObjectStatus filterStealth(MAKE_OBJECT_STATUS_MASK(OBJECT_STATUS_STEALTHED),
-		MAKE_OBJECT_STATUS_MASK2(OBJECT_STATUS_DETECTED, OBJECT_STATUS_DISGUISED));
+	PartitionFilterZH2NotHiddenFrom filterStealth(owner->getControllingPlayer()); // stealth: per player
 	PartitionFilter *filters[] = { &filterEnemy, &filterAlive, &filterAttack, &filterStealth, nullptr };
 	return ThePartitionManager->getClosestObject(&start, HUGE_DIST, FROM_CENTER_2D, filters);
 }

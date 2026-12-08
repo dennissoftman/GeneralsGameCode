@@ -64,6 +64,7 @@
 #include "GameLogic/Module/StealthUpdate.h"
 #include "GameLogic/Module/ContainModule.h"
 #include "GameLogic/ZH2AI.h"	// ZH2
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 
 
 
@@ -278,7 +279,7 @@ UpdateSleepTime SpecialAbilityUpdate::update()
         case SPECIAL_BLACKLOTUS_STEAL_CASH_HACK:
         case SPECIAL_BOOBY_TRAP:
         {
-          if ( target->testStatus( OBJECT_STATUS_STEALTHED ) && (target->testStatus( OBJECT_STATUS_DETECTED ) == FALSE ) )
+          if ( target->testStatus( OBJECT_STATUS_STEALTHED ) && !zh2StealthDetectedFor( target, getObject() ) /* ZH2: stealth, per player */ )
           {
 				    if ( !isPreparationComplete() )
               shouldAbort = TRUE;
@@ -290,7 +291,7 @@ UpdateSleepTime SpecialAbilityUpdate::update()
         {
           if ( ! needToUnpack() )
           {
-            if ( target->testStatus( OBJECT_STATUS_STEALTHED ) && (target->testStatus( OBJECT_STATUS_DETECTED ) == FALSE ) )
+            if ( target->testStatus( OBJECT_STATUS_STEALTHED ) && !zh2StealthDetectedFor( target, getObject() ) /* ZH2: stealth, per player */ )
             {
 				      if ( !isPreparationComplete() )
                 shouldAbort = TRUE;
@@ -306,7 +307,7 @@ UpdateSleepTime SpecialAbilityUpdate::update()
         }
         case SPECIAL_BLACKLOTUS_DISABLE_VEHICLE_HACK:
         {
-          if ( target->testStatus( OBJECT_STATUS_STEALTHED ) && (target->testStatus( OBJECT_STATUS_DETECTED ) == FALSE ) )
+          if ( target->testStatus( OBJECT_STATUS_STEALTHED ) && !zh2StealthDetectedFor( target, getObject() ) /* ZH2: stealth, per player */ )
           {
             // where'd my target go? 'Twas here just a second ago.
 				    shouldAbort = TRUE;

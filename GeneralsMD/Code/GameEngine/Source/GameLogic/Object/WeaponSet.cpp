@@ -51,6 +51,7 @@
 #include "GameLogic/Module/SpawnBehavior.h"
 
 #include "GameLogic/Weapon.h"
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 
 
 
@@ -550,7 +551,7 @@ CanAttackResult WeaponSet::getAbleToAttackSpecificObject( AbleToAttackType attac
 	// on.
 	if (allowStealthToPreventAttacks &&
 				victim->testStatus(OBJECT_STATUS_STEALTHED) &&
-				!victim->testStatus(OBJECT_STATUS_DETECTED))
+				!zh2StealthDetectedFor(victim, source)) // ZH2: stealth, per player
 	{
 		if( !victim->isKindOf( KINDOF_DISGUISER ) )
 		{

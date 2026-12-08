@@ -66,6 +66,7 @@
 #include "GameLogic/ZH2AI.h"	// ZH2
 #include "GameLogic/ZH2AICounters.h"	// ZH2: counter units in attack waves
 #include "GameLogic/ZH2AIAttacks.h"	// ZH2: attack memory
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 
 
 #define SUPPLY_CENTER_CLOSE_DIST (20*PATHFIND_CELL_SIZE_F)
@@ -1030,8 +1031,7 @@ Bool AIPlayer::isLocationSafe(const Coord3D *pos, const ThingTemplate *tthing )
 
 	// and only stuff that isn't stealthed (and not detected)
 	// (note that stealthed allies aren't hidden from us, but we're only looking for enemies here)
-	PartitionFilterRejectByObjectStatus filterStealth( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_STEALTHED ),
-																										 MAKE_OBJECT_STATUS_MASK2( OBJECT_STATUS_DETECTED, OBJECT_STATUS_DISGUISED ) );
+	PartitionFilterZH2NotHiddenFrom filterStealth( m_player ); // ZH2: stealth, per player
 
 	// (optional) only stuff that is significant
 	PartitionFilterInsignificantBuildings filterInsignificant(true, false);

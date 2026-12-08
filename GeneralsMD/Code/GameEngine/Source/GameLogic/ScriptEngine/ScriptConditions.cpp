@@ -60,6 +60,7 @@
 #include "GameLogic/Scripts.h"
 #include "GameLogic/VictoryConditions.h"
 #include "GameLogic/ZH2AI.h"	// ZH2
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 
 
 class ObjectTypesTemp
@@ -1083,8 +1084,7 @@ Bool ScriptConditions::evaluateEnemySighted(Parameter *pItemParm, Parameter *pAl
 	PartitionFilterAlive filterAlive;
 
 	// and only nonstealthed items.
-	PartitionFilterRejectByObjectStatus filterStealth( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_STEALTHED ),
-																										 MAKE_OBJECT_STATUS_MASK2( OBJECT_STATUS_DETECTED, OBJECT_STATUS_DISGUISED ) );
+	PartitionFilterZH2NotHiddenFrom filterStealth( theObj->getControllingPlayer() ); // ZH2: stealth, per player
 
 	// and only on-map (or not)
 	PartitionFilterSameMapStatus filterMapStatus(theObj);
@@ -1134,8 +1134,7 @@ Bool ScriptConditions::evaluateTypeSighted(Parameter *pItemParm, Parameter *pTyp
 	PartitionFilterAlive filterAlive;
 
 	// and only nonstealthed items.
-	PartitionFilterRejectByObjectStatus filterStealth( MAKE_OBJECT_STATUS_MASK( OBJECT_STATUS_STEALTHED ),
-																										 MAKE_OBJECT_STATUS_MASK2( OBJECT_STATUS_DETECTED, OBJECT_STATUS_DISGUISED ) );
+	PartitionFilterZH2NotHiddenFrom filterStealth( theObj->getControllingPlayer() ); // ZH2: stealth, per player
 
 	// and only on-map (or not)
 	PartitionFilterSameMapStatus filterMapStatus(theObj);
@@ -1185,7 +1184,7 @@ Bool ScriptConditions::evaluateNamedDiscovered(Parameter *pItemParm, Parameter* 
 
 	// If we are stealthed we are not visible.
 	if( theObj->getStatusBits().test( OBJECT_STATUS_STEALTHED ) &&
-			!theObj->getStatusBits().test( OBJECT_STATUS_DETECTED ) &&
+			!zh2StealthDetectedFor( theObj, pPlayer ) && // ZH2: stealth, per player
 			!theObj->getStatusBits().test( OBJECT_STATUS_DISGUISED ) )
 	{
 		return false;
@@ -1223,7 +1222,7 @@ Bool ScriptConditions::evaluateTeamDiscovered(Parameter *pTeamParm, Parameter *p
 
 		// If we are stealthed we are not visible.
 		if( pObj->getStatusBits().test( OBJECT_STATUS_STEALTHED ) &&
-				!pObj->getStatusBits().test( OBJECT_STATUS_DETECTED ) &&
+				!zh2StealthDetectedFor( pObj, pPlayer ) && // ZH2: stealth, per player
 				!pObj->getStatusBits().test( OBJECT_STATUS_DISGUISED ) )
 		{
 			continue;

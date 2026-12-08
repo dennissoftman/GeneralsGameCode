@@ -54,6 +54,7 @@
 #include "GameLogic/Module/CreateModule.h"
 #include "GameLogic/Module/ProductionUpdate.h"
 #include "GameLogic/Module/ParkingPlaceBehavior.h"
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 
 // PUBLIC DATA ////////////////////////////////////////////////////////////////////////////////////
 BuildAssistant *TheBuildAssistant = nullptr;
@@ -715,7 +716,7 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
 		{
 			if( rel != ALLIES )
 			{
-				if( them->testStatus( OBJECT_STATUS_STEALTHED ) && !them->testStatus( OBJECT_STATUS_DETECTED ) && !them->testStatus( OBJECT_STATUS_DISGUISED ) )
+				if( them->testStatus( OBJECT_STATUS_STEALTHED ) && !zh2StealthDetectedFor( them, thePlayer ) && !them->testStatus( OBJECT_STATUS_DISGUISED ) ) // ZH2: stealth, per player
 				{
 					if( BitIsSet( options, FAIL_STEALTHED_WITHOUT_FEEDBACK ) )
 					{
@@ -882,7 +883,7 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
 		{
 			if( rel != ALLIES )
 			{
-				if( them->testStatus( OBJECT_STATUS_STEALTHED ) && !them->testStatus( OBJECT_STATUS_DETECTED ) && !them->testStatus( OBJECT_STATUS_DISGUISED ) )
+				if( them->testStatus( OBJECT_STATUS_STEALTHED ) && !zh2StealthDetectedFor( them, thePlayer ) && !them->testStatus( OBJECT_STATUS_DISGUISED ) ) // ZH2: stealth, per player
 				{
 					continue;
 				}

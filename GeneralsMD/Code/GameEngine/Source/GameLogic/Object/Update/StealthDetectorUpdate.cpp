@@ -51,6 +51,7 @@
 #include "Common/BitFlagsIO.h"
 #include "Common/PlayerList.h"
 #include "Common/Player.h"
+#include "GameLogic/ZH2Stealth.h" // ZH2: stealth
 
 
 //-------------------------------------------------------------------------------------------------
@@ -221,7 +222,7 @@ UpdateSleepTime StealthDetectorUpdate::update()
 			// if this object was not previously detected it is now being revealed and we
 			// want to do some UI feedback
 			//
-			if( them->testStatus( OBJECT_STATUS_DETECTED ) == FALSE )
+			if( !zh2StealthDetectedFor( them, self ) ) // ZH2: stealth, new to this detector's player
 			{
 
 				// for the player revealing the stealth unit do some UI feedback
@@ -305,7 +306,7 @@ UpdateSleepTime StealthDetectorUpdate::update()
 			}
 
 			// updateRate PLUS 1 is necessary to ensure it stays detected 'till we are called again...
-			stealth->markAsDetected(data->m_updateRate + 1);
+			stealth->zh2MarkSeenBy( self->getControllingPlayer(), data->m_updateRate + 1 ); // ZH2: stealth, only this player (and allies) sees it
 
 			/** @todo srj -- evil hack here... this whole heat-vision thing is fucked.
 				don't want it on mines but no good way to do that. hack for now. */
@@ -348,7 +349,7 @@ UpdateSleepTime StealthDetectorUpdate::update()
 						foundSomeone = TRUE;
 						if( self->getControllingPlayer() != rider->getControllingPlayer() && self->getRelationship( rider ) != ALLIES )
 						{
-							stealth->markAsDetected(data->m_updateRate + 2);
+							stealth->zh2MarkSeenBy( self->getControllingPlayer(), data->m_updateRate + 2 ); // ZH2: stealth, per player
 						}
 
 					}
