@@ -31,6 +31,7 @@
 
 typedef std::map<AsciiString, UnicodeString> ExtraStringMap;
 static ExtraStringMap s_extraStrings;
+static ExtraStringMap s_overrideStrings;	///< "!LABEL = text": wins over generals.csf
 
 enum { EXTRA_TEXT_MAX = 4096 };
 
@@ -100,10 +101,12 @@ static void parseTable(const char *data, Int size)
 					kl = 255;
 				memcpy(keyBuf, ks, kl);
 				keyBuf[kl] = 0;
-				AsciiString key = keyBuf;
+				// "!LABEL = text" replaces a generals.csf string (a better translation of a retail one)
+				const Bool isOverride = keyBuf[0] == '!';
+				AsciiString key = isOverride ? keyBuf + 1 : keyBuf;
 				key.toLower();
 				decodeUtf8((const unsigned char *)vs, (Int)(ve - vs), buffer, EXTRA_TEXT_MAX);
-				s_extraStrings[key] = UnicodeString(buffer);
+				(isOverride ? s_overrideStrings : s_extraStrings)[key] = UnicodeString(buffer);
 			}
 		}
 		p = lineEnd;
@@ -115,6 +118,7 @@ static void parseTable(const char *data, Int size)
 void gameTextExtraLoad()
 {
 	s_extraStrings.clear();
+	s_overrideStrings.clear();
 	if (TheFileSystem == nullptr)
 		return;
 
@@ -138,6 +142,24 @@ void gameTextExtraLoad()
 		parseTable(data, got);
 		delete [] data;
 	}
+}
+
+static Bool fetchFrom(const ExtraStringMap& map, const char *label, UnicodeString &text)
+{
+	if (map.empty() || label == nullptr)
+		return FALSE;
+	AsciiString lower = label;
+	lower.toLower();
+	ExtraStringMap::const_iterator it = map.find(lower);
+	if (it == map.end())
+		return FALSE;
+	text = it->second;
+	return TRUE;
+}
+
+Bool gameTextOverrideFetch(const char *label, UnicodeString &text)
+{
+	return fetchFrom(s_overrideStrings, label, text);
 }
 
 Bool gameTextExtraFetch(const char *label, UnicodeString &text)

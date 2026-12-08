@@ -1284,6 +1284,15 @@ UnicodeString GameTextManager::fetch( const Char *label, Bool *exists )
 	key.info = nullptr;
 	key.label = &lb;
 
+	// ZH2: "!LABEL" entries of the extra string tables replace generals.csf strings
+	UnicodeString overrideText;
+	if ( gameTextOverrideFetch( label, overrideText ) )
+	{
+		if( exists )
+			*exists = TRUE;
+		return overrideText;
+	}
+
 	lookUp = (StringLookUp *) bsearch( &key, (void*) m_stringLUT, m_textCount, sizeof(StringLookUp), compareLUT );
 
 	if ( lookUp == nullptr && m_mapStringLUT && m_mapTextCount )

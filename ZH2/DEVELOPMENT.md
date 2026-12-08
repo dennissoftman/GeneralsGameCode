@@ -94,7 +94,7 @@ ZH 2.0 is a new version of Zero Hour, not a patch that has to stay compatible wi
 
 ### Shell and text
 - The shellmap shows behind a menu unless the menu draws an opaque full-screen window. The hub uses none.
-- `GameTextExtra` reads `Data\<lang>\Strings\*.txt` (labels such as `HUB:Title`), and `\n` in a string becomes a line break.
+- `GameTextExtra` reads `Data\<lang>\Strings\*.txt` (labels such as `HUB:Title`), and `\n` in a string becomes a line break. Those labels only fill gaps in `generals.csf`; a `!LABEL = text` line replaces a `generals.csf` string instead (2026-12-08, for retail translations that read badly: `OVERRIDES_RU` in `ZH2_mod/engine_strings.py`, e.g. World Builder is now «РЕДАКТОР КАРТ», was «МИРО СТРОЕЦ»).
 
 ### Client timers
 - `FramePacer::getBaseFrame()` is a ZH2 real-time 30 Hz clock that starts at 1000. It drives move-hint lifetime and flashes. Retail code sometimes relied on the client frame starting at 0: during the first 40 frames it pre-created and hid every move-hint model. With the clock starting at 1000, models are created on demand, so they must start hidden or they're never added to the scene. That was the 2026-11-30 "no move marker" bug (fix in `W3DInGameUI::drawMoveHints`).
