@@ -112,6 +112,7 @@ struct TourState
 	Int spoilMoney;						///< times taken
 	Int spoilPoints;					///< times taken
 	Bool spoilVeterans;
+	Int spoilsTaken;					///< all rewards taken (enemy traits grow with it)
 };
 static TourState s_tour;
 
@@ -133,6 +134,7 @@ static void clearState()
 	s_tour.spoilMoney = 0;
 	s_tour.spoilPoints = 0;
 	s_tour.spoilVeterans = FALSE;
+	s_tour.spoilsTaken = 0;
 }
 
 static Bool validSpoil( Int spoil )
@@ -205,6 +207,7 @@ static void ensureLoaded()
 	s_tour.spoilMoney = pref.getInt("SpoilMoney", 0);
 	s_tour.spoilPoints = pref.getInt("SpoilPoints", 0);
 	s_tour.spoilVeterans = pref.getInt("SpoilVeterans", 0) != 0;
+	s_tour.spoilsTaken = pref.getInt("SpoilsTaken", 0);
 	if (s_tour.seed == 0)
 	{
 		// a tour from before the draft
@@ -238,6 +241,7 @@ static void save()
 	pref.setInt("SpoilMoney", s_tour.spoilMoney);
 	pref.setInt("SpoilPoints", s_tour.spoilPoints);
 	pref.setInt("SpoilVeterans", s_tour.spoilVeterans ? 1 : 0);
+	pref.setInt("SpoilsTaken", s_tour.spoilsTaken);
 	pref.write();
 }
 
@@ -574,6 +578,7 @@ void tourTakeSpoil( Int i )
 		}
 		default: return;
 	}
+	s_tour.spoilsTaken++;
 	s_tour.spoilOffer[0] = s_tour.spoilOffer[1] = TOUR_SPOIL_NONE;
 	save();
 }
@@ -590,6 +595,47 @@ Bool tourBattleSpoils( Int *money, Int *points, Bool *veterans )
 	*points = tourSpoilPoints();
 	*veterans = tourSpoilVeterans();
 	return *money > 0 || *points > 0 || *veterans;
+}
+
+//-------------------------------------------------------------------------------------------------
+// enemy traits
+//-------------------------------------------------------------------------------------------------
+Int tourSpoilsTaken()	{ ensureLoaded(); return s_tour.spoilsTaken; }
+
+UnsignedInt tourTargetTraits( Int target )
+{
+	ensureLoaded();
+	if (s_tour.status == TOUR_STATUS_NONE || !validGeneral(target))
+		return 0;
+	// the order the target gains traits in: a shuffle from the tour's seed and the target
+	Int order[TOUR_TRAIT_COUNT];
+	for (Int i = 0; i < TOUR_TRAIT_COUNT; i++)
+		order[i] = i;
+	UnsignedInt h = s_tour.seed ^ ((UnsignedInt)(target + 1) * 0x27D4EB2Fu) ^ 0x7A11u;
+	for (Int i = TOUR_TRAIT_COUNT - 1; i > 0; i--)
+	{
+		h ^= h >> 15;
+		h *= 0x2C1B3C6Du;
+		h ^= h >> 12;
+		const Int j = (Int)(h % (UnsignedInt)(i + 1));
+		const Int t = order[i];
+		order[i] = order[j];
+		order[j] = t;
+	}
+	Int count = (target == TOUR_LEANG ? 2 : 1) + s_tour.spoilsTaken / 2;
+	if (count > TOUR_TRAIT_COUNT)
+		count = TOUR_TRAIT_COUNT;
+	UnsignedInt traits = 0;
+	for (Int i = 0; i < count; i++)
+		traits |= 1u << order[i];
+	return traits;
+}
+
+UnsignedInt tourBattleEnemyTraits()
+{
+	if (!tourHasPendingBattle())
+		return 0;
+	return tourTargetTraits(s_tour.pendingTarget);
 }
 
 void tourBeginBattle( Int target, Int deployed )

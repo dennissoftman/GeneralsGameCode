@@ -79,11 +79,10 @@
 #include "GameClient/Water.h"
 #include "GameClient/CampaignManager.h"
 #include "GameClient/ChallengeGenerals.h"
-#include "GameClient/ChallengeTour.h"
-#include "GameLogic/ExperienceTracker.h"
 #include "GameLogic/ZH2AI.h"
 #include "GameLogic/ZH2CRCDump.h"
 #include "GameLogic/ZH2OrderQueue.h"
+#include "GameLogic/ZH2TourBattle.h"
 #include "GameClient/GameWindowTransitions.h"
 #include "GameClient/ZH2CameraMemory.h"	// ZH2: remembered camera height
 
@@ -2236,6 +2235,7 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 	zh2ResetAIDebts();	// ZH2
 	zh2ResetAIKnowledge();	// ZH2
 	zh2ResetOrderQueues();	// ZH2: Shift+click order queue
+	zh2ResetTourBattle();	// ZH2: Nation Tour spoils and enemy traits
 
 	updateLoadProgress(LOAD_PROGRESS_END);
 
@@ -3723,40 +3723,6 @@ extern __int64 Total_Load_3D_Assets;
 // ------------------------------------------------------------------------------------------------
 /** Update all objects in the world by invoking their update() methods. */
 // ------------------------------------------------------------------------------------------------
-// ZH2 Nation Tour spoils: a starting unit becomes a Veteran.
-static void zh2MakeStartingUnitVeteran( Object *obj, void * )
-{
-	if (obj->isKindOf(KINDOF_STRUCTURE) || obj->isEffectivelyDead())
-		return;
-	ExperienceTracker *xp = obj->getExperienceTracker();
-	if (xp && xp->isTrainable() && xp->getVeterancyLevel() < LEVEL_VETERAN)
-		xp->setVeterancyLevel(LEVEL_VETERAN, FALSE);
-}
-
-// ZH2 Nation Tour spoils: once, 1 s into a tour battle (after the map's start scripts have set the
-// money and placed the units), the rewards taken so far: money, general points, Veteran units.
-static void zh2ApplyTourSpoils()
-{
-	if (TheGameLogic->getFrame() != LOGICFRAMES_PER_SECOND || !TheGameLogic->isInSinglePlayerGame())
-		return;
-	Campaign *campaign = TheCampaignManager ? TheCampaignManager->getCurrentCampaign() : nullptr;
-	if (campaign == nullptr || !isTourCampaignName(campaign->m_name))
-		return;
-	Int money = 0, points = 0;
-	Bool veterans = FALSE;
-	if (!tourBattleSpoils(&money, &points, &veterans))
-		return;
-	Player *player = ThePlayerList->getLocalPlayer();
-	if (player == nullptr)
-		return;
-	if (money > 0)
-		player->getMoney()->deposit(money, FALSE, FALSE);
-	if (points > 0)
-		player->addSciencePurchasePoints(points);
-	if (veterans)
-		player->iterateObjects(zh2MakeStartingUnitVeteran, nullptr);
-}
-
 void GameLogic::update()
 {
 	USE_PERF_TIMER(GameLogic_update)
@@ -3886,7 +3852,7 @@ void GameLogic::update()
 		ZH2_PERF_SCOPE(ZH2PERF_COMMANDS);
 		processCommandList( TheCommandList );
 		zh2UpdateOrderQueues();	// ZH2: start the next Shift-queued order of units that are done
-		zh2ApplyTourSpoils();		// ZH2: Nation Tour rewards, at the start of a tour battle
+		zh2UpdateTourBattle();		// ZH2: Nation Tour spoils and enemy traits
 	}
 
 #ifdef ALLOW_NONSLEEPY_UPDATES

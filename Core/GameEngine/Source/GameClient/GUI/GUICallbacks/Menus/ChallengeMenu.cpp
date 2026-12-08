@@ -704,6 +704,34 @@ static UnicodeString tourSpoilsSummary()
 	return text;
 }
 
+// ---- enemy traits -------------------------------------------------------------------------------
+static const char *const TourTraitKey[TOUR_TRAIT_COUNT] = { "WARCHEST", "VETERANS", "FORTIFIED", "HARDENED" };
+
+/// "Enemy: +$5000, Veterans" (empty without traits)
+static UnicodeString tourTraitsLine( Int target )
+{
+	const UnsignedInt traits = tourTargetTraits(target);
+	UnicodeString parts, part;
+	for (Int t = 0; t < TOUR_TRAIT_COUNT; t++)
+	{
+		if ((traits & (1u << t)) == 0)
+			continue;
+		AsciiString label;
+		label.format("TOUR:Trait_%s", TourTraitKey[t]);
+		if (t == TOUR_TRAIT_WARCHEST)
+			part.format(TheGameText->fetch(label).str(), (Int)TOUR_TRAIT_WARCHEST_MONEY);
+		else
+			part = TheGameText->fetch(label);
+		if (!parts.isEmpty())
+			parts.concat(L", ");
+		parts.concat(part);
+	}
+	UnicodeString text;
+	if (!parts.isEmpty())
+		text.format(TheGameText->FETCH_OR_SUBSTITUTE("TOUR:TraitsLine", L"Enemy: %ls"), parts.str());
+	return text;
+}
+
 /// the bio panel while a reward waits to be picked
 static void tourShowSpoilsBio()
 {
@@ -802,12 +830,15 @@ static void tourShowBio( Int buttonIndex )
 		line4.format(TheGameText->FETCH_OR_SUBSTITUTE("TOUR:CounterLine", L"Counter: %ls - %ls"),
 			tourGeneralName(counter).str(), TheGameText->fetch(tourStrengthLabel(counter)).str());
 	}
+	// the target's traits take the rank row (no label)
+	const UnicodeString traits = tourIsBeaten(target) ? UnicodeString::TheEmptyString : tourTraitsLine(target);
 	tourSetBio(tourGeneral(target).portrait,
 		mine ? TheGameText->fetch(mine->getBioName()) : TheGameText->FETCH_OR_SUBSTITUTE("TOUR:PickGeneral", L"Pick your general bottom left"),
-		mine ? TheGameText->fetch(mine->getBioRank()) : UnicodeString::TheEmptyString,
+		!traits.isEmpty() ? traits : (mine ? TheGameText->fetch(mine->getBioRank()) : UnicodeString::TheEmptyString),
 		vs,
 		line4,
-		status2);
+		status2,
+		!traits.isEmpty() ? (1u << 2) : 0);
 }
 
 static void tourUpdatePlayButton()

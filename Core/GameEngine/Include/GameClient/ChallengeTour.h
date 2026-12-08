@@ -30,6 +30,10 @@
 // from the tour's seed; it lasts for the rest of the tour. A fallen general's return is always one
 // of the two while someone has fallen. The next battle can't start before the choice is made.
 //
+// Enemy traits (ZH2): each target has one trait (two for Gen. Leang), picked from the tour's seed;
+// every two spoils taken give all targets one more, so the tour keeps up with the player's rewards.
+// The game logic applies them at the start of the battle (ZH2TourBattle).
+//
 // Each battle is the single mission campaign "TOUR_<general key>" (Campaign.ini, from the mod),
 // fought with the player template of the deployed general.
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -66,6 +70,16 @@ enum TourSpoil
 	TOUR_SPOIL_COUNT
 };
 enum { TOUR_SPOIL_MONEY_AMOUNT = 1000 };
+
+enum TourTrait
+{
+	TOUR_TRAIT_WARCHEST = 0,	///< the enemy starts with +TOUR_TRAIT_WARCHEST_MONEY
+	TOUR_TRAIT_VETERANS,			///< his units start and are built as Veterans
+	TOUR_TRAIT_FORTIFIED,			///< his structures have +50% health
+	TOUR_TRAIT_HARDENED,			///< his units have +25% health
+	TOUR_TRAIT_COUNT
+};
+enum { TOUR_TRAIT_WARCHEST_MONEY = 5000 };
 
 struct TourGeneralInfo
 {
@@ -127,3 +141,8 @@ Int tourSpoilPoints();								///< extra general points at the start of a battle
 Bool tourSpoilVeterans();							///< starting units begin as Veterans
 /// the running battle is a tour battle with spoils to give (read by the game logic at the start)
 Bool tourBattleSpoils( Int *money, Int *points, Bool *veterans );
+
+// enemy traits
+Int tourSpoilsTaken();
+UnsignedInt tourTargetTraits( Int target );	///< bit (1 << TourTrait) per trait of that target now
+UnsignedInt tourBattleEnemyTraits();				///< the traits of the running battle's target, 0 = none

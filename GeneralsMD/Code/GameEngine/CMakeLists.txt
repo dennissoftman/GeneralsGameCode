@@ -1186,7 +1186,9 @@ target_sources(z_gameengine PRIVATE
     Include/GameClient/ZH2CutsceneSkip.h
     Source/GameClient/ZH2CutsceneSkip.cpp
     Include/GameLogic/ZH2OrderQueue.h
+    Include/GameLogic/ZH2TourBattle.h
     Source/GameLogic/AI/ZH2OrderQueue.cpp
+    Source/GameLogic/System/ZH2TourBattle.cpp
     Source/GameClient/ZH2OrderQueueClient.cpp
 )
 
