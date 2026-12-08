@@ -52,6 +52,8 @@ namespace
 		AsciiString replay;
 		Int lagMs = 0;
 		Real lossPercent = 0.0f;
+		Int jitterMs = 0;
+		UnsignedInt desyncFrame = 0;
 	};
 
 	/// A plain game info (LANGameInfo needs TheLAN). All players are on 127.0.0.1 (GNS can't reach
@@ -107,6 +109,8 @@ namespace
 			else if (key.compareNoCase( "replay" ) == 0) spec.replay = value;
 			else if (key.compareNoCase( "lag" ) == 0) spec.lagMs = atoi( value.str() );
 			else if (key.compareNoCase( "loss" ) == 0) spec.lossPercent = (Real)atof( value.str() );
+			else if (key.compareNoCase( "jitter" ) == 0) spec.jitterMs = atoi( value.str() );
+			else if (key.compareNoCase( "desync" ) == 0) spec.desyncFrame = (UnsignedInt)atoi( value.str() );
 			else if (key.compareNoCase( "ai" ) == 0)
 			{
 				AsciiString list = value;
@@ -294,6 +298,19 @@ Int zh2RunNetGame()
 			utils->SetGlobalConfigValueFloat( k_ESteamNetworkingConfig_FakePacketLoss_Send, spec.lossPercent );
 			utils->SetGlobalConfigValueFloat( k_ESteamNetworkingConfig_FakePacketLoss_Recv, spec.lossPercent );
 		}
+		if (spec.jitterMs > 0)
+		{
+			// every packet gets a random extra delay, exponential with this mean, at most 4x; GNS keeps the order
+			const ESteamNetworkingConfigValue keys[2][3] = {
+				{ k_ESteamNetworkingConfig_FakePacketJitter_Send_Avg, k_ESteamNetworkingConfig_FakePacketJitter_Send_Max, k_ESteamNetworkingConfig_FakePacketJitter_Send_Pct },
+				{ k_ESteamNetworkingConfig_FakePacketJitter_Recv_Avg, k_ESteamNetworkingConfig_FakePacketJitter_Recv_Max, k_ESteamNetworkingConfig_FakePacketJitter_Recv_Pct } };
+			for (Int d = 0; d < 2; ++d)
+			{
+				utils->SetGlobalConfigValueFloat( keys[d][0], spec.jitterMs / 2.0f );
+				utils->SetGlobalConfigValueFloat( keys[d][1], spec.jitterMs * 2.0f );
+				utils->SetGlobalConfigValueFloat( keys[d][2], 100.0f );
+			}
+		}
 	}
 #endif
 
@@ -320,6 +337,9 @@ Int zh2RunNetGame()
 		const DWORD now = GetTickCount();
 		if (TheNetwork->isFrameDataReady())
 		{
+			// desync= (runner self-test): the last player draws one extra logic random number on that frame
+			if (spec.desyncFrame != 0 && spec.me == spec.humans - 1 && TheGameLogic->getFrame() == spec.desyncFrame)
+				GameLogicRandomValue( 0, 1 );
 			TheGameLogic->UPDATE();
 			++updates;
 			lastProgress = now;
@@ -392,6 +412,19 @@ Int zh2RunNetGame()
 	printf( "zh2netgame: player %d %s, %u frames (%.1f game min) in %.1f s, run-ahead %u (up to %u), stalled %.1f s, in %.0f B/s, out %.0f B/s, %s\n",
 		spec.me, inSync ? (strcmp( result, "win" ) == 0 ? "PASS (game won)" : "PASS") : (strcmp( result, "mismatch" ) == 0 ? "FAIL: CRC mismatch" : "FAIL: stalled"),
 		frames, frames / (60.0 * LOGICFRAMES_PER_SECOND), wall / 1000.0, lastRunAhead, maxRunAhead, stallMs / 1000.0, inBytes, outBytes, transportStatus.str() );
+	// the same as one JSON line, for ZH2_mod\net_runner.py
+	AsciiString map;
+	for (const char *c = spec.map.str(); *c; ++c)
+	{
+		if (*c == '\\' || *c == '"')
+			map.concat( '\\' );
+		map.concat( *c );
+	}
+	printf( "zh2netgame-json: {\"player\":%d,\"humans\":%d,\"map\":\"%s\",\"seed\":%d,\"lag\":%d,\"loss\":%.2f,\"jitter\":%d,"
+		"\"result\":\"%s\",\"frames\":%u,\"wallSeconds\":%.1f,\"runAhead\":%u,\"maxRunAhead\":%u,\"stalledSeconds\":%.1f,"
+		"\"inBytesPerSecond\":%.0f,\"outBytesPerSecond\":%.0f,\"transport\":\"%s\"}\n",
+		spec.me, spec.humans, map.str(), spec.seed, spec.lagMs, spec.lossPercent, spec.jitterMs,
+		result, frames, wall / 1000.0, lastRunAhead, maxRunAhead, stallMs / 1000.0, inBytes, outBytes, transportStatus.str() );
 	fflush( stdout );
 
 	delete TheNetwork;

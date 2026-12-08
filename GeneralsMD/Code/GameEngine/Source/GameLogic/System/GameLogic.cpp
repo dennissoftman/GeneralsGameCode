@@ -2725,6 +2725,7 @@ void GameLogic::processCommandList( CommandList *list )
 					player?player->getPlayerDisplayName().str():L"<NONE>", crcIt->second));
 			}
 #endif // DEBUG_LOGGING
+			zh2DumpCRCOnMismatch( m_frame );	// ZH2: only with ZH2_CRC_DUMP_MISMATCH set
 			TheNetwork->setSawCRCMismatch();
 		}
 	}

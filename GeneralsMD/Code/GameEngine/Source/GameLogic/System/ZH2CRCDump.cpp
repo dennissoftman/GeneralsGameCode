@@ -30,6 +30,8 @@ static UnsignedInt zh2CRCOf( Snapshot *s )
 	return x.getCRC();
 }
 
+static void writeDump( const char *path, UnsignedInt frame );
+
 void zh2DumpCRC( UnsignedInt frame )
 {
 	static Int s_state = -1;	// -1 unknown, 0 off, 1 waiting, 2 done
@@ -47,8 +49,19 @@ void zh2DumpCRC( UnsignedInt frame )
 	if (s_state != 1 || frame != s_frame)
 		return;
 	s_state = 2;
+	writeDump( s_path, frame );
+}
 
-	FILE *fp = fopen( s_path, "w" );
+void zh2DumpCRCOnMismatch( UnsignedInt frame )
+{
+	const char *path = getenv( "ZH2_CRC_DUMP_MISMATCH" );
+	if (path && *path)
+		writeDump( path, frame );
+}
+
+static void writeDump( const char *path, UnsignedInt frame )
+{
+	FILE *fp = fopen( path, "w" );
 	if (fp == nullptr)
 		return;
 	fprintf( fp, "frame %u total %08X seed %08X\n", frame, TheGameLogic->getCRC( CRC_RECALC ), GetGameLogicRandomSeedCRC() );

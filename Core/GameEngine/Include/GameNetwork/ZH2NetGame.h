@@ -12,8 +12,12 @@
 **	match in lockstep over the real network code (Network, ConnectionManager, Transport on GNS), sends
 **	its CRCs and compares everyone's, as in a LAN game. It runs in real time (the network paces the
 **	frames). Keys: map, humans (2-8), me, ai, seed, cash, minutes, baseport, replay (copy of this
-**	instance's replay), lag/loss (GNS fake lag in ms and loss in percent, both directions).
-**	Prints one "zh2netgame:" result line: frames, wall time, run-ahead, stalls, traffic.
+**	instance's replay), lag/loss/jitter (GNS fake lag in ms, loss in percent, jitter mean in ms, both
+**	directions), desync (a frame: the last player draws one extra random number then, to test that a
+**	desync is caught).
+**	Prints one "zh2netgame:" result line (frames, wall time, run-ahead, stalls, traffic) and the same as
+**	one "zh2netgame-json:" line. ZH2_mod
+et_runner.py runs these games in batches.
 **	Exit codes: 0 finished in sync, 1 CRC mismatch or stalled, 2 bad spec, 3 the game could not start.
 */
 

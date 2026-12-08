@@ -1,6 +1,6 @@
 # ZH 2.0 multiplayer on GameNetworkingSockets: plan
 
-Status: **phases 0 and 1 done** (2026-12-08, branch `zh2-net-gns`, results in sections 7 and 8); phase 2 next. Linked from `DEVELOPMENT.md` section 6.
+Status: **phases 0-2 done** (2026-12-08, branch `zh2-net-gns`, results in sections 7-9); phase 3 next. Linked from `DEVELOPMENT.md` section 6.
 
 Goal (section 0 of `DEVELOPMENT.md`): replace the raw UDP transport, LAN broadcast lobby and GameSpy-era online code with Valve's GameNetworkingSockets (GNS), and make the lockstep game desync-free and resilient. ZH 2.0 doesn't need retail compatibility; LAN games already only list identical builds (`ZH2NetworkTag.*`).
 
@@ -89,7 +89,7 @@ Lockstep stays (deterministic logic + identical builds); the work is to catch an
 |---|---|---|---|
 | 0 | **Spike** (done 2026-12-08, section 7): build GNS x86 static, link into `generalszh`, a test option that connects two instances and exchanges messages | S | Two local instances talk over GNS; exe size and start-up checked |
 | 1 | **In-game transport on GNS** (done 2026-12-08, section 8) behind `Transport` (`ZH2NetTransport`), configurable port, `-zh2host/-zh2join` test start, lobby still LANAPI | M | A full 2- and 4-player LAN game plays on GNS; replays match |
-| 2 | **Network match runner** with fake lag/loss, CRC compare | M | Automated multi-instance AI games pass; used from here on |
+| 2 | **Network match runner** (done 2026-12-08, section 9) with fake lag/loss, CRC compare | M | Automated multi-instance AI games pass; used from here on |
 | 3 | **Host-relay topology + GNS reliability**: clients connect only to host, Connection's ack/resend and packet splitting off in the GNS path, lanes; take upstream's lower run-ahead (#233) | M | Lower input delay measured; soak tests pass |
 | 4 | **LAN lobby and discovery on GNS**: beacon, lobby over the connection, map transfer on the bulk lane; Online button hidden | M | LAN play without ports 8086/8088 broadcast protocol |
 | 5 | **Direct IP**: join by IP:port screen (RU strings, 4K layout), host shows address | S | Internet game between two homes with one forwarded port |
@@ -175,4 +175,26 @@ The replays of the 4-player game (players 0 and 3) play back to 4:00 with `-repl
 - Games where humans give orders (the test players only observe; their CRC and frame messages are the traffic).
 
 **Left for phase 3:** the stalls with lag plus loss (run-ahead adapts slowly), dropping the game's own acks and resends, and the host relay.
+
+## 9. Phase 2 results (2026-12-08)
+
+**The runner: `ZH2_mod\net_runner.py`** (game folder, next to `match_runner.py`). It starts `--humans` instances of a build with GNS per game, each with `-zh2netgame` and its own ports, runs `--jobs` games at once, and collects one JSON line per instance (`zh2netgame-json:`, new in `ZH2NetGame.cpp`). Options: maps, AI line-ups, seeds, minutes, GNS fake `--lag` (one-way ms), `--loss` (%), `--jitter` (mean extra ms per packet, exponential, at most 4x, order kept), `--check` (every instance's replay played back with `-replay`). Output in `ZH2_runs\net_<timestamp>\`: `results.jsonl`, logs, replays, `summary.txt`; exit code 0 when every game passed.
+```
+python -I ZH2_mod\net_runner.py --exe <dev>\GGC-net\build\win32\GeneralsMD\Release\generalszh.exe --humans 4 --games 2 --lag 60 --loss 1 --check
+```
+
+**Desync reports.** On a CRC mismatch every instance writes the state breakdown of `ZH2CRCDump` (objects, players, partition, AI) for the frame it saw the mismatch on, to the file in `ZH2_CRC_DUMP_MISMATCH` (one ZH2 line in `GameLogic`'s CRC check). All players see a mismatch on the same frame, so the files can be diffed directly; the runner prints the first lines that differ. `--force-desync <frame>` is the self-test: the last player draws one extra logic random number on that frame. Result: caught 6 frames later, and the diff showed only the random seed differs, as it should.
+
+**Results** (one PC, 3-minute games, AIs on hard, every replay played back clean):
+
+| Games | Conditions | Result | Stalled per instance | Run-ahead at the end | Ping |
+|---|---|---|---|---|---|
+| 3 x 2 players, Tournament Desert | 100 ms one way, 2% loss, 20 ms jitter | all in sync | 10-14 s | 18-19 frames | 220-245 ms |
+| 2 x 4 players, Tournament Desert, 2 AIs | 60 ms one way, 1% loss | all in sync | 12-16 s | 35 frames | 121 ms |
+| 1 x 4 players, Fortress Avalanche, 4 AIs | 60 ms one way, 1% loss | in sync | 10-11 s | 26 frames | 120 ms |
+| 1 x 2 players, forced desync on frame 300 | none | caught on frame 306 | 0 | 4 | - |
+
+**What it shows for phase 3.** The transport keeps the games in sync, but the lockstep timing is poor under ordinary internet conditions: with a 120 ms round trip and 1% loss, 4 players stall 10-16 s in 3 minutes and the run-ahead (input delay) climbs to 35 frames, over 1 s. The run-ahead only grows after stalls and comes down slowly, and a lost packet in the game's own frame messages still costs a round trip. Phase 3 targets: run-ahead from measured ping and jitter (#233), the host relay, and the game's own ack/resend off the GNS path; the runner measures each step against these numbers.
+
+**Still open.** The test players only watch, so there are no player commands in the traffic; a scripted-orders mode would add them. One PC only: every instance shares the CPU, and loopback has no real routing.
 
