@@ -33,6 +33,7 @@ struct QueuedOrder
 	UnsignedInt serial = 0;
 	GameMessage::Type type = GameMessage::MSG_INVALID;
 	Int playerIndex = 0;
+	Bool claim = FALSE;		///< enter a vehicle that had no driver when ordered: one unit claims it
 	std::vector<StoredArg> args;
 
 	const GameMessageArgumentType *arg(size_t i) const { return i < args.size() ? &args[i].value : nullptr; }
@@ -403,11 +404,25 @@ Int freeSlots(Object *container, ObjectID ignoreUnit)
 
 // A queued enter order that this unit can't use (target gone, wrong kind, or full with the units
 // already on their way): skip it and go on with the next order.
+// Driverless vehicles: one unit claims each. Once it has a driver, or a unit is on its way to it,
+// the others go on to the next vehicle in their queue instead of filling its seats.
 Bool shouldSkipEnter(Object *unit, const QueuedOrder &o)
 {
 	Object *target = TheGameLogic->findObjectByID(orderTargetObject(o));
 	if (!target || target->isEffectivelyDead())
 		return TRUE;
+	if (o.claim)
+	{
+		if (!target->isDisabledByType(DISABLED_UNMANNED))
+			return TRUE;	// claimed already
+		for (std::map<ObjectID, UnitQueue>::const_iterator it = s_queues.begin(); it != s_queues.end(); ++it)
+		{
+			if (it->first != unit->getID() && it->second.hasCurrent && it->second.current.type == GameMessage::MSG_ENTER
+				&& orderTargetObject(it->second.current) == target->getID())
+				return TRUE;	// another unit is on its way to claim it
+		}
+		return FALSE;
+	}
 	ContainModuleInterface *contain = target->getContain();
 	if (!contain)
 		return FALSE;	// not a container (e.g. a building to capture): let the order decide
@@ -744,7 +759,12 @@ Bool zh2OrderQueueIntercept(GameMessage *msg, Player *player, AIGroupPtr &select
 		return TRUE;
 	}
 
-	const QueuedOrder order = storeOrder(msg, s_nextSerial++);
+	QueuedOrder order = storeOrder(msg, s_nextSerial++);
+	if (type == GameMessage::MSG_ENTER)
+	{
+		const Object *target = TheGameLogic->findObjectByID(orderTargetObject(order));
+		order.claim = target && target->isDisabledByType(DISABLED_UNMANNED);
+	}
 	for (size_t i = 0; i < units.size(); ++i)
 		s_queues[units[i]->getID()].pending.push_back(order);
 	return TRUE;

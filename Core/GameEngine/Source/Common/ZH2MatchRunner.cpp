@@ -19,7 +19,9 @@
 #include "Common/ScoreKeeper.h"
 #include "GameClient/MapUtil.h"
 #include "Common/ThingTemplate.h"
+#include "GameClient/CampaignManager.h"
 #include "GameLogic/GameLogic.h"
+#include "GameLogic/ScriptEngine.h"
 #include "GameLogic/Object.h"
 #include "GameLogic/ZH2AI.h"
 #include "GameLogic/ZH2MapAnalysis.h"
@@ -49,6 +51,9 @@ namespace
 		AsciiString replay;
 		AsciiString trace;
 		Bool superweaponsLimited;
+		AsciiString campaign;		///< campaign mission instead of a skirmish (profiling)
+		AsciiString mission;
+		GameDifficulty difficulty;
 	};
 
 	Bool s_requested = FALSE;
@@ -101,6 +106,7 @@ namespace
 		spec.cash = 10000;
 		spec.minutes = 60;
 		spec.superweaponsLimited = FALSE;
+		spec.difficulty = DIFFICULTY_NORMAL;
 
 		AsciiString rest = s_specText;
 		AsciiString pair;
@@ -132,6 +138,13 @@ namespace
 				spec.replay = value;
 			else if (key.compareNoCase( "trace" ) == 0)
 				spec.trace = value;
+			else if (key.compareNoCase( "campaign" ) == 0)
+				spec.campaign = value;
+			else if (key.compareNoCase( "mission" ) == 0)
+				spec.mission = value;
+			else if (key.compareNoCase( "difficulty" ) == 0)
+				spec.difficulty = value.compareNoCase( "easy" ) == 0 ? DIFFICULTY_EASY
+					: (value.compareNoCase( "hard" ) == 0 ? DIFFICULTY_HARD : DIFFICULTY_NORMAL);
 			else if (key.compareNoCase( "superweapons" ) == 0)
 				spec.superweaponsLimited = atoi( value.str() ) == 0;
 			else if (key.compareNoCase( "players" ) == 0)
@@ -171,10 +184,13 @@ namespace
 				return fail( "unknown key", key.str() );
 		}
 
-		if (spec.map.isEmpty())
-			return fail( "no map", nullptr );
-		if (spec.players.size() < 2 || spec.players.size() > MAX_SLOTS - 1)
-			return fail( "need 2 to 7 players", nullptr );
+		if (spec.campaign.isEmpty())
+		{
+			if (spec.map.isEmpty())
+				return fail( "no map", nullptr );
+			if (spec.players.size() < 2 || spec.players.size() > MAX_SLOTS - 1)
+				return fail( "need 2 to 7 players", nullptr );
+		}
 		if (spec.minutes <= 0)
 			spec.minutes = 60;
 		if (spec.out.isEmpty())
@@ -256,6 +272,26 @@ namespace
 		msg->appendIntegerArgument( DIFFICULTY_NORMAL );
 		msg->appendIntegerArgument( 0 );
 		msg->appendIntegerArgument( 1000 );	// FPS limit; unused, the loop runs the logic as fast as it can
+		TheCommandList->appendMessage( msg );
+		return TRUE;
+	}
+
+	// A campaign mission, started like the campaign menu does; the human player gives no orders.
+	Bool setUpCampaign( const ZH2MatchSpec& spec )
+	{
+		TheCampaignManager->setCampaignAndMission( spec.campaign, spec.mission );
+		if (TheCampaignManager->getCurrentMission() == nullptr)
+			return fail( "unknown campaign or mission", spec.campaign.str() );
+		TheCampaignManager->setGameDifficulty( spec.difficulty );
+		TheScriptEngine->setGlobalDifficulty( spec.difficulty );
+		TheWritableGlobalData->m_pendingFile = TheCampaignManager->getCurrentMap();
+		InitRandom( spec.seed );
+
+		GameMessage *msg = newInstance(GameMessage)( GameMessage::MSG_NEW_GAME );
+		msg->appendIntegerArgument( GAME_SINGLE_PLAYER );
+		msg->appendIntegerArgument( spec.difficulty );
+		msg->appendIntegerArgument( TheCampaignManager->getRankPoints() );
+		msg->appendIntegerArgument( 1000 );
 		TheCommandList->appendMessage( msg );
 		return TRUE;
 	}
@@ -408,22 +444,33 @@ Int zh2RunMatch()
 	ZH2MatchSpec spec;
 	if (!parseSpec( spec ))
 		return 2;
-	const MapMetaData *md = findMap( spec.map );
-	if (md == nullptr)
-	{
-		fail( "map not found", spec.map.str() );
-		return 2;
-	}
-	if (!md->m_isMultiplayer || (Int)spec.players.size() > md->m_numPlayers)
-	{
-		fail( "the map isn't a skirmish map for that many players", spec.map.str() );
-		return 2;
-	}
-
-	printf( "zh2match: %s, %d players, seed %d\n", spec.map.str(), (Int)spec.players.size(), spec.seed );
-	fflush( stdout );
 	const DWORD start = GetTickCount();
-	setUpGame( spec, md );
+	if (spec.campaign.isNotEmpty())
+	{
+		if (!setUpCampaign( spec ))
+			return 2;
+		spec.map = TheCampaignManager->getCurrentMap();
+		printf( "zh2match: campaign %s %s (%s), seed %d\n", spec.campaign.str(), spec.mission.str(), spec.map.str(), spec.seed );
+		fflush( stdout );
+	}
+	else
+	{
+		const MapMetaData *md = findMap( spec.map );
+		if (md == nullptr)
+		{
+			fail( "map not found", spec.map.str() );
+			return 2;
+		}
+		if (!md->m_isMultiplayer || (Int)spec.players.size() > md->m_numPlayers)
+		{
+			fail( "the map isn't a skirmish map for that many players", spec.map.str() );
+			return 2;
+		}
+
+		printf( "zh2match: %s, %d players, seed %d\n", spec.map.str(), (Int)spec.players.size(), spec.seed );
+		fflush( stdout );
+		setUpGame( spec, md );
+	}
 
 	const UnsignedInt limit = (UnsignedInt)spec.minutes * 60 * LOGICFRAMES_PER_SECOND;
 	const char *result = nullptr;

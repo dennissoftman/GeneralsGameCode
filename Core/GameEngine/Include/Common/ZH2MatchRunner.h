@@ -16,6 +16,9 @@
 //   trace    per-minute trace file: one JSON line per AI player and game minute (money, debt, income,
 //            power, objects owned by template); default: none
 //   superweapons 0 = limited (like the skirmish option), 1 = normal (default 1)
+//   campaign, mission, difficulty  instead of map/players: a campaign mission (Campaign.ini names,
+//            e.g. campaign=gla;mission=mission03;difficulty=hard) with the human player idle, for
+//            profiling with ZH2_PERF: the mission scripts, its AI and the attacks run as in a game
 //
 // The match runs the game logic only, as fast as the machine allows, and records a normal skirmish
 // replay with CRCs. Replaying it with "-headless -replay <file>" re-simulates the match and stops with

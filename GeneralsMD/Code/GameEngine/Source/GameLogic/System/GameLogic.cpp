@@ -626,7 +626,8 @@ LoadScreen *GameLogic::getLoadScreen( Bool loadingSaveGame )
 	case GAME_SINGLE_PLAYER:
 	{
 		Campaign* currentCampaign = TheCampaignManager->getCurrentCampaign();
-		if( currentCampaign && loadingSaveGame == FALSE )
+		// ZH2: headless (match runner profiling a mission) has no display for the briefing video
+		if( currentCampaign && loadingSaveGame == FALSE && !TheGlobalData->m_headless )
 		{
 			if ( currentCampaign->m_isChallengeCampaign)
 			{
