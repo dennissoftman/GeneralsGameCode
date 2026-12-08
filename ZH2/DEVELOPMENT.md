@@ -54,6 +54,7 @@ ZH 2.0 is a new version of Zero Hour, not a patch that has to stay compatible wi
 - Since 2026-12-04 the build is modern MSVC (C++20, SSE2 floating point), not VC6. Header changes rebuild what includes them (`deps = msvc`), so no manual `.obj` clean-up. ZH2 code may use modern C++; keep upstream files as they are.
 - Its floating-point results differ from VC6 and retail: replays and LAN games only work between the same build (the `Z2=` tag already enforces that). Checked: 6 matches with `--check`, every replay matched; speed the same as VC6 headless (68 s vs 72 s).
 - Install: copy the exe to `<game>\generalszh_test.exe` (back up the old one to `generalszh_test.prev.exe` first), then compare hashes.
+- The exe is linked `/LARGEADDRESSAWARE` (since 2026-12-08, `GeneralsMD/Code/Main/CMakeLists.txt`): 4 GB of address space on 64-bit Windows instead of 2 GB. Check an exe with the PE header's Characteristics bit 0x20. A finished exe can also get the bit with `editbin /LARGEADDRESSAWARE` (that's how the first LAA test exe was made, from the `2a282796` build).
 - **The exe must run from the game folder.** Run from the build dir, it crashes in `INI::loadFileDirectory`.
 
 ### Data
@@ -166,6 +167,7 @@ Roadmap toward 2.0 (direction, not a schedule; see section 0):
 - **Mechanics rework:** stealth and camo nets (in progress, 2026-12-08), then other vanilla mechanics that feel dated; C&C 3 style features where they help playability.
 - **Campaign rework,** possibly the generals too. Until then the vanilla campaign may break; that's accepted.
 - **Language switch** in Options (backlog item below).
+- **x64** (asked 2026-12-08, not planned yet): blocked by 32-bit-only D3D8, Miles and Bink, pointer truncation in old code, and inline asm; large address aware covers the memory need for now.
 - **Clean-up:** dead and deprecated code out, modern replacements in (`FORK_GUIDELINES.md` section 3a).
 
 Open items:
