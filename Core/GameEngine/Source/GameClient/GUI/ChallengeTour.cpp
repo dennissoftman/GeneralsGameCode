@@ -108,6 +108,10 @@ struct TourState
 	Int pendingDeployed;
 	Bool alive[TOUR_GENERAL_COUNT];
 	Bool beaten[TOUR_GENERAL_COUNT];
+	Int spoilOffer[2];				///< TourSpoil; NONE = no choice waiting
+	Int spoilMoney;						///< times taken
+	Int spoilPoints;					///< times taken
+	Bool spoilVeterans;
 };
 static TourState s_tour;
 
@@ -125,6 +129,15 @@ static void clearState()
 		s_tour.alive[i] = TRUE;
 		s_tour.beaten[i] = FALSE;
 	}
+	s_tour.spoilOffer[0] = s_tour.spoilOffer[1] = TOUR_SPOIL_NONE;
+	s_tour.spoilMoney = 0;
+	s_tour.spoilPoints = 0;
+	s_tour.spoilVeterans = FALSE;
+}
+
+static Bool validSpoil( Int spoil )
+{
+	return spoil > TOUR_SPOIL_NONE && spoil < TOUR_SPOIL_COUNT;
 }
 
 static Bool validGeneral( Int general )
@@ -179,6 +192,19 @@ static void ensureLoaded()
 		key.format("Beaten_%s", s_generals[i].key);
 		s_tour.beaten[i] = pref.getInt(key, 0) != 0;
 	}
+	for (Int k = 0; k < 2; k++)
+	{
+		AsciiString key;
+		key.format("SpoilOffer%d", k);
+		s_tour.spoilOffer[k] = pref.getInt(key, TOUR_SPOIL_NONE);
+		if (!validSpoil(s_tour.spoilOffer[k]))
+			s_tour.spoilOffer[k] = TOUR_SPOIL_NONE;
+	}
+	if (s_tour.spoilOffer[0] == TOUR_SPOIL_NONE || s_tour.spoilOffer[1] == TOUR_SPOIL_NONE)
+		s_tour.spoilOffer[0] = s_tour.spoilOffer[1] = TOUR_SPOIL_NONE;
+	s_tour.spoilMoney = pref.getInt("SpoilMoney", 0);
+	s_tour.spoilPoints = pref.getInt("SpoilPoints", 0);
+	s_tour.spoilVeterans = pref.getInt("SpoilVeterans", 0) != 0;
 	if (s_tour.seed == 0)
 	{
 		// a tour from before the draft
@@ -207,6 +233,11 @@ static void save()
 		key.format("Beaten_%s", s_generals[i].key);
 		pref.setInt(key, s_tour.beaten[i] ? 1 : 0);
 	}
+	pref.setInt("SpoilOffer0", s_tour.spoilOffer[0]);
+	pref.setInt("SpoilOffer1", s_tour.spoilOffer[1]);
+	pref.setInt("SpoilMoney", s_tour.spoilMoney);
+	pref.setInt("SpoilPoints", s_tour.spoilPoints);
+	pref.setInt("SpoilVeterans", s_tour.spoilVeterans ? 1 : 0);
 	pref.write();
 }
 
@@ -474,6 +505,93 @@ void tourResetAllProgress()
 		stats.write();
 }
 
+//-------------------------------------------------------------------------------------------------
+// spoils of war
+//-------------------------------------------------------------------------------------------------
+Int tourReviveGeneral()
+{
+	ensureLoaded();
+	for (Int r = 0; r < TOUR_ROSTER_SIZE; r++)
+	{
+		const Int g = tourRosterGeneral(s_tour.nation, r);
+		if (validGeneral(g) && !s_tour.alive[g])
+			return g;
+	}
+	return -1;
+}
+
+/// two different rewards for the battle just won (from the tour's seed, so they don't reroll)
+static void rollSpoils()
+{
+	Int pool[TOUR_SPOIL_COUNT];
+	Int count = 0;
+	pool[count++] = TOUR_SPOIL_MONEY;
+	if (!s_tour.spoilVeterans)
+		pool[count++] = TOUR_SPOIL_VETERANS;
+	pool[count++] = TOUR_SPOIL_POINTS;
+
+	const UnsignedInt h = offerHash(0x5B011u);
+	if (tourReviveGeneral() >= 0)
+	{
+		// a fallen general's return against one of the others
+		s_tour.spoilOffer[0] = TOUR_SPOIL_REVIVE;
+		s_tour.spoilOffer[1] = pool[h % count];
+		return;
+	}
+	const Int a = h % count;
+	const Int b = (a + 1 + (h / count) % (count - 1)) % count;
+	s_tour.spoilOffer[0] = pool[a < b ? a : b];
+	s_tour.spoilOffer[1] = pool[a < b ? b : a];
+}
+
+Bool tourHasSpoilsChoice()
+{
+	ensureLoaded();
+	return s_tour.status == TOUR_STATUS_ACTIVE && validSpoil(s_tour.spoilOffer[0]) && validSpoil(s_tour.spoilOffer[1]);
+}
+
+Int tourSpoilOffer( Int i )
+{
+	if (!tourHasSpoilsChoice() || i < 0 || i > 1)
+		return TOUR_SPOIL_NONE;
+	return s_tour.spoilOffer[i];
+}
+
+void tourTakeSpoil( Int i )
+{
+	const Int spoil = tourSpoilOffer(i);
+	switch (spoil)
+	{
+		case TOUR_SPOIL_MONEY: s_tour.spoilMoney++; break;
+		case TOUR_SPOIL_POINTS: s_tour.spoilPoints++; break;
+		case TOUR_SPOIL_VETERANS: s_tour.spoilVeterans = TRUE; break;
+		case TOUR_SPOIL_REVIVE:
+		{
+			const Int g = tourReviveGeneral();
+			if (g >= 0)
+				s_tour.alive[g] = TRUE;
+			break;
+		}
+		default: return;
+	}
+	s_tour.spoilOffer[0] = s_tour.spoilOffer[1] = TOUR_SPOIL_NONE;
+	save();
+}
+
+Int tourSpoilMoney()		{ ensureLoaded(); return s_tour.spoilMoney * TOUR_SPOIL_MONEY_AMOUNT; }
+Int tourSpoilPoints()		{ ensureLoaded(); return s_tour.spoilPoints; }
+Bool tourSpoilVeterans()	{ ensureLoaded(); return s_tour.spoilVeterans; }
+
+Bool tourBattleSpoils( Int *money, Int *points, Bool *veterans )
+{
+	if (!tourHasPendingBattle())
+		return FALSE;
+	*money = tourSpoilMoney();
+	*points = tourSpoilPoints();
+	*veterans = tourSpoilVeterans();
+	return *money > 0 || *points > 0 || *veterans;
+}
+
 void tourBeginBattle( Int target, Int deployed )
 {
 	ensureLoaded();
@@ -502,6 +620,8 @@ void tourResolvePendingBattle( Bool victory )
 	if (victory)
 	{
 		s_tour.beaten[target] = TRUE;
+		if (target != TOUR_LEANG)
+			rollSpoils();
 		if (target == TOUR_LEANG)
 		{
 			s_tour.status = TOUR_STATUS_WON;

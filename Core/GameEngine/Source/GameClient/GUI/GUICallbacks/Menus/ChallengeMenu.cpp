@@ -109,6 +109,8 @@ static GameWindow *buttonMode = nullptr;
 static GameWindow *buttonAbandon = nullptr;
 static GameWindow *buttonReset = nullptr;
 static GameWindow *tourRoster[TOUR_ROSTER_SIZE] = {nullptr};
+static NameKeyType buttonSpoilID[2] = {NAMEKEY_INVALID, NAMEKEY_INVALID};
+static GameWindow *buttonSpoil[2] = {nullptr, nullptr};	// spoils of war: the two rewards (optional in the .wnd)
 static Bool tourMode = FALSE;
 static Bool tourAbandonArmed = FALSE;
 static Bool tourResetArmed = FALSE;
@@ -597,8 +599,9 @@ static void placeSlot( Int i, Int ux, Int uy, Real scale )
 		completedBadge[i]->winSetPosition(cx + badgeOffset[i].x, cy + badgeOffset[i].y);
 }
 
+/// hideLabelRows: bit k hides the label of row k (top to bottom) even when the row has text
 static void tourSetBio( const char *portrait, const UnicodeString& l1, const UnicodeString& l2,
-	const UnicodeString& l3, const UnicodeString& l4, const UnicodeString& status )
+	const UnicodeString& l3, const UnicodeString& l4, const UnicodeString& status, UnsignedInt hideLabelRows = 0 )
 {
 	bioParent->winHide(FALSE);
 	bioPortrait->winSetEnabledImage( 0, portrait ? TheMappedImageCollection->findImageByName(portrait) : nullptr );
@@ -619,7 +622,7 @@ static void tourSetBio( const char *portrait, const UnicodeString& l1, const Uni
 	const UnicodeString *rowText[4] = { &bioLine3, &bioLine1, &bioLine2, &bioLine4 };
 	for (Int k = 0; k < 4; k++)
 		if (bioLabel[k])
-			bioLabel[k]->winHide(rowText[k]->isEmpty());
+			bioLabel[k]->winHide(rowText[k]->isEmpty() || (hideLabelRows & (1u << k)) != 0);
 }
 
 static UnicodeString tourStatusText()
@@ -638,6 +641,81 @@ static UnicodeString tourStatusText()
 		default: break;	// the bio rows already say "pick a nation"
 	}
 	return text;
+}
+
+// ---- spoils of war ----------------------------------------------------------------------------
+static const char *const TourSpoilKey[TOUR_SPOIL_COUNT] = { "MONEY", "VETERANS", "POINTS", "REVIVE" };
+
+static UnicodeString tourSpoilButtonText( Int spoil )
+{
+	UnicodeString text;
+	if (spoil <= TOUR_SPOIL_NONE || spoil >= TOUR_SPOIL_COUNT)
+		return text;
+	AsciiString label;
+	label.format("TOUR:Spoil_%s", TourSpoilKey[spoil]);
+	if (spoil == TOUR_SPOIL_MONEY)
+		text.format(TheGameText->FETCH_OR_SUBSTITUTE(label.str(), L"+$%d"), (Int)TOUR_SPOIL_MONEY_AMOUNT);
+	else
+		text = TheGameText->fetch(label);
+	return text;
+}
+
+static UnicodeString tourSpoilDescription( Int spoil )
+{
+	UnicodeString text;
+	if (spoil <= TOUR_SPOIL_NONE || spoil >= TOUR_SPOIL_COUNT)
+		return text;
+	AsciiString label;
+	label.format("TOUR:SpoilDesc_%s", TourSpoilKey[spoil]);
+	if (spoil == TOUR_SPOIL_MONEY)
+		text.format(TheGameText->fetch(label).str(), (Int)TOUR_SPOIL_MONEY_AMOUNT);
+	else if (spoil == TOUR_SPOIL_REVIVE)
+		text.format(TheGameText->fetch(label).str(), tourGeneralName(tourReviveGeneral()).str());
+	else
+		text = TheGameText->fetch(label);
+	return text;
+}
+
+/// "Spoils: +$2000, Veterans, +1 point" (empty when nothing was taken)
+static UnicodeString tourSpoilsSummary()
+{
+	UnicodeString parts, part;
+	if (tourSpoilMoney() > 0)
+	{
+		part.format(L"+$%d", tourSpoilMoney());
+		parts.concat(part);
+	}
+	if (tourSpoilVeterans())
+	{
+		if (!parts.isEmpty())
+			parts.concat(L", ");
+		parts.concat(TheGameText->FETCH_OR_SUBSTITUTE("TOUR:SpoilsVeterans", L"Veterans"));
+	}
+	if (tourSpoilPoints() > 0)
+	{
+		if (!parts.isEmpty())
+			parts.concat(L", ");
+		part.format(TheGameText->FETCH_OR_SUBSTITUTE("TOUR:SpoilsPoints", L"+%d general points"), tourSpoilPoints());
+		parts.concat(part);
+	}
+	UnicodeString text;
+	if (!parts.isEmpty())
+		text.format(TheGameText->FETCH_OR_SUBSTITUTE("TOUR:SpoilsSummary", L"Spoils: %ls"), parts.str());
+	return text;
+}
+
+/// the bio panel while a reward waits to be picked
+static void tourShowSpoilsBio()
+{
+	UnicodeString first, second;
+	first.format(L"1. %ls", tourSpoilDescription(tourSpoilOffer(0)).str());
+	second.format(L"2. %ls", tourSpoilDescription(tourSpoilOffer(1)).str());
+	tourSetBio(tourGeneral(tourGeneralCount() - 1).portrait,
+		first, second,
+		TheGameText->FETCH_OR_SUBSTITUTE("TOUR:SpoilsPick", L"Victory! Take one reward for the rest of the tour:"),
+		tourSpoilsSummary(),
+		TheGameText->FETCH_OR_SUBSTITUTE("TOUR:SpoilsTitle", L"SPOILS OF WAR"),
+		0xF);
 }
 
 /// the bio panel for a tour target (or the tour overview for -1)
@@ -677,6 +755,12 @@ static void tourShowBio( Int buttonIndex )
 		return;
 	}
 
+	if (tourHasSpoilsChoice())
+	{
+		tourShowSpoilsBio();
+		return;
+	}
+
 	if (target < 0 || status != TOUR_STATUS_ACTIVE)
 	{
 		// overview: who is still standing
@@ -693,8 +777,9 @@ static void tourShowBio( Int buttonIndex )
 		const UnicodeString hint = status == TOUR_STATUS_ACTIVE
 			? TheGameText->FETCH_OR_SUBSTITUTE("TOUR:PickTarget", L"Pick a target on the map, then your general bottom left.")
 			: TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Finished", L"Press NEW TOUR to start again.");
-		tourSetBio(tourGeneral(leang).portrait, roster, UnicodeString::TheEmptyString, hint,
-			TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Rules", L"3 generals = 3 lives. Each battle offers 2 of them."), tourStatusText());
+		tourSetBio(tourGeneral(leang).portrait, roster, status == TOUR_STATUS_ACTIVE ? tourSpoilsSummary() : UnicodeString::TheEmptyString, hint,
+			TheGameText->FETCH_OR_SUBSTITUTE("TOUR:Rules", L"3 generals = 3 lives. Each battle offers 2 of them."), tourStatusText(),
+			1u << 2);	// the spoils row has no label
 		return;
 	}
 
@@ -733,7 +818,7 @@ static void tourUpdatePlayButton()
 		const Int status = tourStatus();
 		if (status == TOUR_STATUS_NONE)
 			canPlay = tourPickedNation != TOUR_NATION_NONE;
-		else if (status == TOUR_STATUS_ACTIVE && lastButtonIndex >= 0)
+		else if (status == TOUR_STATUS_ACTIVE && lastButtonIndex >= 0 && !tourHasSpoilsChoice())
 			canPlay = tourIsTargetAvailable(slotTarget[lastButtonIndex]) && tourIsOffered(slotTarget[lastButtonIndex], tourDeployed);
 	}
 	else
@@ -856,7 +941,7 @@ static void tourUpdateModeButtons()
 	if (buttonAbandon)
 	{
 		const Int status = tourStatus();
-		buttonAbandon->winHide(!tourMode || status == TOUR_STATUS_NONE);
+		buttonAbandon->winHide(!tourMode || status == TOUR_STATUS_NONE || tourHasSpoilsChoice());
 		if (status == TOUR_STATUS_ACTIVE)
 		{
 			GadgetButtonSetText(buttonAbandon, tourAbandonArmed
@@ -867,6 +952,15 @@ static void tourUpdateModeButtons()
 		{
 			GadgetButtonSetText(buttonAbandon, TheGameText->FETCH_OR_SUBSTITUTE("TOUR:NewTour", L"NEW TOUR"));
 		}
+	}
+	for (Int k = 0; k < 2; k++)
+	{
+		if (buttonSpoil[k] == nullptr)
+			continue;
+		const Bool show = tourMode && tourHasSpoilsChoice();
+		buttonSpoil[k]->winHide(!show);
+		if (show)
+			GadgetButtonSetText(buttonSpoil[k], tourSpoilButtonText(tourSpoilOffer(k)));
 	}
 	if (buttonReset)
 	{
@@ -1029,6 +1123,12 @@ void ChallengeMenuInit( WindowLayout *layout, void *userData )
 	buttonAbandon = TheWindowManager->winGetWindowFromId( parentMenu, buttonAbandonID );
 	buttonResetID = TheNameKeyGenerator->nameToKey( "ChallengeMenu.wnd:ButtonReset" );
 	buttonReset = TheWindowManager->winGetWindowFromId( parentMenu, buttonResetID );
+	for (Int k = 0; k < 2; k++)
+	{
+		strButtonName.format("ChallengeMenu.wnd:ButtonSpoil%d", k);
+		buttonSpoilID[k] = TheNameKeyGenerator->nameToKey( strButtonName );
+		buttonSpoil[k] = TheWindowManager->winGetWindowFromId( parentMenu, buttonSpoilID[k] );
+	}
 	for (Int r = 0; r < TOUR_ROSTER_SIZE; r++)
 	{
 		strButtonName.format("ChallengeMenu.wnd:TourRoster%d", r);
@@ -1460,6 +1560,15 @@ WindowMsgHandledType ChallengeMenuSystem( GameWindow *window, UnsignedInt msg, W
 					tourDeployed = -1;
 					refreshMenuMode();
 				}
+			}
+			else if( (buttonSpoil[0] && controlID == buttonSpoilID[0]) || (buttonSpoil[1] && controlID == buttonSpoilID[1]) )
+			{
+				// spoils of war: take this reward, then the next battle can be picked
+				tourTakeSpoil(controlID == buttonSpoilID[0] ? 0 : 1);
+				tourAbandonArmed = FALSE;
+				tourResetArmed = FALSE;
+				tourDeployed = -1;
+				refreshMenuMode();
 			}
 			else if( findRosterButton(controlID) != -1 )
 			{

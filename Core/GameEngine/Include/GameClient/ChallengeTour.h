@@ -26,6 +26,10 @@
 // the other two, picked from the tour's seed (saved with the tour, so leaving the menu doesn't
 // reroll; it changes after every battle). With two or one alive, all of them are offered.
 //
+// Spoils of war (ZH2): after each won battle (not the finale) you take one of two rewards, drawn
+// from the tour's seed; it lasts for the rest of the tour. A fallen general's return is always one
+// of the two while someone has fallen. The next battle can't start before the choice is made.
+//
 // Each battle is the single mission campaign "TOUR_<general key>" (Campaign.ini, from the mod),
 // fought with the player template of the deployed general.
 ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -51,6 +55,17 @@ enum TourStatus
 };
 
 enum { TOUR_ROSTER_SIZE = 3 };
+
+enum TourSpoil
+{
+	TOUR_SPOIL_NONE = -1,
+	TOUR_SPOIL_MONEY = 0,		///< +TOUR_SPOIL_MONEY_AMOUNT at the start of every battle (adds up)
+	TOUR_SPOIL_VETERANS,		///< starting units begin as Veterans (once)
+	TOUR_SPOIL_POINTS,			///< +1 general point at the start of every battle (adds up)
+	TOUR_SPOIL_REVIVE,			///< the first fallen general (roster order) returns
+	TOUR_SPOIL_COUNT
+};
+enum { TOUR_SPOIL_MONEY_AMOUNT = 1000 };
 
 struct TourGeneralInfo
 {
@@ -101,3 +116,14 @@ void tourBeginBattle( Int target, Int deployed );
 Bool tourHasPendingBattle();
 /// apply the result of the pending battle (victory or not); a battle left without a result counts as lost
 void tourResolvePendingBattle( Bool victory );
+
+// spoils of war
+Bool tourHasSpoilsChoice();						///< a won battle's reward waits to be picked
+Int tourSpoilOffer( Int i );					///< TourSpoil of offer 0 or 1
+void tourTakeSpoil( Int i );					///< take offer 0 or 1
+Int tourReviveGeneral();							///< who TOUR_SPOIL_REVIVE brings back, -1 = nobody has fallen
+Int tourSpoilMoney();									///< extra money at the start of a battle
+Int tourSpoilPoints();								///< extra general points at the start of a battle
+Bool tourSpoilVeterans();							///< starting units begin as Veterans
+/// the running battle is a tour battle with spoils to give (read by the game logic at the start)
+Bool tourBattleSpoils( Int *money, Int *points, Bool *veterans );
