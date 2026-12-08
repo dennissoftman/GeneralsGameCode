@@ -64,6 +64,7 @@ endif()
 
 include(cmake/config.cmake)
 include(cmake/gamespy.cmake)
+include(cmake/gns.cmake) # ZH2: GameNetworkingSockets
 if (IS_VS6_BUILD)
     add_library(gamemath INTERFACE)
 else()

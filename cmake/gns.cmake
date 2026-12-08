@@ -1,0 +1,14 @@
+# ZH2: Valve GameNetworkingSockets, the future multiplayer transport (ZH2/MULTIPLAYER_PLAN.md).
+# Phase 0: built outside this tree with vcpkg for 32-bit (triplet x86-windows-zh2: static libs, /MD, release),
+# found through ZH2_GNS_ROOT (the vcpkg installed/<triplet> folder). Without it the build has no GNS.
+set(ZH2_GNS_ROOT "$ENV{ZH2_GNS_ROOT}" CACHE PATH "vcpkg installed folder with GameNetworkingSockets (x86)")
+add_library(zh2_gns INTERFACE)
+if(ZH2_GNS_ROOT)
+    list(APPEND CMAKE_PREFIX_PATH "${ZH2_GNS_ROOT}")
+    find_package(GameNetworkingSockets CONFIG)
+    if(GameNetworkingSockets_FOUND)
+        target_link_libraries(zh2_gns INTERFACE GameNetworkingSockets::static)
+        target_compile_definitions(zh2_gns INTERFACE ZH2_HAS_GNS)
+        message(STATUS "ZH2: GameNetworkingSockets found in ${ZH2_GNS_ROOT}")
+    endif()
+endif()

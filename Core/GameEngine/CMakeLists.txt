@@ -1188,6 +1188,12 @@ list(APPEND GAMEENGINE_SRC
     Source/GameClient/GameTextExtra.cpp
 )
 
+# ZH2: GameNetworkingSockets transport (phase 0 spike)
+list(APPEND GAMEENGINE_SRC
+    Include/GameNetwork/ZH2Net.h
+    Source/GameNetwork/ZH2Net.cpp
+)
+
 # ZH2: LAN games only between identical ZH 2.0 builds
 list(APPEND GAMEENGINE_SRC
     Include/GameNetwork/ZH2NetworkTag.h
@@ -1235,6 +1241,7 @@ target_link_libraries(corei_gameengine_public INTERFACE
     d3d8lib
     deps_dbghelp
     gamespy::gamespy
+    zh2_gns # ZH2
     stlport
 )
 
