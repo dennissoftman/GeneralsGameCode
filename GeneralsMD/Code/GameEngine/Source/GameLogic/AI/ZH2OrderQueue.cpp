@@ -42,7 +42,8 @@ enum BuildPhase
 {
 	BUILD_NONE,
 	BUILD_WALKING,		///< walking to the site of a queued building
-	BUILD_NO_MONEY		///< at the site, waiting until the player can pay for it
+	BUILD_NO_MONEY,		///< at the site, waiting until the player can pay for it
+	BUILD_BLOCKED			///< at the site, something is in the way: try again for a while
 };
 
 struct UnitQueue
@@ -54,6 +55,7 @@ struct UnitQueue
 	BuildPhase buildPhase = BUILD_NONE;
 	UnsignedInt nextBuildTry = 0;
 	Bool toldNoMoney = FALSE;
+	UnsignedInt blockedSince = 0;		///< BUILD_BLOCKED: since when
 	// Patrol (P): attack-moves to these points in a round, for ever. Orders in pending go first.
 	std::vector<QueuedOrder> patrol;
 	size_t patrolNext = 0;
@@ -74,6 +76,9 @@ const UnsignedInt MIN_ORDER_FRAMES = 3;
 const Real MIN_PATROL_DISTANCE = 30.0f;
 // A patrol leg lasts at least this long before the next one starts.
 const UnsignedInt MIN_PATROL_LEG_FRAMES = LOGICFRAMES_PER_SECOND;
+// A queued building whose site is taken when the builder gets there (a unit passing, a worker
+// docking) is tried again for this long before it is given up.
+const UnsignedInt MAX_BUILD_BLOCKED_FRAMES = 10 * LOGICFRAMES_PER_SECOND;
 
 // Dozers repairing because their player told them to (unit -> frame of the order). A dozer that has
 // stood idle a while repairs damaged buildings nearby on its own; that is no order, and the queue
@@ -438,7 +443,7 @@ void updateBuild(Object *obj, UnitQueue &q, UnsignedInt now)
 		if (!arrived && !(now >= q.startFrame + MIN_ORDER_FRAMES && ai->isIdle()))
 			return;	// still on the way (an idle builder that hasn't arrived tries from where it is)
 	}
-	else if (q.buildPhase == BUILD_NO_MONEY && now < q.nextBuildTry)
+	else if ((q.buildPhase == BUILD_NO_MONEY || q.buildPhase == BUILD_BLOCKED) && now < q.nextBuildTry)
 	{
 		return;
 	}
@@ -449,6 +454,16 @@ void updateBuild(Object *obj, UnitQueue &q, UnsignedInt now)
 		BuildAssistant::TERRAIN_RESTRICTIONS | BuildAssistant::NO_OBJECT_OVERLAP |
 		BuildAssistant::IGNORE_STEALTHED | BuildAssistant::FAIL_STEALTHED_WITHOUT_FEEDBACK,
 		obj, player);
+	if ((lbc == LBC_OBJECTS_IN_THE_WAY || lbc == LBC_GENERIC_FAILURE)
+		&& (q.buildPhase != BUILD_BLOCKED || now < q.blockedSince + MAX_BUILD_BLOCKED_FRAMES))
+	{
+		// Something is in the way (often a unit of ours that is busy): wait for it to go.
+		if (q.buildPhase != BUILD_BLOCKED)
+			q.blockedSince = now;
+		q.buildPhase = BUILD_BLOCKED;
+		q.nextBuildTry = now + LOGICFRAMES_PER_SECOND / 2;
+		return;
+	}
 	if (lbc != LBC_OK)
 	{
 		if (local)

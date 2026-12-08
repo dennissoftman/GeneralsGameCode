@@ -735,6 +735,11 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
 		if( isRemovableForConstruction( them ) == TRUE )
 			continue;
 
+		// ZH2: a queued building goes up when its builder gets there; units of ours that can move
+		// will be elsewhere by then (the site is checked again on arrival)
+		if( BitIsSet( options, ZH2_QUEUED_PLACEMENT ) && rel == ALLIES && !them->isKindOf( KINDOF_IMMOBILE ) && !them->isKindOf( KINDOF_STRUCTURE ) )
+			continue;
+
 		// ignore land mines, cluster mines and demo traps, since you can build on them
 		// doing so will damage them during construction, by the way
 		if (them->isKindOf( KINDOF_MINE ))
@@ -767,6 +772,9 @@ LegalBuildCode BuildAssistant::isLocationClearOfObjects( const Coord3D *worldPos
 		{
 			if (them->testStatus(OBJECT_STATUS_IS_USING_ABILITY) || (them->getAI() && them->getAI()->isBusy()))
 			{
+				// ZH2: show which unit is in the way (a deployed or ability-using unit of ours), like the other cases
+				if( feedbackWithFailure )
+					TheTerrainVisual->addFactionBib( them, TRUE );
 				return LBC_OBJECTS_IN_THE_WAY;
 			}
 		}

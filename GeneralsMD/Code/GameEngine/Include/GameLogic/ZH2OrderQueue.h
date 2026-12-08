@@ -91,8 +91,13 @@ void zh2GetQueuedBuilds(const Player *player, std::vector<ZH2QueuedBuild> &out);
 /// The translator that marks orders given with Shift held as queued (priority after CommandTranslator).
 GameMessageTranslator *zh2NewOrderQueueTranslator();
 
-/// PlaceEventTranslator: after a building was placed with Shift held, keep placing the same building.
-void zh2KeepPlacingAfterQueuedBuild(const ThingTemplate *build, Object *builder);
+/// PlaceEventTranslator: after a building was placed with Shift held, keep placing the same building,
+/// turned the way the last one was.
+void zh2KeepPlacingAfterQueuedBuild(const ThingTemplate *build, Object *builder, Real angle);
+
+/// Building placement: the building will be queued (Shift held, or the builder is already building).
+/// Then BuildAssistant::ZH2_QUEUED_PLACEMENT: own units in the way don't count, they will have moved.
+Bool zh2PlacementWillQueue(const Object *builder);
 
 /// Every client frame (InGameUI::preDraw): ghost models of the local player's queued buildings.
 void zh2UpdateQueuedBuildGhosts();

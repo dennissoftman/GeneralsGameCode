@@ -235,7 +235,8 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 																												 BuildAssistant::NO_OBJECT_OVERLAP |
 																												 BuildAssistant::SHROUD_REVEALED |
 																												 BuildAssistant::IGNORE_STEALTHED |
-																												 BuildAssistant::FAIL_STEALTHED_WITHOUT_FEEDBACK,
+																												 BuildAssistant::FAIL_STEALTHED_WITHOUT_FEEDBACK |
+																												 (zh2PlacementWillQueue( builderObj ) ? BuildAssistant::ZH2_QUEUED_PLACEMENT : 0),
 																												 builderObj, nullptr );
 				if( lbc == LBC_OK && zh2QueuedBuildInTheWay( &worldStart, build, angle, builderObj ) )
 					lbc = LBC_OBJECTS_IN_THE_WAY;	// ZH2: a queued building is going there
@@ -293,7 +294,7 @@ GameMessageDisposition PlaceEventTranslator::translateGameMessage(const GameMess
 
 					// get out of pending placement mode, this will also clear the arrow anchor status
 					TheInGameUI->placeBuildAvailable( nullptr, nullptr );
-					zh2KeepPlacingAfterQueuedBuild( build, builderObj );	// ZH2: Shift queues it and keeps placing
+					zh2KeepPlacingAfterQueuedBuild( build, builderObj, angle );	// ZH2: Shift queues it and keeps placing
 
 				}
 				else

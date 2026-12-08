@@ -103,13 +103,28 @@ GameMessageTranslator *zh2NewOrderQueueTranslator()
 }
 
 // ------------------------------------------------------------------------------------------------
-void zh2KeepPlacingAfterQueuedBuild(const ThingTemplate *build, Object *builder)
+void zh2KeepPlacingAfterQueuedBuild(const ThingTemplate *build, Object *builder, Real angle)
 {
 	if (!build || !builder || !TheKeyboard || !TheKeyboard->isShift())
 		return;
 	Drawable *draw = builder->getDrawable();
 	if (draw)
+	{
 		TheInGameUI->placeBuildAvailable(build, draw);
+		TheInGameUI->zh2SetPlacementAngle(angle);	// keep the rotation the player gave the last one
+	}
+}
+
+// ------------------------------------------------------------------------------------------------
+Bool zh2PlacementWillQueue(const Object *builder)
+{
+	if (!builder || !TheGameLogic || !TheGameLogic->isInGame() || (TheRecorder && TheRecorder->isPlaybackMode()))
+		return FALSE;
+	if (TheKeyboard && TheKeyboard->isShift())
+		return TRUE;
+	AIUpdateInterface *ai = const_cast<Object *>(builder)->getAI();
+	DozerAIInterface *dozer = ai ? ai->getDozerAIInterface() : nullptr;
+	return dozer && dozer->isTaskPending(DOZER_TASK_BUILD);
 }
 
 // ------------------------------------------------------------------------------------------------

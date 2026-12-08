@@ -1710,7 +1710,8 @@ void InGameUI::handleBuildPlacements()
 																												 BuildAssistant::CLEAR_PATH |
 																												 BuildAssistant::NO_OBJECT_OVERLAP |
 																												 BuildAssistant::SHROUD_REVEALED |
-																												 BuildAssistant::IGNORE_STEALTHED,
+																												 BuildAssistant::IGNORE_STEALTHED |
+																												 (zh2PlacementWillQueue( builderObject ) ? BuildAssistant::ZH2_QUEUED_PLACEMENT : 0),
 																												 builderObject,
 																												 nullptr );
 				if( lbc == LBC_OK && zh2QueuedBuildInTheWay( &world, m_pendingPlaceType, angle, builderObject ) )
@@ -3500,6 +3501,13 @@ Real InGameUI::getPlacementAngle()
 
 	return 0.0f;
 
+}
+
+//-------------------------------------------------------------------------------------------------
+void InGameUI::zh2SetPlacementAngle( Real angle )
+{
+	if( m_placeIcon[ 0 ] )
+		m_placeIcon[ 0 ]->setOrientation( angle );
 }
 
 //-------------------------------------------------------------------------------------------------
