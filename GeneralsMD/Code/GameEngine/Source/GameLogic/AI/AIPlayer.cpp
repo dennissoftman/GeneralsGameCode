@@ -67,6 +67,7 @@
 #include "GameLogic/ZH2AICounters.h"	// ZH2: counter units in attack waves
 #include "GameLogic/ZH2AIAttacks.h"	// ZH2: attack memory
 #include "GameLogic/ZH2Stealth.h" // ZH2: stealth
+#include "GameLogic/ZH2AIPrereqs.h"	// ZH2: prerequisites first
 
 
 #define SUPPLY_CENTER_CLOSE_DIST (20*PATHFIND_CELL_SIZE_F)
@@ -1882,6 +1883,8 @@ void AIPlayer::buildUpgrade(const AsciiString &upgrade)
 		}
 	}
 
+	zh2RequestUpgradeBuilding( this, m_player, curUpgrade );	// ZH2: rebuild a lost building that makes it
+
 	AsciiString msg = TheNameKeyGenerator->keyToName(m_player->getPlayerNameKey());
 	msg.concat(" lacks factory to build upgrade ");
 	msg.concat(upgrade);
@@ -2044,30 +2047,11 @@ void AIPlayer::zh2BuildSupplyCenterInBase(const ThingTemplate *tTemplate, const 
 			return;	// already planned
 	}
 
-	const Real angle = tTemplate->getPlacementViewAngle();
-	const Real step = 2 * PATHFIND_CELL_SIZE_F;
-	const Real maxRadius = 4 * SUPPLY_CENTER_CLOSE_DIST;
-	for (Real radius = step; radius <= maxRadius; radius += step) {
-		const Int count = 8 + (Int)(radius / step) * 2;
-		for (Int i = 0; i < count; ++i) {
-			const Real a = (2 * PI * i) / count;
-			Coord3D pos = m_baseCenter;
-			pos.x += radius * Cos(a);
-			pos.y += radius * Sin(a);
-			if (TheBuildAssistant->isLocationLegalToBuild(&pos, tTemplate, angle,
-					BuildAssistant::CLEAR_PATH | BuildAssistant::TERRAIN_RESTRICTIONS | BuildAssistant::NO_OBJECT_OVERLAP,
-					nullptr, m_player) != LBC_OK)
-				continue;
-			TheTerrainVisual->removeAllBibs();	// isLocationLegalToBuild adds bib feedback
-			pos.z = 0;	// build list locations are ground relative
-			m_player->addToPriorityBuildList(thingName, &pos, angle);
-			AsciiString msg;
-			msg.format("ZH2: no supply pile, %s planned in the base at (%.0f,%.0f)", thingName.str(), pos.x, pos.y);
-			TheScriptEngine->AppendDebugMessage(msg, false);
-			return;
-		}
+	if (zh2PlanBuildingInBase(this, m_player, tTemplate)) {
+		AsciiString msg;
+		msg.format("ZH2: no supply pile, %s planned in the base", thingName.str());
+		TheScriptEngine->AppendDebugMessage(msg, false);
 	}
-	TheTerrainVisual->removeAllBibs();
 }
 
 // ------------------------------------------------------------------------------------------------
