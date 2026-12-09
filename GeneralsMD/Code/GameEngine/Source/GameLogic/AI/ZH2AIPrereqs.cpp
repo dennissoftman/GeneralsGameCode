@@ -265,7 +265,7 @@ Bool zh2PlanBuildingInBase( AIPlayer *ai, Player *player, const ThingTemplate *b
 	Coord3D center;
 	if (ai == nullptr || !ai->getBaseCenter( &center ))
 		return FALSE;
-	const Real angle = building->getPlacementViewAngle();
+	const Real angle = ai->zh2LayoutAngle( building->getPlacementViewAngle() );
 	const Real step = 2 * PATHFIND_CELL_SIZE_F;
 	const Real maxRadius = 80 * PATHFIND_CELL_SIZE_F;
 	for (Real radius = step; radius <= maxRadius; radius += step)
@@ -312,6 +312,30 @@ void zh2TestKill()
 	{
 		const char *v = getenv( "ZH2_TEST_KILL" );
 		s_state = (v && *v) ? 1 : 0;
+	}
+	// ZH2_TEST_DUMP=<minute>: every structure (owner slot, template, x, y, facing) into ZH2_BUILD_LOG
+	static Int s_dump = -2;
+	if (s_dump == -2)
+	{
+		const char *v = getenv( "ZH2_TEST_DUMP" );
+		s_dump = (v && *v) ? atoi( v ) : -1;
+	}
+	if (s_dump >= 0 && TheGameLogic->getFrame() == (UnsignedInt)(s_dump * 60 * LOGICFRAMES_PER_SECOND) && getenv( "ZH2_BUILD_LOG" ))
+	{
+		if (FILE *f = fopen( getenv( "ZH2_BUILD_LOG" ), "a" ))
+		{
+			for (Object *o = TheGameLogic->getFirstObject(); o; o = o->getNextObject())
+			{
+				const Player *owner = o->getControllingPlayer();
+				if (owner == nullptr || !o->isKindOf( KINDOF_STRUCTURE ))
+					continue;
+				const Int slot = ThePlayerList->getSlotIndex( owner->getPlayerIndex() );
+				fprintf( f, "%u\t%d\tdump\t%s\t%.1f\t%.1f\t%.3f\t%.1f\t%.1f\n", TheGameLogic->getFrame(), slot,
+					o->getTemplate()->getName().str(), o->getPosition()->x, o->getPosition()->y, o->getOrientation(),
+					o->getGeometryInfo().getMajorRadius(), o->getGeometryInfo().getMinorRadius() );
+			}
+			fclose( f );
+		}
 	}
 	if (s_state == 0 || TheGameLogic->getFrame() % LOGICFRAMES_PER_SECOND != 0)
 		return;

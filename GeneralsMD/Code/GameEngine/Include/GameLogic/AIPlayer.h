@@ -188,6 +188,8 @@ public: // AIPlayer interface, may be overridden by AISkirmishPlayer.  jba.
 
 public:
 	Bool getBaseCenter(Coord3D *pos) const {*pos = m_baseCenter; return m_baseCenterSet;}
+	/// ZH2: facing for a building placed outside the build list, turned (and mirrored) like this AI's base layout
+	Real zh2LayoutAngle(Real authoredAngle) const;
 	/// Difficulty level for this player.
 	GameDifficulty getAIDifficulty() const;
 	void setAIDifficulty(GameDifficulty difficulty) {m_difficulty = difficulty;}
@@ -278,6 +280,9 @@ protected:
 	Coord3D m_baseCenter; // Center of the initial build list of structures.
 	Bool		m_baseCenterSet; // True if baseCenter is valid.
 	Real m_baseRadius; // Radius of the initial build list of structures.
+	Bool m_zh2LayoutSet;		///< ZH2: the skirmish build list was turned toward the enemy
+	Bool m_zh2LayoutMirror;	///< ZH2: ... and mirrored
+	Real m_zh2LayoutTurn;		///< ZH2: the turn (radians)
 
 	// Bridge repair info.
 	enum {MAX_STRUCTURES_TO_REPAIR = 2};

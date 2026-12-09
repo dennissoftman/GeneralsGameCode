@@ -754,7 +754,7 @@ void AISkirmishPlayer::buildAIBaseDefenseStructure(const AsciiString &thingName,
 
 		/* See if we can build there. */
 		Bool canBuild;
-		Real placeAngle = tTemplate->getPlacementViewAngle();
+		Real placeAngle = zh2LayoutAngle(tTemplate->getPlacementViewAngle());
 		canBuild = LBC_OK == TheBuildAssistant->isLocationLegalToBuild(&buildPos, tTemplate, placeAngle,
 			BuildAssistant::TERRAIN_RESTRICTIONS|BuildAssistant::NO_OBJECT_OVERLAP, nullptr, m_player);
 		TheTerrainVisual->removeAllBibs();	// isLocationLegalToBuild adds bib feedback, turn it off.  jba.
@@ -1064,67 +1064,72 @@ void AISkirmishPlayer::adjustBuildList(BuildListInfo *list)
 		}
 		cur = cur->getNext();
 	}
+	if (!foundInBuildList) {
+		DEBUG_LOG(("No command center in the skirmish build list."));
+		return;
+	}
+
+	// ZH2: retail turned every layout by the same 3/4 PI (RotateSkirmishBases = No), so a faction's
+	// base looked the same everywhere and faced one way on screen. The layouts are drawn with their
+	// front toward -y (retail's RotateSkirmishBases table turns them by the direction to the map
+	// centre + PI/2), so turn the front toward the nearest enemy start, or the map centre, in 45
+	// degree steps, mirror it left/right half of the time, and turn the buildings' facings with it
+	// (retail turned only the positions). Uses the logic random stream: same on every machine.
 	Region3D bounds;
 	TheTerrainLogic->getMaximumPathfindExtent(&bounds);
-	/* calculate section of 3x3 grid:
-		6 7 8
-		3 4 5
-		0 1 2 */
-
-	Int gridIndex = 0;
-	if (startPos.x > bounds.lo.x + bounds.width()/3) {
-		gridIndex++;
-	}
-	if (startPos.x > bounds.lo.x + 2*bounds.width()/3) {
-		gridIndex++;
-	}
-
-	if (startPos.y > bounds.lo.y + bounds.height()/3) {
-		gridIndex+=3;
-	}
-	if (startPos.y > bounds.lo.y + 2*bounds.height()/3) {
-		gridIndex+=3;
-	}
-
-	Real angle = 0;
-	if (TheAI->getAiData()->m_rotateSkirmishBases) {
-		switch (gridIndex) {
-			case 0 : angle = 0; break;
-			case 1 : angle = PI/4; break;// 45 degrees.
-			case 2 : angle = PI/2; break; // 90 degrees;
-			case 3 : angle = -PI/4; break; // -45 degrees.
-			case 4 : angle = 0; break;
-			case 5 : angle = 3*PI/4; break; // 135 degrees.
-			case 6 : angle = -PI/2; break; // -90 degrees;
-			case 7 : angle = -3*PI/4; break; // -135 degrees.
-			case 8 : angle = PI; break; // 180 degrees.
+	Coord3D target;
+	target.x = bounds.lo.x + bounds.width()/2;
+	target.y = bounds.lo.y + bounds.height()/2;
+	target.z = 0;
+	Real bestDistSqr = -1;
+	for (Object *other = TheGameLogic->getFirstObject(); other; other = other->getNextObject()) {
+		Player *owner = other->getControllingPlayer();
+		if (owner == nullptr || owner == m_player || !other->isKindOf(KINDOF_COMMANDCENTER))
+			continue;
+		if (m_player->getRelationship(owner->getDefaultTeam()) != ENEMIES)
+			continue;
+		const Real dx = other->getPosition()->x - startPos.x;
+		const Real dy = other->getPosition()->y - startPos.y;
+		if (bestDistSqr < 0 || dx*dx + dy*dy < bestDistSqr) {
+			bestDistSqr = dx*dx + dy*dy;
+			target = *other->getPosition();
 		}
 	}
-
-	angle += 3*PI/4;
-
-	Real s = WWMath::Sin(angle);
-	Real c = WWMath::Cos(angle);
-
-	cur = list;
-	while (cur) {
-		const ThingTemplate *tTemplate = TheThingFactory->findTemplate(list->getTemplateName());
-		if (tTemplate && tTemplate->isKindOf(KINDOF_COMMANDCENTER)) {
-			foundInBuildList = true;
-			Coord3D curPos = *cur->getLocation();
-			// Transform to new coords.
-			curPos.x -= buildPos.x;
-			curPos.y -= buildPos.y;
-			Real newX = curPos.x*c - curPos.y*s;
-			Real newY = curPos.y*c + curPos.x*s;
-			curPos.x = newX + startPos.x;
-			curPos.y = newY + startPos.y;
-			cur->setLocation(curPos);
-			cur->setAngle(cur->getAngle());
-		}
-		cur = cur->getNext();
+	Real turn = 3*PI/4;	// retail's
+	const Real tdx = target.x - startPos.x;
+	const Real tdy = target.y - startPos.y;
+	if (tdx*tdx + tdy*tdy > 1.0f) {
+		const Real step = PI/4;
+		turn = WWMath::Floor((WWMath::Atan2(tdy, tdx) + PI/2) / step + 0.5f) * step;
 	}
+	m_zh2LayoutSet = true;
+	m_zh2LayoutTurn = normalizeAngle(turn);
+	m_zh2LayoutMirror = GameLogicRandomValue(0, 1) == 1;
 
+	const Real s = WWMath::Sin(m_zh2LayoutTurn);
+	const Real c = WWMath::Cos(m_zh2LayoutTurn);
+	const Real jitter = PATHFIND_CELL_SIZE_F;	// a little variety within the gaps
+	for (cur = list; cur; cur = cur->getNext()) {
+		const ThingTemplate *tTemplate = TheThingFactory->findTemplate(cur->getTemplateName());
+		Coord3D curPos = *cur->getLocation();
+		curPos.x -= buildPos.x;
+		curPos.y -= buildPos.y;
+		if (m_zh2LayoutMirror)
+			curPos.x = -curPos.x;
+		if (tTemplate == nullptr || !tTemplate->isKindOf(KINDOF_COMMANDCENTER)) {
+			curPos.x += GameLogicRandomValueReal(-jitter, jitter);
+			curPos.y += GameLogicRandomValueReal(-jitter, jitter);
+		}
+		const Real newX = curPos.x*c - curPos.y*s;
+		const Real newY = curPos.y*c + curPos.x*s;
+		curPos.x = newX + startPos.x;
+		curPos.y = newY + startPos.y;
+		cur->setLocation(curPos);
+		cur->setAngle(zh2LayoutAngle(cur->getAngle()));
+	}
+	AsciiString msg;
+	msg.format("ZH2: base layout turned %.0f degrees%s", m_zh2LayoutTurn * 180 / PI, m_zh2LayoutMirror ? ", mirrored" : "");
+	TheScriptEngine->AppendDebugMessage(msg, false);
 }
 
 
