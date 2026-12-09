@@ -2240,6 +2240,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 		endChallengeGameSpeed();
 		if (TheNetwork != nullptr)
 			beginNetworkGameRender();	// ZH2: not uncapped (700+ FPS in LAN games)
+		else
+			beginReplayGameSpeed();	// ZH2: LAN game speed
 	}
 	zh2ResetAIDebts();	// ZH2
 	zh2ResetAIKnowledge();	// ZH2

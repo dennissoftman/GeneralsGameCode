@@ -1140,6 +1140,12 @@ list(APPEND GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/ZH2ModsMenu.cpp
 )
 
+# ZH2: game speed in the LAN lobby
+list(APPEND GAMEENGINE_SRC
+    Include/GameClient/ZH2LanGameSpeed.h
+    Source/GameClient/GUI/GUICallbacks/Menus/ZH2LanGameSpeed.cpp
+)
+
 
 add_library(z_gameengine STATIC)
 

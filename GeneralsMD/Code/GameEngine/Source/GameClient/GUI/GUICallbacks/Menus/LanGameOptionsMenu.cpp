@@ -59,6 +59,7 @@
 #include "Common/MultiplayerSettings.h"
 #include "GameClient/GameText.h"
 #include "GameNetwork/GUIUtil.h"
+#include "GameClient/ZH2LanGameSpeed.h"	// ZH2: game speed
 
 
 extern char *LANnextScreen;
@@ -630,6 +631,21 @@ static void handleStartingCashSelection()
   }
 }
 
+// ZH2: the host picked a game speed
+static void handleGameSpeedSelection()
+{
+  LANGameInfo *myGame = TheLAN->GetMyGame();
+  if (myGame && zh2LanGameSpeedSelected( myGame ) > 0)
+  {
+    myGame->resetAccepted();
+    if (myGame->amIHost() && !s_isIniting)
+    {
+      TheLAN->RequestGameOptions(GenerateGameOptionsString(), true);
+      lanUpdateSlotList(); // Update the accepted button UI
+    }
+  }
+}
+
 static void handleLimitSuperweaponsClick()
 {
   LANGameInfo *myGame = TheLAN->GetMyGame();
@@ -710,6 +726,7 @@ void InitLanGameGadgets()
   comboBoxStartingCash = TheWindowManager->winGetWindowFromId( parentLanGameOptions, comboBoxStartingCashID );
   DEBUG_ASSERTCRASH(comboBoxStartingCash, ("Could not find the comboBoxStartingCash"));
 	PopulateStartingCashComboBox(comboBoxStartingCash, TheLAN->GetMyGame());
+	zh2LanGameSpeedInit( comboBoxStartingCash, checkboxLimitSuperweapons, TheLAN->AmIHost() );	// ZH2: game speed
 
 	windowMap = TheWindowManager->winGetWindowFromId( parentLanGameOptions,windowMapID  );
 	DEBUG_ASSERTCRASH(windowMap, ("Could not find the LanGameOptionsMenu.wnd:MapWindow" ));
@@ -805,6 +822,7 @@ void DeinitLanGameGadgets()
 	textEntryMapDisplay = nullptr;
   checkboxLimitSuperweapons = nullptr;
   comboBoxStartingCash = nullptr;
+	zh2LanGameSpeedDeinit();	// ZH2
 	if (windowMap)
 	{
 		windowMap->winSetUserData(nullptr);
@@ -864,6 +882,7 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 		game->setMap( pref.getPreferredMap() );
     game->setStartingCash( pref.getStartingCash() );
     game->setSuperweaponRestriction( pref.getSuperweaponRestricted() ? 1 : 0 );
+		game->setZH2GameSpeed( zh2LanGameSpeedPreferred() );	// ZH2: the host's last game speed
 		AsciiString lowerMap = pref.getPreferredMap();
 		lowerMap.toLower();
 		std::map<AsciiString, MapMetaData>::iterator it = TheMapCache->find(lowerMap);
@@ -976,6 +995,7 @@ void updateGameOptions()
     }
 
     DEBUG_ASSERTCRASH( index < itemCount, ("Could not find new starting cash amount %d in list", theGame->getStartingCash().countMoney() ) );
+		zh2LanGameSpeedShow( theGame );	// ZH2
 	}
 }
 
@@ -1159,6 +1179,10 @@ WindowMsgHandledType LanGameOptionsMenuSystem( GameWindow *window, UnsignedInt m
         if ( controlID == comboBoxStartingCashID )
         {
           handleStartingCashSelection();
+        }
+        else if ( controlID == zh2LanGameSpeedWindowId() )
+        {
+          handleGameSpeedSelection();	// ZH2
         }
         else
         {

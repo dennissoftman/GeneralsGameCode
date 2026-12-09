@@ -205,6 +205,9 @@ public:
   void setSuperweaponRestriction( UnsignedShort restriction ); ///< Set the optional limits on superweapons
   inline const Money & getStartingCash() const;
   void setStartingCash( const Money & startingCash );
+	// ZH2: the game speed the host picked in the LAN lobby, in logic frames per second (0 = not picked)
+	Int getZH2GameSpeed() const { return m_zh2GameSpeed; }
+	void setZH2GameSpeed( Int fps );
 
 	void setSlotPointer( Int index, GameSlot *slot );	///< Set the slot info pointer
 
@@ -258,9 +261,15 @@ protected:
   Money         m_startingCash;
   UnsignedShort m_superweaponRestriction;
   Bool m_oldFactionsOnly; // Only USA, China, GLA -- not USA Air Force General, GLA Toxic General, et al
+	Int m_zh2GameSpeed;	// ZH2: logic frames per second the host picked, 0 = not picked
 };
 
 extern GameInfo *TheGameInfo;
+
+// ZH2: LAN game speed: the lobby offers 30/36/45/60; the options string may carry any speed in this range
+enum { ZH2_GAME_SPEED_MIN = 15, ZH2_GAME_SPEED_MAX = 60 };
+/// ZH2: logic frames per second of this game: the host's pick, else the GameData frame limit (30)
+Int zh2GameSpeedFps( const GameInfo *game );
 
 // Inline functions
 Int					GameInfo::getGameID() const								{ return m_gameID; }

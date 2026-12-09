@@ -48,6 +48,7 @@
 #include "GameNetwork/NetCommandWrapperList.h"
 #include "GameNetwork/networkutil.h"
 #include "GameNetwork/ZH2NetGame.h" // ZH2
+#include "GameNetwork/GameInfo.h" // ZH2: game speed
 #include "GameNetwork/ZH2NetTransport.h" // ZH2
 #include "GameLogic/GameLogic.h"
 #include "GameLogic/ScriptActions.h"
@@ -1381,7 +1382,7 @@ void ConnectionManager::updateRunAhead(Int oldRunAhead, Int frameRate, Bool didS
 			}
 
 			// TheSuperHackers @info this clamps the logic time scale fps in network games
-			minFps = clamp<Int>(MIN_LOGIC_FRAMES, minFps, TheGlobalData->m_framesPerSecondLimit);
+			minFps = clamp<Int>(MIN_LOGIC_FRAMES, minFps, zh2GameSpeedFps(TheGameInfo));	// ZH2: the game speed the host picked, not always 30
 			DEBUG_LOG_LEVEL(DEBUG_LEVEL_NET, ("ConnectionManager::updateRunAhead - minFps after adjustment is %d", minFps));
 
 			// TheSuperHackers @bugfix Mauller 21/08/2025 calculate the runahead so it always follows the latency
@@ -1457,8 +1458,8 @@ void ConnectionManager::updateRunAhead(Int oldRunAhead, Int frameRate, Bool didS
 			if (newMinFps == minFps) {
 				newMinFps = minFps + 1;
 			}
-			if (newMinFps > 30) {
-				newMinFps = 30; // Cap FPS to 30.
+			if (newMinFps > zh2GameSpeedFps(TheGameInfo)) {	// ZH2: the game speed the host picked, not 30
+				newMinFps = zh2GameSpeedFps(TheGameInfo); // Cap FPS to 30.
 			}
 			msg2->setRunAhead(newRunAhead);
 			msg2->setFrameRate(newMinFps);
@@ -2024,6 +2025,7 @@ void ConnectionManager::parseUserList(const GameInfo *game)
 {
 	if (!game)
 		return;
+	m_frameMetrics.zh2SetFps( (Real)zh2GameSpeedFps(game) );	// ZH2: LAN game speed from the first frame
 
 	Int i;
 	Int numUsers = 0;

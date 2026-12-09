@@ -328,6 +328,7 @@ void GameInfo::reset()
 	m_mapSize = 0;
   m_superweaponRestriction = 0;
   m_startingCash = TheGlobalData->m_defaultStartingCash;
+	m_zh2GameSpeed = 0;	// ZH2
 
 	for (Int i=0; i<MAX_SLOTS; ++i)
 	{
@@ -710,6 +711,18 @@ void GameInfo::setSuperweaponRestriction( UnsignedShort restriction )
   m_superweaponRestriction = restriction;
 }
 
+// ZH2: LAN game speed
+void GameInfo::setZH2GameSpeed( Int fps )
+{
+	m_zh2GameSpeed = (fps <= 0) ? 0 : clamp<Int>( ZH2_GAME_SPEED_MIN, fps, ZH2_GAME_SPEED_MAX );
+}
+
+Int zh2GameSpeedFps( const GameInfo *game )
+{
+	const Int fps = game ? game->getZH2GameSpeed() : 0;
+	return (fps > 0) ? fps : TheGlobalData->m_framesPerSecondLimit;
+}
+
 void GameInfo::setStartingCash( const Money & startingCash )
 {
   m_startingCash = startingCash;
@@ -1055,6 +1068,13 @@ static AsciiString buildGameInfoAsciiString(const GameInfo& game, const AsciiStr
 		optionsString.concat(str);
 	}
 	optionsString.concat(';');
+	if (game.getZH2GameSpeed() > 0)
+	{
+		// ZH2: the game speed the host picked, so clients see it in the lobby and replays play at it
+		AsciiString speed;
+		speed.format("GS=%d;", game.getZH2GameSpeed());
+		optionsString.concat(speed);
+	}
 	optionsString.concat(zh2NetworkTagOption());	// ZH2: build tag, only identical ZH 2.0 builds play LAN games together
 
 	return optionsString;
@@ -1130,6 +1150,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 	Int useStats = TRUE;
   Money startingCash = TheGlobalData->m_defaultStartingCash;
   UnsignedShort restriction = 0; // Always the default
+	Int zh2GameSpeed = 0;	// ZH2: GS=, the game speed the host picked
 
 	Bool sawMap = FALSE;
 	Bool sawMapCRC = FALSE;
@@ -1168,6 +1189,11 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 
 		if (key.compare("Z2") == 0)
 			continue;	// ZH2: build tag, checked by the LAN code (zh2HasMatchingNetworkTag)
+		if (key.compare("GS") == 0)
+		{
+			zh2GameSpeed = atoi(val.str());	// ZH2: game speed
+			continue;
+		}
 		if (key.compare("US") == 0)
 		{
 			useStats = atoi(val.str());
@@ -1619,6 +1645,7 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 		game->setSuperweaponRestriction(restriction);
 		game->setStartingCash(startingCash);
 		game->setOldFactionsOnly(oldFactionsOnly);
+		game->setZH2GameSpeed(zh2GameSpeed);	// ZH2
 
 		return true;
 	}

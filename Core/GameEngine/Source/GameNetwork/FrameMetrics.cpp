@@ -31,6 +31,8 @@
 #include "GameNetwork/FrameMetrics.h"
 #include "GameClient/Display.h"
 #include "GameNetwork/networkutil.h"
+#include "GameNetwork/GameInfo.h"	// ZH2: game speed
+#include "GameNetwork/ZH2NetGame.h"	// ZH2
 
 FrameMetrics::FrameMetrics()
 {
@@ -79,6 +81,15 @@ void FrameMetrics::reset() {
 	init();
 }
 
+// ZH2: the router lowers the game speed to the slowest player's average FPS over the last 30 s. Starting
+// that history at 30 kept a faster game at 30 for its first 30 s.
+void FrameMetrics::zh2SetFps( Real fps )
+{
+	m_averageFps = fps;
+	for (UnsignedInt i = 0; i < TheGlobalData->m_networkFPSHistoryLength; ++i)
+		m_fpsList[i] = fps;
+}
+
 void FrameMetrics::doPerFrameMetrics(UnsignedInt frame) {
 	// Do the measurement of the fps.
 	time_t curTime = timeGetTime();
@@ -87,7 +98,8 @@ void FrameMetrics::doPerFrameMetrics(UnsignedInt frame) {
 //			DEBUG_LOG(("FrameMetrics::doPerFrameMetrics - adding %f to fps history. average before: %f ", m_fpsList[m_fpsListIndex], m_averageFps));
 //		}
 		m_averageFps -= ((m_fpsList[m_fpsListIndex])) / TheGlobalData->m_networkFPSHistoryLength; // subtract out the old value from the average.
-		m_fpsList[m_fpsListIndex] = TheDisplay->getAverageFPS();
+		// ZH2: -zh2netgame draws nothing, so its display reports 30 for good; it reports the game speed
+		m_fpsList[m_fpsListIndex] = zh2NetGameRequested() ? (Real)zh2GameSpeedFps(TheGameInfo) : TheDisplay->getAverageFPS();
 //		m_fpsList[m_fpsListIndex] = TheGameClient->getFrame() - m_fpsStartingFrame;
 		m_averageFps += ((Real)(m_fpsList[m_fpsListIndex])) / TheGlobalData->m_networkFPSHistoryLength; // add the new value to the average.
 //		DEBUG_LOG(("average after: %f", m_averageFps));

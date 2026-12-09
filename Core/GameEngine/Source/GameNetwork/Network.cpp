@@ -51,6 +51,7 @@
 #include "GameLogic/ScriptEngine.h"
 #include "Common/Recorder.h"
 #include "GameClient/MessageBox.h"
+#include "GameNetwork/GameInfo.h"	// ZH2: game speed
 
 
 #if defined(DEBUG_CRC) && !RETAIL_COMPATIBLE_NETWORKING
@@ -407,6 +408,7 @@ void Network::parseUserList( const GameInfo *game )
 	}
 
 	m_conMgr->parseUserList(game);
+	m_frameRate = zh2GameSpeedFps(game);	// ZH2: start at the game speed the host picked; slow PCs still pull it down
 
 	// Now that we have the players in this game, we need to reset the FrameData stuff.
 	m_conMgr->destroyGameMessages();

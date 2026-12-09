@@ -34,6 +34,7 @@ public:
 	virtual ~FrameMetrics();
 
 	void init();
+	void zh2SetFps( Real fps );	///< ZH2: start the FPS history at the game speed, not 30 (LAN game speed)
 	void reset();
 
 	void doPerFrameMetrics(UnsignedInt frame);

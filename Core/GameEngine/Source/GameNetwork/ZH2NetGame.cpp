@@ -53,6 +53,7 @@ namespace
 		Int lagMs = 0;
 		Real lossPercent = 0.0f;
 		Int jitterMs = 0;
+		Int speed = 0;	///< logic frames per second, 0 = normal (LAN lobby game speed)
 		UnsignedInt desyncFrame = 0;
 		AsciiString trace;
 	};
@@ -113,6 +114,7 @@ namespace
 			else if (key.compareNoCase( "lag" ) == 0) spec.lagMs = atoi( value.str() );
 			else if (key.compareNoCase( "loss" ) == 0) spec.lossPercent = (Real)atof( value.str() );
 			else if (key.compareNoCase( "jitter" ) == 0) spec.jitterMs = atoi( value.str() );
+			else if (key.compareNoCase( "speed" ) == 0) spec.speed = atoi( value.str() );
 			else if (key.compareNoCase( "trace" ) == 0) spec.trace = value;
 			else if (key.compareNoCase( "desync" ) == 0) spec.desyncFrame = (UnsignedInt)atoi( value.str() );
 			else if (key.compareNoCase( "ai" ) == 0)
@@ -205,6 +207,7 @@ namespace
 		cash.init();
 		cash.deposit( (UnsignedInt)spec.cash, FALSE, FALSE );
 		s_game->setStartingCash( cash );
+		s_game->setZH2GameSpeed( spec.speed );
 		s_game->setSeed( spec.seed );
 		s_game->setMap( spec.map );
 		s_game->setMapCRC( md->m_CRC );
@@ -346,7 +349,7 @@ Int zh2RunNetGame()
 	DWORD nextTrace = 0;
 	DWORD stallAtTrace = 0;
 	if (trace)
-		fprintf( trace, "sec frame runAhead fps routerLatencyMs routerRunAhead stallMs pingMs resends inboxFull sendFailed recovered\n" );
+		fprintf( trace, "sec frame runAhead fps routerLatencyMs routerRunAhead stallMs pingMs resends inboxFull sendFailed recovered speedCap avgFps\n" );
 	for (;;)
 	{
 		passMessagesOn( updates >= 2 );
@@ -394,9 +397,10 @@ Int zh2RunNetGame()
 		maxRunAhead = std::max( maxRunAhead, TheNetwork->getRunAhead() );
 		if (trace && now >= gameStart + nextTrace)
 		{
-			fprintf( trace, "%u %u %u %u %.0f %d %u %d %u %u %u %u\n", nextTrace / 1000, TheGameLogic->getFrame(), TheNetwork->getRunAhead(),
+			fprintf( trace, "%u %u %u %u %.0f %d %u %d %u %u %u %u %d %d\n", nextTrace / 1000, TheGameLogic->getFrame(), TheNetwork->getRunAhead(),
 				TheNetwork->getFrameRate(), s_noteLatency * 1000.0f, s_noteRunAhead, stallMs - stallAtTrace, zh2NetTransportMaxPing(),
-				g_zh2NetCounters.resends, g_zh2NetCounters.inboxFull, g_zh2NetCounters.sendFailed, g_zh2NetCounters.recovered );
+				g_zh2NetCounters.resends, g_zh2NetCounters.inboxFull, g_zh2NetCounters.sendFailed, g_zh2NetCounters.recovered,
+				zh2GameSpeedFps( TheGameInfo ), TheNetwork->getAverageFPS() );
 			stallAtTrace = stallMs;
 			nextTrace += 1000;
 		}
@@ -459,10 +463,10 @@ Int zh2RunNetGame()
 			map.concat( '\\' );
 		map.concat( *c );
 	}
-	printf( "zh2netgame-json: {\"player\":%d,\"humans\":%d,\"map\":\"%s\",\"seed\":%d,\"lag\":%d,\"loss\":%.2f,\"jitter\":%d,"
+	printf( "zh2netgame-json: {\"player\":%d,\"humans\":%d,\"map\":\"%s\",\"seed\":%d,\"lag\":%d,\"loss\":%.2f,\"jitter\":%d,\"speed\":%d,\"frameRate\":%u,"
 		"\"result\":\"%s\",\"frames\":%u,\"wallSeconds\":%.1f,\"runAhead\":%u,\"maxRunAhead\":%u,\"stalledSeconds\":%.1f,"
 		"\"inBytesPerSecond\":%.0f,\"outBytesPerSecond\":%.0f,\"transport\":\"%s\"}\n",
-		spec.me, spec.humans, map.str(), spec.seed, spec.lagMs, spec.lossPercent, spec.jitterMs,
+		spec.me, spec.humans, map.str(), spec.seed, spec.lagMs, spec.lossPercent, spec.jitterMs, spec.speed, TheNetwork ? TheNetwork->getFrameRate() : 0u,
 		result, frames, wall / 1000.0, lastRunAhead, maxRunAhead, stallMs / 1000.0, inBytes, outBytes, transportStatus.str() );
 	fflush( stdout );
 

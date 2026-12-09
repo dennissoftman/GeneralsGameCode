@@ -35,6 +35,7 @@
 #include "Common/GlobalData.h"
 #include "Common/OptionPreferences.h"
 #include "Common/PlayerTemplate.h"
+#include "GameNetwork/GameInfo.h"	// ZH2: LAN game speed
 
 
 ChallengeGenerals *TheChallengeGenerals = nullptr;
@@ -175,10 +176,20 @@ void beginNetworkGameRender()
 	// ZH2: retail turned the frame cap off for network games, because render and logic ran in step and the
 	// network set the pace. Upstream split them, so LAN games then drew as fast as the GPU could (700+ FPS).
 	// Draw at the display refresh rate instead; the network still sets the logic rate (never above
-	// m_framesPerSecondLimit), and drawing never runs slower than it.
-	const Int logicMax = TheGlobalData->m_framesPerSecondLimit;
+	// the game speed the host picked), and drawing never runs slower than it.
+	const Int logicMax = zh2GameSpeedFps(TheGameInfo);
 	const Int refresh = getDisplayRefreshRate();
 	TheFramePacer->setFramesPerSecondLimit(refresh > logicMax ? refresh : logicMax);
+	TheWritableGlobalData->m_useFpsLimit = TRUE;
+}
+
+void beginReplayGameSpeed()
+{
+	// a replay of a LAN game the host sped up or slowed down plays at that speed. Replays step the logic
+	// with the drawing (retail), so the frame cap is the speed; the speed keys still change it.
+	if (TheGameInfo == nullptr || TheGameInfo->getZH2GameSpeed() <= 0)
+		return;
+	TheFramePacer->setFramesPerSecondLimit(TheGameInfo->getZH2GameSpeed());
 	TheWritableGlobalData->m_useFpsLimit = TRUE;
 }
 
