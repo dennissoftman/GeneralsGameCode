@@ -38,6 +38,8 @@
 #include "Common/BuildAssistant.h"
 #include "Common/SpecialPower.h"
 #include "Common/ThingTemplate.h"
+#include "Common/ProductionPrerequisite.h"	// ZH2: build log
+#include "Common/PlayerTemplate.h"
 #include "Common/WellKnownKeys.h"
 #include "Common/Xfer.h"
 #include "GameLogic/GameLogic.h"
@@ -92,6 +94,46 @@ AISkirmishPlayer::~AISkirmishPlayer()
 /**
  * Build our base.
  */
+// ZH2_BUILD_LOG=<file>: the building the AI picked can't be built yet (tests only)
+static void zh2LogBlockedBuild( Player *player, const ThingTemplate *plan, Bool priority )
+{
+	static Int s_logState = -1;
+	if (s_logState < 0)
+	{
+		const char *path = getenv( "ZH2_BUILD_LOG" );
+		s_logState = (path && *path) ? 1 : 0;
+	}
+	if (s_logState == 0)
+		return;
+	AsciiString missing;
+	for (Int i = 0; i < plan->getPrereqCount(); ++i)
+	{
+		const ProductionPrerequisite *pre = plan->getNthPrereq( i );
+		if (pre->isSatisfied( player ))
+			continue;
+		const ThingTemplate *facilities[16];
+		const Int count = pre->getAllPossibleBuildFacilityTemplates( facilities, 16 );
+		for (Int k = 0; k < count; ++k)
+		{
+			if (!missing.isEmpty())
+				missing.concat( k == 0 ? " & " : " | " );
+			missing.concat( facilities[k]->getName() );
+		}
+		if (count == 0)
+			missing.concat( missing.isEmpty() ? "science" : " & science" );
+	}
+	if (missing.isEmpty())
+		return;
+	if (FILE *f = fopen( getenv( "ZH2_BUILD_LOG" ), "a" ))
+	{
+		fprintf( f, "%u\t%d\t%s\t%s\t%s\n", TheGameLogic->getFrame(), player->getPlayerIndex(),
+			player->getPlayerTemplate() ? player->getPlayerTemplate()->getName().str() : "?",
+			plan->getName().str(), missing.str() );
+		fclose( f );
+	}
+	(void)priority;
+}
+
 void AISkirmishPlayer::processBaseBuilding()
 {
 	//
@@ -249,6 +291,7 @@ void AISkirmishPlayer::processBaseBuilding()
 			}
 		}
 		if (bldgPlan && bldgInfo) {
+			zh2LogBlockedBuild( m_player, bldgPlan, isPriority );	// ZH2: test log (ZH2_BUILD_LOG)
 #ifdef USE_DOZER
 			// dozer-construct the building
 			bldg = buildStructureWithDozer(bldgPlan, bldgInfo);
