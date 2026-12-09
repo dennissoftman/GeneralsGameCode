@@ -46,6 +46,7 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/AISkirmishPlayer.h"
 #include "GameLogic/ZH2AI.h"	// ZH2
+#include "GameLogic/ZH2AIPrereqs.h"	// ZH2: prerequisites first
 #include "GameLogic/SidesList.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
@@ -234,13 +235,20 @@ void AISkirmishPlayer::processBaseBuilding()
 				}
 			}
 			if (bldg) {
+				if (!bldg->getStatusBits().test( OBJECT_STATUS_UNDER_CONSTRUCTION ))
+					zh2NoteAIBuildingHad( m_player, curPlan );	// ZH2: prerequisites first
 				continue; // already built.
 			}
 			// Make sure it is safe to build here.
 			if (!isLocationSafe(info->getLocation(), curPlan)) {
 				continue;
 			}
-			if (info->isPriorityBuild()) {
+			// ZH2: a requested building whose prerequisite is missing can't be built: request the
+			// prerequisite (and its own) instead of holding up every request behind this one
+			const Bool zh2Blocked = info->isPriorityBuild() && zh2AIResolvesPrereqs( m_player ) && !zh2PrereqsMet( m_player, curPlan );
+			if (zh2Blocked)
+				zh2ResolvePrereqs( this, m_player, curPlan, FALSE );
+			if (info->isPriorityBuild() && !zh2Blocked) {
 				// Always take priority build, unless we already have priority build.
 				if (!isPriority || zh2QueuedBefore( info, bldgInfo )) {	// ZH2: the oldest request first
 					bldgPlan = curPlan;
@@ -266,7 +274,7 @@ void AISkirmishPlayer::processBaseBuilding()
 				}
 				continue;
 			}
-			if (TheBuildAssistant->canMakeUnit(dozer, bldgPlan)!=CANMAKE_OK) {
+			if (TheBuildAssistant->canMakeUnit(dozer, curPlan)!=CANMAKE_OK) {	// ZH2: was bldgPlan (the one already picked)
 				if (info->isBuildable()) {
 					AsciiString bldgName = info->getTemplateName();
 					bldgName.concat(" - Dozer unable to build - money or technology missing.");
@@ -428,6 +436,14 @@ Bool AISkirmishPlayer::isAGoodIdeaToBuildTeam( TeamPrototype *proto )
 				str.format("Team %s not chosen - Factory/tech missing or busy.", proto->getName().str());
 			}
 			TheScriptEngine->AppendDebugMessage(str, false);
+		}
+		// ZH2: the team's factory (or what a unit needs) was lost: rebuild it
+		if (!needMoney && zh2AIResolvesPrereqs( m_player )) {
+			for (Int i = 0; i < proto->getTemplateInfo()->m_numUnitsInfo; ++i) {
+				const ThingTemplate *thing = TheThingFactory->findTemplate( proto->getTemplateInfo()->m_unitsInfo[i].unitThingName );
+				if (thing && findFactory( thing, true ) == nullptr)
+					zh2ResolvePrereqs( this, m_player, thing, TRUE );
+			}
 		}
 		return false;
 	}

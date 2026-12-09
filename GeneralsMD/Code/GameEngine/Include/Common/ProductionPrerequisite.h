@@ -96,6 +96,10 @@ public:
 
 	Int getAllPossibleBuildFacilityTemplates(const ThingTemplate* tmpls[], Int maxtmpls) const;
 
+	/// ZH2: the first group of alternative units (A or B) the player owns none of; 0 if none is missing.
+	/// *missingScience is set when a science is missing (the AI can't build its way to that).
+	Int zh2FirstMissingGroup(const Player *player, const ThingTemplate* tmpls[], Int maxtmpls, Bool *missingScience) const;
+
 private:
 
 	enum

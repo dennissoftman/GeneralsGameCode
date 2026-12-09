@@ -128,6 +128,39 @@ Int ProductionPrerequisite::getAllPossibleBuildFacilityTemplates(const ThingTemp
 }
 
 //-----------------------------------------------------------------------------
+Int ProductionPrerequisite::zh2FirstMissingGroup(const Player *player, const ThingTemplate* tmpls[], Int maxtmpls, Bool *missingScience) const
+{
+	*missingScience = FALSE;
+	for (size_t i = 0; i < m_prereqSciences.size(); i++)
+	{
+		if (!player->hasScience(m_prereqSciences[i]))
+			*missingScience = TRUE;
+	}
+	Int ownCount[MAX_PREREQ];
+	const Int cnt = calcNumPrereqUnitsOwned(player, ownCount);
+	Int start = 0;
+	while (start < cnt)
+	{
+		Int end = start + 1;
+		while (end < cnt && (m_prereqUnits[end].flags & UNIT_OR_WITH_PREV))
+			++end;
+		Int owned = 0;
+		for (Int k = start; k < end; ++k)
+			owned += ownCount[k];
+		if (owned == 0)
+		{
+			Int count = 0;
+			for (Int k = start; k < end && count < maxtmpls; ++k)
+				if (m_prereqUnits[k].unit)
+					tmpls[count++] = m_prereqUnits[k].unit;
+			return count;
+		}
+		start = end;
+	}
+	return 0;
+}
+
+//-----------------------------------------------------------------------------
 const ThingTemplate *ProductionPrerequisite::getExistingBuildFacilityTemplate( const Player *player ) const
 {
 	DEBUG_ASSERTCRASH(player, ("player may not be null"));

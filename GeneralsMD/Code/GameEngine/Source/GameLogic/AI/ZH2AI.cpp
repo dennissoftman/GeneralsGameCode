@@ -17,6 +17,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameLogic/ZH2AI.h"
+#include "GameLogic/ZH2AIPrereqs.h"
 #include "GameLogic/ZH2MapAnalysis.h"
 #include "GameLogic/ZH2AIAttacks.h"
 #include "GameLogic/ZH2AICounters.h"
@@ -605,6 +606,7 @@ void zh2UpdateAIKnowledge()
 	zh2UpdateAIRetreats();
 	zh2UpdateAIAttacks();
 	zh2UpdateAIStealth();
+	zh2TestKill();	// tests only (ZH2_TEST_KILL)
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -673,6 +675,8 @@ static const ThingTemplate *zh2NextQueuedBuilding( Player *player )
 		if (!info->isPriorityBuild() || info->getObjectID() != INVALID_ID || info->getObjectTimestamp() != 0)
 			continue;
 		const ThingTemplate *t = TheThingFactory->findTemplate( info->getTemplateName() );
+		if (t && zh2AIResolvesPrereqs( player ) && !zh2PrereqsMet( player, t ))
+			continue;	// can't be built yet: its prerequisite is requested first (ZH2AIPrereqs.h)
 		if (t && (best == nullptr || zh2QueuedBefore( info, best )))
 		{
 			best = info;
@@ -727,6 +731,7 @@ void zh2ResetAIKnowledge()
 	zh2ResetAICounters();
 	zh2ResetAIAttacks();
 	zh2ResetAIStealth();
+	zh2ResetAIPrereqs();
 	zh2ResetMapAnalysis();
 	zh2AddMissingSkirmishAreas();
 	delete s_queued;
