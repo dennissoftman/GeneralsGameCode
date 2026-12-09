@@ -223,16 +223,6 @@ static void removeMainMenuWindow( GameWindow *parent, const char *name )
 	win->winSetPosition(MAIN_MENU_PARKED_POS, MAIN_MENU_PARKED_POS);
 }
 
-static void moveMainMenuWindow( GameWindow *parent, const char *name, Int dx, Int dy )
-{
-	GameWindow *win = findMainMenuWindow(parent, name);
-	if (!win)
-		return;
-	Int x, y;
-	win->winGetPosition(&x, &y);
-	win->winSetPosition(x + dx, y + dy);
-}
-
 void campaignHubSetupMainMenu( GameWindow *parent )
 {
 	if (!parent || !campaignHubIsAvailable())
@@ -243,8 +233,9 @@ void campaignHubSetupMainMenu( GameWindow *parent )
 	if (!usa || !gla || !china)
 		return;
 
-	Int x, usaY, glaY;
+	Int x, usaY, glaY, chinaY;
 	usa->winGetPosition(&x, &usaY);
+	china->winGetPosition(&x, &chinaY);
 	gla->winGetPosition(&x, &glaY);
 	if (x == MAIN_MENU_PARKED_POS)
 		return;	// already set up
@@ -258,10 +249,17 @@ void campaignHubSetupMainMenu( GameWindow *parent )
 	removeMainMenuWindow(parent, "MainMenu.wnd:ButtonGLA");
 	removeMainMenuWindow(parent, "MainMenu.wnd:ButtonChina");
 
-	// close the gap the two buttons leave
-	moveMainMenuWindow(parent, "MainMenu.wnd:ButtonChallenge", 0, -rowsRemoved);
-	moveMainMenuWindow(parent, "MainMenu.wnd:ButtonSkirmish", 0, -rowsRemoved);
-	moveMainMenuWindow(parent, "MainMenu.wnd:ButtonSingleBack", 0, -rowsRemoved);
+	// close the gap the two buttons leave: every button below them in the panel moves up, including
+	// ones a mod adds (NProject's Custom Mission stayed behind, under Back and outside the frame)
+	Int usaW, usaH;
+	usa->winGetSize(&usaW, &usaH);
+	for (GameWindow *sib = usa->winGetParent() ? usa->winGetParent()->winGetChild() : nullptr; sib; sib = sib->winGetNext())
+	{
+		Int sx, sy;
+		sib->winGetPosition(&sx, &sy);
+		if ((sib->winGetStyle() & GWS_PUSH_BUTTON) && sy > chinaY && abs(sx - x) <= usaW / 4)
+			sib->winSetPosition(sx, sy - rowsRemoved);
+	}
 	GameWindow *border = findMainMenuWindow(parent, "MainMenu.wnd:MapBorder");
 	if (border)
 	{

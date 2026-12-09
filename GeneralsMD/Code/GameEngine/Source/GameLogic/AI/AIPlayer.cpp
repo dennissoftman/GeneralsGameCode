@@ -1903,6 +1903,13 @@ void AIPlayer::buildBySupplies(Int minimumCash, const AsciiString& thingName)
 
 	Object *bestSupplyWarehouse = findSupplyCenter(minimumCash);
 
+	// ZH2: no supply pile to build by (a map with oil derricks only, or the piles are used up): the
+	// supply center goes in the base. Retail built nothing, and so never anything that needs it.
+	if (bestSupplyWarehouse == nullptr && tTemplate->isKindOf(KINDOF_CASH_GENERATOR)) {
+		zh2BuildSupplyCenterInBase(tTemplate, thingName);
+		return;
+	}
+
 	if (!tTemplate->isKindOf(KINDOF_CASH_GENERATOR)) {
 		// Build by the current warehouse.
 		Object *curWarehouse = TheGameLogic->findObjectByID(m_curWarehouseID);
@@ -2017,6 +2024,50 @@ void AIPlayer::buildBySupplies(Int minimumCash, const AsciiString& thingName)
 		m_player->addToPriorityBuildList(thingName, &location, angle);
 		m_curWarehouseID = bestSupplyWarehouse->getID();
 	}
+}
+
+// ------------------------------------------------------------------------------------------------
+/** ZH2: a supply center with no supply pile to build by: in the base, if the player has none and
+	none is planned yet. The nearest legal spot to the base center, searched in rings. */
+// ------------------------------------------------------------------------------------------------
+void AIPlayer::zh2BuildSupplyCenterInBase(const ThingTemplate *tTemplate, const AsciiString& thingName)
+{
+	if (!m_baseCenterSet)
+		return;
+	Int owned = 0;
+	m_player->countObjectsByThingTemplate(1, &tTemplate, TRUE, &owned, FALSE);
+	if (owned > 0)
+		return;
+	for (BuildListInfo *info = m_player->getBuildList(); info; info = info->getNext()) {
+		if (info->getTemplateName() == thingName && info->isPriorityBuild()
+			&& TheGameLogic->findObjectByID(info->getObjectID()) == nullptr)
+			return;	// already planned
+	}
+
+	const Real angle = tTemplate->getPlacementViewAngle();
+	const Real step = 2 * PATHFIND_CELL_SIZE_F;
+	const Real maxRadius = 4 * SUPPLY_CENTER_CLOSE_DIST;
+	for (Real radius = step; radius <= maxRadius; radius += step) {
+		const Int count = 8 + (Int)(radius / step) * 2;
+		for (Int i = 0; i < count; ++i) {
+			const Real a = (2 * PI * i) / count;
+			Coord3D pos = m_baseCenter;
+			pos.x += radius * Cos(a);
+			pos.y += radius * Sin(a);
+			if (TheBuildAssistant->isLocationLegalToBuild(&pos, tTemplate, angle,
+					BuildAssistant::CLEAR_PATH | BuildAssistant::TERRAIN_RESTRICTIONS | BuildAssistant::NO_OBJECT_OVERLAP,
+					nullptr, m_player) != LBC_OK)
+				continue;
+			TheTerrainVisual->removeAllBibs();	// isLocationLegalToBuild adds bib feedback
+			pos.z = 0;	// build list locations are ground relative
+			m_player->addToPriorityBuildList(thingName, &pos, angle);
+			AsciiString msg;
+			msg.format("ZH2: no supply pile, %s planned in the base at (%.0f,%.0f)", thingName.str(), pos.x, pos.y);
+			TheScriptEngine->AppendDebugMessage(msg, false);
+			return;
+		}
+	}
+	TheTerrainVisual->removeAllBibs();
 }
 
 // ------------------------------------------------------------------------------------------------
