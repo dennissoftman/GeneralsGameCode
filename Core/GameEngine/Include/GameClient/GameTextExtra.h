@@ -20,7 +20,8 @@
 // ZH2: extra string tables. Every Data\<language>\Strings\*.txt file (loose or in a .big) is read as
 // UTF-8 text with one "LABEL = text" entry per line. Lines starting with ';' or '//' are comments,
 // "\n" is a line break. GameTextManager looks these labels up after generals.csf, so mods can add
-// strings without shipping a whole copy of generals.csf.
+// strings without shipping a whole copy of generals.csf. "!LABEL = text" replaces a generals.csf string
+// instead (looked up first): for retail translations that read badly.
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 #pragma once
@@ -33,3 +34,6 @@ void gameTextExtraLoad();
 
 /// Look up a label (case insensitive). Returns TRUE and sets 'text' when it exists.
 Bool gameTextExtraFetch(const char *label, UnicodeString &text);
+
+/// A "!LABEL" replacement of a generals.csf string. Returns TRUE and sets 'text' when it exists.
+Bool gameTextOverrideFetch(const char *label, UnicodeString &text);

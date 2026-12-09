@@ -180,5 +180,6 @@ void beginChallengeGameSpeed();
 void setRequestedGameFps( Int fps );										///< game speed from the new game message, 0 = none
 void beginSinglePlayerGameSpeed( Bool challenge, Bool storyCampaign );	///< story campaigns run at the campaign speed
 void scriptSetGameSpeedFps( Int fps );									///< a script frame cap while the split runs
+void beginNetworkGameRender();											///< ZH2: network games draw at the display refresh rate
 void endChallengeGameSpeed();
 Bool isChallengeGameSpeedActive();

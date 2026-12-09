@@ -170,6 +170,18 @@ void scriptSetGameSpeedFps( Int fps )
 		beginGameSpeedSplit(fps > 0 ? fps : TheGlobalData->m_framesPerSecondLimit, SPEED_OWNER_GAME);
 }
 
+void beginNetworkGameRender()
+{
+	// ZH2: retail turned the frame cap off for network games, because render and logic ran in step and the
+	// network set the pace. Upstream split them, so LAN games then drew as fast as the GPU could (700+ FPS).
+	// Draw at the display refresh rate instead; the network still sets the logic rate (never above
+	// m_framesPerSecondLimit), and drawing never runs slower than it.
+	const Int logicMax = TheGlobalData->m_framesPerSecondLimit;
+	const Int refresh = getDisplayRefreshRate();
+	TheFramePacer->setFramesPerSecondLimit(refresh > logicMax ? refresh : logicMax);
+	TheWritableGlobalData->m_useFpsLimit = TRUE;
+}
+
 void endChallengeGameSpeed()
 {
 	if (!s_challengeSpeedActive)
