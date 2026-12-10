@@ -18,6 +18,7 @@
 
 #include "GameLogic/ZH2AI.h"
 #include "GameLogic/ZH2AIPrereqs.h"
+#include "GameLogic/ZH2AIDefense.h"
 #include "GameLogic/ZH2MapAnalysis.h"
 #include "GameLogic/ZH2AIAttacks.h"
 #include "GameLogic/ZH2AICounters.h"
@@ -732,6 +733,7 @@ void zh2ResetAIKnowledge()
 	zh2ResetAIAttacks();
 	zh2ResetAIStealth();
 	zh2ResetAIPrereqs();
+	zh2ResetAIDefense();
 	zh2ResetMapAnalysis();
 	zh2AddMissingSkirmishAreas();
 	delete s_queued;
