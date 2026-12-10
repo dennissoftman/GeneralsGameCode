@@ -44,6 +44,7 @@
 #include "GameClient/ClientInstance.h"
 #include "GameClient/WindowLayout.h"
 #include "GameClient/ZH2RandomGenerals.h"
+#include "GameClient/ZH2GameSpeedCombo.h"	// ZH2: game speed dropdown
 #include "GameClient/Gadget.h"
 #include "GameClient/Shell.h"
 #include "GameClient/ShellHooks.h"
@@ -1363,6 +1364,7 @@ void SkirmishGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	Int sliderPos = max(15,min(61,prefs.getInt("FPS", TheGlobalData->m_framesPerSecondLimit)));
 	GadgetSliderSetPosition( sliderGameSpeed, sliderPos );
 	setFPSTextBox(sliderPos);
+	zh2SkirmishGameSpeedInit( sliderGameSpeed, staticTextGameSpeed, comboBoxStartingCash, checkBoxLimitSuperweapons );	// ZH2: presets in a dropdown, as in LAN and Spec Ops
 	buttonStart->winSetText(TheGameText->fetch("GUI:Start"));
 	/* hey, for now we're also going to disable the map select button until it doesn't crash */
 	//buttonSelectMap->winEnable( FALSE );
@@ -1424,6 +1426,7 @@ static void shutdownComplete( WindowLayout *layout )
 //-------------------------------------------------------------------------------------------------
 void SkirmishGameOptionsMenuShutdown( WindowLayout *layout, void *userData )
 {
+	zh2SkirmishGameSpeedDeinit();	// ZH2
 	SignalUIInteraction(SHELL_SCRIPT_HOOK_SKIRMISH_CLOSED);
 
 	TheMouse->setCursor(Mouse::ARROW);
@@ -1560,6 +1563,7 @@ WindowMsgHandledType SkirmishGameOptionsMenuSystem( GameWindow *window, Unsigned
 			{
 				GameWindow *control = (GameWindow *)mData1;
 				Int controlID = control->winGetWindowId();
+        zh2SkirmishGameSpeedSelected( control );	// ZH2: the game speed dropdown sets the hidden slider
         if ( controlID == comboBoxStartingCashID )
         {
           handleStartingCashSelection();
