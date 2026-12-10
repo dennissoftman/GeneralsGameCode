@@ -178,24 +178,41 @@ Bool zh2CanThreaten( const Object *enemy, const Object *me )
 	return zh2TargetTier( me, enemy ) == ZH2_TARGET_THREAT;
 }
 
+// The best tier wins (threats, then harmless, then disabled). Within it, focus fire: the most
+// wounded enemy we can shoot without moving (lowest health fraction, nearest on a tie), so units
+// finish off what is already hurt; with none wounded in weapon range, the closest.
 static Object *zh2PickBest( const Object *me, SimpleObjectIterator *iter )
 {
 	MemoryPoolObjectHolder holder( iter );
 
-	Object *best = nullptr;
-	Int bestTier = -1;
+	enum { TIERS = ZH2_TARGET_THREAT + 1 };
+	Object *closest[TIERS] = { nullptr, nullptr, nullptr };
+	Object *wounded[TIERS] = { nullptr, nullptr, nullptr };
+	Real woundedFraction[TIERS] = { 1.0f, 1.0f, 1.0f };
+	const Real reach = me->getLargestWeaponRange();
+	const Real reachSqr = reach * reach;
 	for (Object *enemy = iter->first(); enemy; enemy = iter->next())
 	{
 		const Int tier = zh2TargetTier( me, enemy );
-		if (tier > bestTier)	// near to far: the first of each tier is its closest
-		{
-			best = enemy;
-			bestTier = tier;
-			if (tier == ZH2_TARGET_THREAT)
-				break;
-		}
+		if (closest[tier] == nullptr)	// near to far: the first of each tier is its closest
+			closest[tier] = enemy;
+		const BodyModuleInterface *body = enemy->getBodyModule();
+		if (body == nullptr || body->getMaxHealth() <= 0)
+			continue;
+		const Real fraction = body->getHealth() / body->getMaxHealth();
+		if (fraction >= woundedFraction[tier] - 0.01f)	// near to far: keep the nearer on a tie
+			continue;
+		if (ThePartitionManager->getDistanceSquared( me, enemy, FROM_BOUNDINGSPHERE_2D ) > reachSqr)
+			continue;
+		wounded[tier] = enemy;
+		woundedFraction[tier] = fraction;
 	}
-	return best;
+	for (Int tier = TIERS - 1; tier >= 0; --tier)
+	{
+		if (closest[tier] != nullptr)
+			return wounded[tier] != nullptr ? wounded[tier] : closest[tier];
+	}
+	return nullptr;
 }
 
 Object *zh2FindBestEnemy( const Object *me, Real range, PartitionFilter **filters )
