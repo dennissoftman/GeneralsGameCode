@@ -1,6 +1,6 @@
 # ZH 2.0 multiplayer on GameNetworkingSockets: plan
 
-Status: **phases 0-3 done** (2026-12-09, results in sections 7-12; work on branch `zh2-net-gns`, merged into zero-hour-2.0 up to section 10). Linked from `DEVELOPMENT.md` section 6.
+Status: **phases 0-3 done, phase 4 in progress** (2026-12-10, results in sections 7-12, phase 4 design in section 13; work on branch `zh2-net-gns`, merged into zero-hour-2.0 up to section 10). Linked from `DEVELOPMENT.md` section 6.
 
 Goal (section 0 of `DEVELOPMENT.md`): replace the raw UDP transport, LAN broadcast lobby and GameSpy-era online code with Valve's GameNetworkingSockets (GNS), and make the lockstep game desync-free and resilient. ZH 2.0 doesn't need retail compatibility; LAN games already only list identical builds (`ZH2NetworkTag.*`).
 
@@ -91,7 +91,7 @@ Lockstep stays (deterministic logic + identical builds); the work is to catch an
 | 1 | **In-game transport on GNS** (done 2026-12-08, section 8) behind `Transport` (`ZH2NetTransport`), configurable port, `-zh2host/-zh2join` test start, lobby still LANAPI | M | A full 2- and 4-player LAN game plays on GNS; replays match |
 | 2 | **Network match runner** (done 2026-12-08, section 9) with fake lag/loss, CRC compare | M | Automated multi-instance AI games pass; used from here on |
 | 3 | **Host-relay topology + GNS reliability** (done 2026-12-09, sections 10-12): clients connect only to host, Connection's ack/resend and packet splitting off in the GNS path, lanes; take upstream's lower run-ahead (#233) | M | Lower input delay measured; soak tests pass |
-| 4 | **LAN lobby and discovery on GNS**: beacon, lobby over the connection, map transfer on the bulk lane; Online button hidden | M | LAN play without ports 8086/8088 broadcast protocol |
+| 4 | **LAN lobby and discovery on GNS** (started 2026-12-10, section 13): beacon, lobby over the connection, map transfer on the bulk lane; Online button hidden | M | LAN play without ports 8086/8088 broadcast protocol |
 | 5 | **Direct IP**: join by IP:port screen (RU strings, 4K layout), host shows address | S | Internet game between two homes with one forwarded port |
 | 6 | **Desync reports**: dumps collected from all players, saved with replay, clear message | M | A forced desync produces a diffable report |
 | 7 | **Reconnect** by replay catch-up | L | A killed client rejoins a running 4-player game and stays in sync |
@@ -264,3 +264,33 @@ Run-ahead 7-9 frames is 230-300 ms of input delay at 120-230 ms ping; retail rou
 The test game takes `leave=FRAME` (`net_runner.py --host-leaves FRAME`): the host quits at that frame.
 
 Phase 3 is done. Upstream's lower run-ahead (#233) was not needed: the run-ahead now follows the GNS ping. Next: phase 4, the LAN lobby on GNS.
+
+## 13. Phase 4 design (2026-12-10): the LAN lobby on GNS
+
+**One GNS socket per game, two channels.** `ZH2NetTransport` opens one listen socket (port 8088, `NETWORK_BASE_PORT_NUMBER`) and keeps one GNS connection per remote player, shared by the lobby (channel 1) and the match (channel 0). The channel is in the kind byte of each message; sequence numbers, duplicate filter and host relay are per channel. The socket closes when both channels are closed. So the connection a player opens when joining a game lobby is the one the match uses: no second handshake at the start, and one port for direct IP later.
+
+**Who dials.** A client always dials the host (for the lobby: the game's creator, slot 0; for the match: the packet router); the host never dials. Before the host is known (the match runner without `SetHost`), the higher address dials, as before.
+
+**LANAPI's transport is a hybrid.** Its UDP socket stays on port 8086 for the discovery beacon only: `MSG_LOBBY_ANNOUNCE`, `MSG_GAME_ANNOUNCE`, `MSG_REQUEST_LOCATIONS`, `MSG_REQUEST_LOBBY_LEAVE`, lobby chat (not in a game), and the host's `MSG_REQUEST_GAME_LEAVE` (so the lobby list drops the game at once). Everything addressed to a player goes over GNS channel 1. In a game lobby (`m_currentGame` set), what retail broadcast goes to each human in the game instead (clients through the host); a join request goes to the game's host. Messages of the other types that arrive over UDP are ignored, so nobody on the LAN can fake a start or a slot change with a broadcast. LANAPI keeps identifying players by IP; nothing in the handlers changes.
+
+**Testing on one PC.** GNS can't reach 127.0.0.2 and up on Windows, so tests give each instance a fake LAN address with `-zh2lanip 127.0.0.N`. The lobby and the match identify it by that address, the transport listens on 127.0.0.1:8088+N-1 and dials 127.0.0.N:8088 as 127.0.0.1:8088+N-1. The beacon, which needs no GNS, binds 127.0.0.N:8086 and, with `-zh2lanip`, is sent to 127.0.0.1-8 instead of broadcast. `-zh2lantest` drives the lobby without clicks (host creates a game, the others join and accept, the host starts, everyone plays for a while and checks CRCs); `ZH2_mod\lan_runner.py` starts the instances.
+
+**Also in phase 4:** the Online (GameSpy) button hidden in the multiplayer menu; map transfer already runs on the match connection (GNS, reliable).
+
+**Back to the room after a match** (user, 2026-12-10). Retail went from the score screen to the LAN game list. Now the LAN lobby screen remembers the room of the match it comes from (`zh2LanRoomRemember`, before `TheLAN->reset()`); the host creates a room again (map, money, game speed from its preferences as before, the AI slots copied over) and the others join the room of that host as soon as it shows up, for 2 minutes (`zh2LanRoomUpdate`; Back stops it). Players who drop out go the same way. Accepting stays manual.
+
+**Russian:** retail called the lobby «прихожая» (a hallway) in 6 strings; `engine_strings.py` replaces them with «лобби» (screen title «ЛОББИ ЛОКАЛЬНОЙ СЕТИ»).
+
+**Results (2026-12-10)**, `ZH2_mod\lan_runner.py` (windowed instances, `-zh2lanip`, `-zh2lantest`), every match in sync:
+
+| Test | Lobby (create, join, accept, start) | Result |
+|---|---|---|
+| 2 players, 30 s | host 8 s, client 11 s | pass, "1 peers connected" |
+| 4 players, 45 s | 8-11 s | pass; clients "1 peers connected, 2 via host": the lobby and the match on one connection to the host |
+| 3 players, 2 matches of 20 s | back in the room 2-8 s after OK on the score screen | pass |
+| 4 players, 2 matches of 30 s | back in the room 2-8 s | pass |
+| `net_runner.py` 4 players 2 min (60 ms, 1%), 3 players with the host leaving | - | pass, replays clean (the match transport after the rewrite) |
+
+The Online button is gone from the Multiplayer drop-down (checked on screen, RU): Network and Back, frame one button shorter.
+
+**Left in phase 4:** a client still notices a vanished lobby host only by LANAPI's time-out (160 s); GNS knows at once (connection closed). Lobby test with fake lag/loss. A LAN game between two PCs (the user).

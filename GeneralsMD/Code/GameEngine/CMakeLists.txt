@@ -1144,6 +1144,10 @@ list(APPEND GAMEENGINE_SRC
 list(APPEND GAMEENGINE_SRC
     Include/GameClient/ZH2LanGameSpeed.h
     Source/GameClient/GUI/GUICallbacks/Menus/ZH2LanGameSpeed.cpp
+    Include/GameClient/ZH2LanTest.h
+    Include/GameClient/ZH2MultiplayerMenu.h
+    Source/GameClient/GUI/GUICallbacks/Menus/ZH2MultiplayerMenu.cpp
+    Source/GameClient/GUI/GUICallbacks/Menus/ZH2LanTest.cpp
 )
 
 

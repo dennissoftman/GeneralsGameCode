@@ -35,6 +35,8 @@
 #include "GameClient/MapUtil.h"
 #include "Common/UserPreferences.h"
 #include "GameLogic/GameLogic.h"
+#include "GameNetwork/ZH2LanLobby.h" // ZH2: LAN lobby on GameNetworkingSockets
+#include "GameNetwork/ZH2NetTransport.h" // ZH2
 
 
 static const UnsignedShort lobbyPort = 8086; ///< This is the UDP port used by all LANAPI communication
@@ -84,6 +86,7 @@ LANAPI::LANAPI() : m_transport(nullptr)
 	m_actionTimeout = 5000; // ms
 	m_lastUpdate = 0;
 	m_transport = new Transport;
+	zh2NetTransportUseGnsForLobby(m_transport); // ZH2: the lobby on GameNetworkingSockets, see ZH2LanLobby.h
 	m_isActive = TRUE;
 }
 
@@ -179,6 +182,8 @@ void LANAPI::reset()
 
 void LANAPI::sendMessage(LANMessage *msg, UnsignedInt ip /* = 0 */)
 {
+	if (zh2SendMessage(msg, ip)) // ZH2: to the players over GNS, discovery as a beacon
+		return;
 	if (ip != 0)
 	{
 		m_transport->queueSend(ip, lobbyPort, (unsigned char *)msg, sizeof(LANMessage) /*, 0, 0 */);
@@ -352,6 +357,11 @@ void LANAPI::update()
 			}
 
 			LANMessage *msg = (LANMessage *)(m_transport->m_inBuffer[i].data);
+			if (!zh2AcceptMessage(msg, m_transport->m_inBuffer[i].port)) // ZH2: over the beacon only discovery
+			{
+				m_transport->m_inBuffer[i].length = 0;
+				continue;
+			}
 			//DEBUG_LOG(("LAN message type %s from %ls (%s@%s)", GetMessageTypeString(msg->messageType).str(),
 			//	msg->name, msg->userName, msg->hostName));
 			switch (msg->messageType)
@@ -926,6 +936,7 @@ void LANAPI::RequestGameCreate( UnicodeString gameName, Bool isDirectConnect )
 
 	myGame->setLastHeard(timeGetTime());
 	m_currentGame = myGame;
+	zh2NetLobbySetHost(TRUE, m_localIP); // ZH2: the others connect to us
 
 /// @todo: Need to initialize the players elsewere.
 /*	for (int player = 1; player < MAX_SLOTS; ++player)
@@ -1271,6 +1282,7 @@ void LANAPI::addPlayer( LANPlayer *player )
 Bool LANAPI::SetLocalIP( UnsignedInt localIP )
 {
 	Bool retval = TRUE;
+	localIP = zh2LanLocalIP(localIP); // ZH2: -zh2lanip for tests on one PC
 	m_localIP = localIP;
 
 	m_transport->reset();

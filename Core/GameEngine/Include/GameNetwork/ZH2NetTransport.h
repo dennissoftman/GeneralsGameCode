@@ -1,28 +1,29 @@
 /*
 **	Command & Conquer Generals Zero Hour(tm)
-**	ZH 2.0 fork: the in-game Transport on GameNetworkingSockets (multiplayer plan phase 1).
+**	ZH 2.0 fork: the match and LAN lobby Transports on GameNetworkingSockets (multiplayer plan phases 1-4).
 **
 **	Transport keeps its queues, packet format and statistics; only its socket calls (bind, write,
-**	read) go to GNS for the transport the ConnectionManager makes for a match. The LAN lobby's
-**	transport (broadcasts) and GameSpy's NAT transport stay on plain UDP.
+**	read) go to GNS. One GNS listen socket per game (the game port, 8088) and one connection per remote
+**	game, shared by two channels: the match (the ConnectionManager's transport) and the LAN lobby
+**	(LANAPI's transport). The lobby keeps its UDP socket (port 8086) for the discovery beacon: LANAPI
+**	sends to the game port for GNS and to the lobby port for the beacon. GameSpy's NAT transport stays UDP.
 **
-**	Clients connect only to the host (the packet router); the host connects to every client. A client's
-**	message for another client goes to the host wrapped with the destination address, and the host
-**	forwards it unchanged, so the receiver sees it as coming from its sender (the game only sends acks
-**	and disconnect messages client to client; commands already go through the packet router). So
-**	only the host needs a reachable port, which direct IP needs. When the packet router leaves, the
-**	game names the next one (zh2NetTransportSetHost) and the clients connect to it.
+**	Clients connect only to the host (the lobby game's creator, the match's packet router); the host
+**	connects to nobody and accepts everyone. A client's message for another client goes to the host
+**	wrapped with the destination address, and the host forwards it unchanged, so the receiver sees it
+**	as coming from its sender. So only the host needs a reachable port, which direct IP needs. When the
+**	packet router leaves, the game names the next one (zh2NetTransportSetHost) and the clients dial it.
 **
-**	Every message starts with the sender's game address (the IP and
-**	port its slot has in the game info, 6 bytes), so a peer is known from its first message, with
-**	no handshake. Of two peers the one with the higher address connects, the other accepts, so a
-**	pair never ends up with two connections. Every message gets a sequence number per peer and is
-**	sent twice: reliable (the game resends only after 2 s, so nothing may get lost for good) and
-**	unreliable in a bundle with the last 3 messages to that peer, so a lost packet is made up by the
-**	next one instead of holding the in-order reliable stream for a round trip. The receiver keeps
-**	the first copy of each message (delivery can be out of order, as with UDP). Until a peer is
-**	connected (or, when it connects to us, until its first message), up to 256 messages for it
+**	Every message starts with the sender's game address (the IP and port its slot has in the game
+**	info, 6 bytes), so a peer is known from its first message, with no handshake, then a byte with
+**	the channel and the kind. Every message gets a sequence number per peer and channel. The match
+**	sends each twice: reliable (nothing may get lost for good) and unreliable in a bundle with the last
+**	3 messages to that peer, so a lost packet is made up by the next one instead of holding the
+**	in-order reliable stream for a round trip. The receiver keeps the first copy of each message
+**	(delivery can be out of order, as with UDP). Until a connection is up, up to 256 messages for it
 **	wait in a queue.
+**	Tests on one PC give each instance a LAN address 127.0.0.N (-zh2lanip); GNS can't reach 127.0.0.2
+**	and up on Windows, so that address is reached at 127.0.0.1 with the port + N - 1.
 **	Built without GNS (no ZH2_HAS_GNS) everything falls through to UDP.
 */
 
@@ -46,6 +47,12 @@ extern ZH2NetCounters g_zh2NetCounters;
 
 /// The ConnectionManager's match transport uses GNS (call right after creating it).
 void zh2NetTransportUseGns( Transport *transport );
+/// LANAPI's transport: its messages to the game port go over GNS (the lobby channel), the rest is UDP.
+void zh2NetTransportUseGnsForLobby( Transport *transport );
+/// Who hosts the lobby game we are in or joining: us, or the player at ip (LANAPI, ZH2 hooks).
+void zh2NetLobbySetHost( Bool iAmHost, UnsignedInt ip );
+/// A LANAPI message that came from this port came over GNS (not the beacon).
+Bool zh2NetLobbyOverGns( UnsignedInt fromPort );
 /// True while this transport's messages go over GNS (bound and open).
 Bool zh2NetTransportOnGns( Transport *transport );
 /// The latency (seconds) the packet router bases the run-ahead on: on GNS at least the highest ping plus

@@ -110,6 +110,7 @@
 #include "Common/ZH2Mods.h" // ZH2: mods
 #include "GameClient/ZH2FrameGraph.h" // ZH2: frame-time graph
 #include "GameClient/ZH2CutsceneSkip.h"	// ZH2: Space skips a cutscene
+#include "GameClient/ZH2LanTest.h"	// ZH2: -zh2lantest
 
 
 //-------------------------------------------------------------------------------------------------
@@ -929,6 +930,7 @@ void GameEngine::update()
 		}
 	}
 	zh2NoteFrame( zh2FrameStart, zh2ClientDone, zh2FrameClock() );	// ZH2
+	zh2LanTestUpdate();	// ZH2: -zh2lantest
 }
 
 // Horrible reference, but we really, really need to know if we are windowed.

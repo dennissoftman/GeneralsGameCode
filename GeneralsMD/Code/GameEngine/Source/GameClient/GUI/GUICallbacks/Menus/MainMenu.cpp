@@ -75,6 +75,7 @@
 #include "GameClient/InGameUI.h"
 #include "GameClient/CampaignProgress.h"
 #include "GameClient/ZH2ModsMenu.h" // ZH2: Mods button
+#include "GameClient/ZH2MultiplayerMenu.h" // ZH2: no Online button
 
 
 // PRIVATE DATA ///////////////////////////////////////////////////////////////////////////////////
@@ -520,6 +521,7 @@ void MainMenuInit( WindowLayout *layout, void *userData )
 	buttonChinaLoadGame = TheWindowManager->winGetWindowFromId( parentMainMenu, buttonChinaLoadGameID );
 	campaignHubSetupMainMenu( parentMainMenu );	// ZH2: one Campaigns button
 	zh2ModsSetupMainMenu( parentMainMenu );	// ZH2: Mods button above Credits
+	zh2MultiplayerMenuSetup( parentMainMenu );	// ZH2: no Online (GameSpy) button
 
 	dropDownWindows[DROPDOWN_SINGLE] = TheWindowManager->winGetWindowFromId( parentMainMenu, TheNameKeyGenerator->nameToKey( "MainMenu.wnd:MapBorder" ));
 	dropDownWindows[DROPDOWN_MULTIPLAYER] = TheWindowManager->winGetWindowFromId( parentMainMenu, TheNameKeyGenerator->nameToKey( "MainMenu.wnd:MapBorder1" ) );

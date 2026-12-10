@@ -60,6 +60,7 @@
 #include "GameNetwork/IPEnumeration.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/LANGameInfo.h"
+#include "GameNetwork/ZH2LanLobby.h" // ZH2: back to the room after a match
 
 Bool LANisShuttingDown = false;
 Bool LANbuttonPushed = false;
@@ -411,6 +412,7 @@ void LanLobbyMenuInit( WindowLayout *layout, void *userData )
 	else
 	{
 		TheWritableGlobalData->m_useFpsLimit = useFpsLimit;
+		zh2LanRoomRemember(); // ZH2: back to the room of the match we come from
 		TheLAN->reset();
 	}
 
@@ -610,7 +612,10 @@ void LanLobbyMenuUpdate( WindowLayout * layout, void *userData)
 		shutdownComplete(layout);
 
 	if (TheShell->isAnimFinished() && !LANbuttonPushed && TheLAN)
+	{
 		TheLAN->update();
+		zh2LanRoomUpdate(); // ZH2: back to the room of the match we come from
+	}
 
 	if (LANSocketErrorDetected == TRUE) {
 		LANSocketErrorDetected = FALSE;
@@ -762,6 +767,7 @@ WindowMsgHandledType LanLobbyMenuSystem( GameWindow *window, UnsignedInt msg,
 					//shellmapOn = TRUE;
 					LANbuttonPushed = true;
 					DEBUG_LOG(("Back was hit - popping to main menu"));
+					zh2LanRoomForget(); // ZH2
 					TheShell->pop();
 					delete TheLAN;
 					TheLAN = nullptr;
