@@ -188,6 +188,7 @@ public: // AIPlayer interface, may be overridden by AISkirmishPlayer.  jba.
 
 public:
 	Bool getBaseCenter(Coord3D *pos) const {*pos = m_baseCenter; return m_baseCenterSet;}
+	Real getBaseRadius() const {return m_baseRadius;}
 	/// ZH2: facing for a building placed outside the build list, turned (and mirrored) like this AI's base layout
 	Real zh2LayoutAngle(Real authoredAngle) const;
 	/// Difficulty level for this player.

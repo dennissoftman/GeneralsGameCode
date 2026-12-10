@@ -46,7 +46,8 @@
 #include "GameLogic/Object.h"
 #include "GameLogic/AISkirmishPlayer.h"
 #include "GameLogic/ZH2AI.h"	// ZH2
-#include "GameLogic/ZH2AIPrereqs.h"	// ZH2: prerequisites first
+#include "GameLogic/ZH2AIPrereqs.h"
+#include "GameLogic/ZH2AIDefense.h"	// ZH2: prerequisites first
 #include "GameLogic/SidesList.h"
 #include "GameLogic/AI.h"
 #include "GameLogic/AIPathfind.h"
@@ -621,6 +622,19 @@ Player *AISkirmishPlayer::getAiEnemy()
 /**
 	Build base defense structures on the front or flank of the base.
 */
+// ZH2_BUILD_LOG (tests): what each base defense request did
+static void zh2LogDefense(const Player *player, const AsciiString &name, const char *what, Bool flank, Real angle, const Coord3D *pos)
+{
+	const char *path = getenv("ZH2_BUILD_LOG");
+	if (path == nullptr || *path == 0)
+		return;
+	if (FILE *f = fopen(path, "a")) {
+		fprintf(f, "%u\t%d\tdefense\t%s\t%s\t%s\t%.0f\t%.0f\t%.0f\n", TheGameLogic->getFrame(), player->getPlayerIndex(),
+			flank ? "flank" : "front", what, name.str(), angle * 180 / PI, pos ? pos->x : 0.0f, pos ? pos->y : 0.0f);
+		fclose(f);
+	}
+}
+
 void AISkirmishPlayer::buildAIBaseDefense(Bool flank)
 {
 	const AISideInfo *resInfo = TheAI->getAiData()->m_sideInfo;
@@ -666,6 +680,52 @@ void AISkirmishPlayer::buildAIBaseDefenseStructure(const AsciiString &thingName,
 		DEBUG_CRASH(("Couldn't find base defense structure '%s' for side %s", thingName.str(), m_player->getSide().str()));
 		return;
 	}
+	// ZH2: defenses go where attacks came from and where there are none yet (ZH2AIDefense.h)
+	if (m_baseCenterSet && tTemplate->isKindOf(KINDOF_FS_BASE_DEFENSE) && zh2AIAdaptiveDefense(m_player)) {
+		const Int startIndex = m_player->getMpStartIndex()+1;
+		AsciiString label;
+		label.format("%s%d", SKIRMISH_CENTER, startIndex);
+		Coord3D front = m_baseCenter;
+		Waypoint *way = TheTerrainLogic->getClosestWaypointOnPath(&front, label);
+		if (way) {
+			front = *way->getLocation();
+		} else {
+			Region2D bounds;
+			getPlayerStructureBounds(&bounds, getMyEnemyPlayerIndex());
+			front.x = bounds.lo.x + bounds.width()/2;
+			front.y = bounds.lo.y + bounds.height()/2;
+		}
+		Coord3D flanks[2];
+		Int flankCount = 0;
+		const char *flankPaths[2] = { SKIRMISH_FLANK, SKIRMISH_BACKDOOR };
+		for (Int i = 0; i < 2; ++i) {
+			label.format("%s%d", flankPaths[i], startIndex);
+			Coord3D p = m_baseCenter;
+			Waypoint *fw = TheTerrainLogic->getClosestWaypointOnPath(&p, label);
+			if (fw)
+				flanks[flankCount++] = *fw->getLocation();
+		}
+		if (flankCount == 0) {	// no flank paths on the map: the sides
+			const Real dir = WWMath::Atan2(front.y - m_baseCenter.y, front.x - m_baseCenter.x);
+			for (Int i = 0; i < 2; ++i) {
+				const Real a = dir + (i ? -PI/2 : PI/2);
+				flanks[i] = m_baseCenter;
+				flanks[i].x += 100 * WWMath::Cos(a);
+				flanks[i].y += 100 * WWMath::Sin(a);
+			}
+			flankCount = 2;
+		}
+		const Real ring = m_baseRadius + TheAI->getAiData()->m_skirmishBaseDefenseExtraDistance;
+		Coord3D pos;
+		Real angle;
+		if (zh2PlaceAIDefense(this, m_player, tTemplate, flank, &front, flanks, flankCount, ring, &pos, &angle)) {
+			m_player->addToPriorityBuildList(thingName, &pos, angle);
+			zh2LogDefense(m_player, thingName, "placed (adaptive)", flank, angle, &pos);
+		} else {
+			zh2LogDefense(m_player, thingName, "no spot (adaptive)", flank, 0, nullptr);
+		}
+		return;
+	}
 	do {
 		AsciiString pathLabel;
 		if (flank) {
@@ -683,7 +743,10 @@ void AISkirmishPlayer::buildAIBaseDefenseStructure(const AsciiString &thingName,
 		if (way) {
 			goalPos = *way->getLocation();
 		} else {
-			if (flank) return;
+			if (flank) {
+				zh2LogDefense(m_player, thingName, "no flank path", flank, 0, nullptr);
+				return;
+			}
 			Region2D bounds;
 			getPlayerStructureBounds(&bounds, getMyEnemyPlayerIndex());
 			goalPos.x = bounds.lo.x + bounds.width()/2;
@@ -735,7 +798,10 @@ void AISkirmishPlayer::buildAIBaseDefenseStructure(const AsciiString &thingName,
 			}
 		}
 
-		if (angle > PI/3) break;
+		if (angle > PI/3) {
+			zh2LogDefense(m_player, thingName, "arc full", flank, angle, nullptr);
+			break;
+		}
 		Real s = WWMath::Sin(angle);
 		Real c = WWMath::Cos(angle);
 
@@ -763,6 +829,7 @@ void AISkirmishPlayer::buildAIBaseDefenseStructure(const AsciiString &thingName,
 		} else {
 			m_curFrontBaseDefense++;
 		}
+		zh2LogDefense(m_player, thingName, canBuild ? (way ? "placed (path)" : "placed (toward enemy)") : "spot blocked", flank, angle, &buildPos);
 		if (canBuild) {
 			m_player->addToPriorityBuildList(thingName, &buildPos, placeAngle);
 			break;
@@ -1018,6 +1085,7 @@ void AISkirmishPlayer::doTeamBuilding()
 void AISkirmishPlayer::update()
 {
 	AIPlayer::update();
+	zh2UpdateAIDefenseThreat(this, m_player);	// ZH2: where the base gets hit from
 }
 
 //----------------------------------------------------------------------------------------------------------
