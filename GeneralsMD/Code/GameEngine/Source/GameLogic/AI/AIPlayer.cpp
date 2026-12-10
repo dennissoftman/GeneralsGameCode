@@ -103,6 +103,9 @@ m_curWarehouseID(INVALID_ID)
 	m_repairDozerOrigin.zero();
 	m_baseCenter.zero();
 	m_baseCenterSet = false;
+	m_zh2LayoutSet = false;
+	m_zh2LayoutMirror = false;
+	m_zh2LayoutTurn = 0;
 	m_difficulty = TheScriptEngine->getGlobalDifficulty();
 	m_teamSeconds = TheAI->getAiData()->m_teamSeconds;
 }
@@ -1943,7 +1946,7 @@ void AIPlayer::buildBySupplies(Int minimumCash, const AsciiString& thingName)
 		}
 		location.x -= offset.x*radius;
 		location.y -= offset.y*radius;
-		Real angle = tTemplate->getPlacementViewAngle();
+		Real angle = zh2LayoutAngle(tTemplate->getPlacementViewAngle());
 
  		// validate the the position to build at is valid
 		Bool valid=false;
@@ -2072,7 +2075,7 @@ Bool AIPlayer::calcClosestConstructionZoneLocation( const ThingTemplate *constru
 	offset.y = location->y - m_baseCenter.y;
 	offset.normalize();
 
-	Real angle = constructTemplate->getPlacementViewAngle();
+	Real angle = zh2LayoutAngle(constructTemplate->getPlacementViewAngle());
 
  	// validate the the position to build at is valid
 	Bool valid=false;
@@ -2184,7 +2187,7 @@ void AIPlayer::buildSpecificBuildingNearestTeam( const AsciiString &thingName, c
 	offset.y = location->y - m_baseCenter.y;
 	offset.normalize();
 
-	Real angle = tTemplate->getPlacementViewAngle();
+	Real angle = zh2LayoutAngle(tTemplate->getPlacementViewAngle());
 
  	// validate the the position to build at is valid
 	Bool valid=false;
@@ -3400,13 +3403,14 @@ void AIPlayer::crc( Xfer *xfer )
 	* 2: added m_teamSeconds delay.
 	* 3: Added m_curWarehouseID.
 	* 1: Reset back to 1 with major save file changes.
+	* 2: ZH2 base layout turn and mirror.
 */
 // ------------------------------------------------------------------------------------------------
 void AIPlayer::xfer( Xfer *xfer )
 {
 
 	// version
-	XferVersion currentVersion = 1;
+	XferVersion currentVersion = 2;
 	XferVersion version = currentVersion;
 	xfer->xferVersion( &version, currentVersion );
 
@@ -3567,6 +3571,28 @@ void AIPlayer::xfer( Xfer *xfer )
 	xfer->xferBool( &m_dozerIsRepairing );
 	xfer->xferInt( &m_bridgeTimer );
 
+	if (version >= 2)
+	{
+		xfer->xferBool( &m_zh2LayoutSet );
+		xfer->xferBool( &m_zh2LayoutMirror );
+		xfer->xferReal( &m_zh2LayoutTurn );
+	}
+
+}
+
+// ------------------------------------------------------------------------------------------------
+/** ZH2: the facing a building gets when placed outside the build list. Skirmish build lists hold
+	world angles for retail's fixed 3/4 PI turn of the layout; this applies the turn (and mirror)
+	AISkirmishPlayer::adjustBuildList chose instead, so the whole base faces the same way. */
+// ------------------------------------------------------------------------------------------------
+Real AIPlayer::zh2LayoutAngle(Real authoredAngle) const
+{
+	if (!m_zh2LayoutSet)
+		return authoredAngle;
+	Real local = authoredAngle - 3*PI/4;	// in the layout's own frame
+	if (m_zh2LayoutMirror)
+		local = PI - local;
+	return normalizeAngle(local + m_zh2LayoutTurn);
 }
 
 // ------------------------------------------------------------------------------------------------
