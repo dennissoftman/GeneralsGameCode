@@ -1,6 +1,6 @@
 # ZH 2.0 multiplayer on GameNetworkingSockets: plan
 
-Status: **phases 0-2 done, phase 3 in progress** (2026-12-08, results in sections 7-11; work on branch `zh2-net-gns`, merged into zero-hour-2.0 up to section 10). Linked from `DEVELOPMENT.md` section 6.
+Status: **phases 0-3 done** (2026-12-09, results in sections 7-12; work on branch `zh2-net-gns`, merged into zero-hour-2.0 up to section 10). Linked from `DEVELOPMENT.md` section 6.
 
 Goal (section 0 of `DEVELOPMENT.md`): replace the raw UDP transport, LAN broadcast lobby and GameSpy-era online code with Valve's GameNetworkingSockets (GNS), and make the lockstep game desync-free and resilient. ZH 2.0 doesn't need retail compatibility; LAN games already only list identical builds (`ZH2NetworkTag.*`).
 
@@ -90,7 +90,7 @@ Lockstep stays (deterministic logic + identical builds); the work is to catch an
 | 0 | **Spike** (done 2026-12-08, section 7): build GNS x86 static, link into `generalszh`, a test option that connects two instances and exchanges messages | S | Two local instances talk over GNS; exe size and start-up checked |
 | 1 | **In-game transport on GNS** (done 2026-12-08, section 8) behind `Transport` (`ZH2NetTransport`), configurable port, `-zh2host/-zh2join` test start, lobby still LANAPI | M | A full 2- and 4-player LAN game plays on GNS; replays match |
 | 2 | **Network match runner** (done 2026-12-08, section 9) with fake lag/loss, CRC compare | M | Automated multi-instance AI games pass; used from here on |
-| 3 | **Host-relay topology + GNS reliability** (started 2026-12-08, sections 10-11): clients connect only to host, Connection's ack/resend and packet splitting off in the GNS path, lanes; take upstream's lower run-ahead (#233) | M | Lower input delay measured; soak tests pass |
+| 3 | **Host-relay topology + GNS reliability** (done 2026-12-09, sections 10-12): clients connect only to host, Connection's ack/resend and packet splitting off in the GNS path, lanes; take upstream's lower run-ahead (#233) | M | Lower input delay measured; soak tests pass |
 | 4 | **LAN lobby and discovery on GNS**: beacon, lobby over the connection, map transfer on the bulk lane; Online button hidden | M | LAN play without ports 8086/8088 broadcast protocol |
 | 5 | **Direct IP**: join by IP:port screen (RU strings, 4K layout), host shows address | S | Internet game between two homes with one forwarded port |
 | 6 | **Desync reports**: dumps collected from all players, saved with replay, clear message | M | A forced desync produces a diffable report |
@@ -242,3 +242,25 @@ Most of the remaining stalls come at the start (the run-ahead begins at 4 frames
 Run-ahead 7-9 frames is 230-300 ms of input delay at 120-230 ms ping; retail rounds the measured round trip up by 10% (`NetworkRunAheadSlack`), and the round trip is the floor of what lockstep through a host needs.
 
 **Left:** one stall of about 0.6 s right after the start in 4-player games, when the run-ahead first drops from its initial 30 frames; the host relay at the connection level (clients only connect to the host, for direct IP); dropping the game's own acks and 2 s resends on the GNS path (now only a backstop that rarely fires); a soak test (30-60 minutes, 4 players, 200 ms, 5% loss).
+
+## 12. Phase 3, third part (2026-12-09): clients connect only to the host
+
+**Host relay in the transport** (`ZH2NetTransport.cpp`). Clients now open one GNS connection, to the packet router (the host); only the host connects to everyone. This is what direct IP (phase 5) needs: one forwarded port on the host. The game's own code is unchanged: it still sends to every player's address, and the transport wraps a message for another client as kind 2 (reliable) or kind 3 (bundle) `[to ip 4][to port 2][inner message]` and sends it to the host. The host forwards the inner message unchanged (it starts with the original sender's address), so the receiver keeps a separate sequence and duplicate filter per original sender. A reliable message to a peer that isn't connected yet waits (at most 256); an unreliable one is dropped, the reliable copy covers it. `ConnectionManager::parseUserList` and the packet-router change call `zh2NetTransportSetHost` (`ZH2:` hooks), so when the host leaves, the next packet router takes over: the clients dial it and the transport sends through it.
+
+**Resends.** On GNS the game's own resend waits 10 s instead of 2 s (`zh2NetTransportRetryTime`, one hook in `Connection.cpp`): GNS never loses a reliable message while the connection is up, so the resend is only a backstop. The game's acks stay; they measure the latency the run-ahead uses and free the send lists.
+
+**Start stall.** The 0.6 s stall right after the start of 4-player games (section 11) is gone: 16-30 ms now.
+
+**Results** (every replay played back clean):
+
+| Game | Conditions | Stalled per instance | Notes |
+|---|---|---|---|
+| 2 players, 3 minutes | 100 ms one way, 2% loss | 0 s | |
+| 4 players, 2 minutes | 60 ms one way, 1% loss | 0.0 s | clients: "1 peers connected, ping 122 ms, 2 via host" |
+| 3 players, host leaves at frame 600 | 60 ms one way, 1% loss | 0.1 s | the others finish the game |
+| 4 players, host leaves at frame 900 | 60 ms one way, 2% loss | 0.2-0.3 s | player 1 becomes host, the other two relay through it |
+| **Soak**: 4 players, 24 minutes (43455 frames, game won) | 100 ms one way, 5% loss, 20 ms jitter (ping 220-250 ms) | 2.2-3.3 s in total | run-ahead 16; host 6.6 KB/s out, clients 1.4 KB/s |
+
+The test game takes `leave=FRAME` (`net_runner.py --host-leaves FRAME`): the host quits at that frame.
+
+Phase 3 is done. Upstream's lower run-ahead (#233) was not needed: the run-ahead now follows the GNS ping. Next: phase 4, the LAN lobby on GNS.

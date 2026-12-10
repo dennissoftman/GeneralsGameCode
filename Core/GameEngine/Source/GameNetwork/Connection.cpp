@@ -261,7 +261,7 @@ UnsignedInt Connection::doSend() {
 
 			time_t timeLastSent = msg->getTimeLastSent();
 
-			if (((curtime - timeLastSent) > m_retryTime) || (timeLastSent == -1)) {
+			if (((curtime - timeLastSent) > zh2NetTransportRetryTime(m_transport, m_retryTime)) || (timeLastSent == -1)) {	// ZH2: 10 s on GNS
 				notDone = packet.addCommand(msg);
 				if (notDone) {
 					// the msg command was added to the packet.

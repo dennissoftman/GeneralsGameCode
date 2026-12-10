@@ -55,6 +55,7 @@ namespace
 		Int jitterMs = 0;
 		Int speed = 0;	///< logic frames per second, 0 = normal (LAN lobby game speed)
 		UnsignedInt desyncFrame = 0;
+		UnsignedInt leaveFrame = 0;	///< the host (player 0) quits at this frame; the others go on with the next packet router
 		AsciiString trace;
 	};
 
@@ -117,6 +118,7 @@ namespace
 			else if (key.compareNoCase( "speed" ) == 0) spec.speed = atoi( value.str() );
 			else if (key.compareNoCase( "trace" ) == 0) spec.trace = value;
 			else if (key.compareNoCase( "desync" ) == 0) spec.desyncFrame = (UnsignedInt)atoi( value.str() );
+			else if (key.compareNoCase( "leave" ) == 0) spec.leaveFrame = (UnsignedInt)atoi( value.str() );
 			else if (key.compareNoCase( "ai" ) == 0)
 			{
 				AsciiString list = value;
@@ -414,6 +416,14 @@ Int zh2RunNetGame()
 			result = "win";
 			break;
 		}
+		if (spec.leaveFrame != 0 && spec.me == 0 && TheGameLogic->getFrame() >= spec.leaveFrame)
+		{
+			// leave= : the host quits as from the quit menu; the others must carry on without it
+			transportStatus = zh2NetTransportStatus();
+			TheNetwork->quitGame();
+			result = "left";
+			break;
+		}
 		if (TheGameLogic->getFrame() >= limit)
 		{
 			result = "done";
@@ -429,7 +439,7 @@ Int zh2RunNetGame()
 
 	// keep sending for a while: a player still a frame or two behind needs our last frame data, or it
 	// stalls once we close the connections
-	if (strcmp( result, "done" ) == 0 || strcmp( result, "win" ) == 0)
+	if (strcmp( result, "done" ) == 0 || strcmp( result, "win" ) == 0 || strcmp( result, "left" ) == 0)
 	{
 		const DWORD flushEnd = GetTickCount() + 3000;
 		while (GetTickCount() < flushEnd)

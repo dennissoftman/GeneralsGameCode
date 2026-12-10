@@ -6,7 +6,14 @@
 **	read) go to GNS for the transport the ConnectionManager makes for a match. The LAN lobby's
 **	transport (broadcasts) and GameSpy's NAT transport stay on plain UDP.
 **
-**	One GNS connection per peer. Every message starts with the sender's game address (the IP and
+**	Clients connect only to the host (the packet router); the host connects to every client. A client's
+**	message for another client goes to the host wrapped with the destination address, and the host
+**	forwards it unchanged, so the receiver sees it as coming from its sender (the game only sends acks
+**	and disconnect messages client to client; commands already go through the packet router). So
+**	only the host needs a reachable port, which direct IP needs. When the packet router leaves, the
+**	game names the next one (zh2NetTransportSetHost) and the clients connect to it.
+**
+**	Every message starts with the sender's game address (the IP and
 **	port its slot has in the game info, 6 bytes), so a peer is known from its first message, with
 **	no handshake. Of two peers the one with the higher address connects, the other accepts, so a
 **	pair never ends up with two connections. Every message gets a sequence number per peer and is
@@ -33,6 +40,7 @@ struct ZH2NetCounters
 	UnsignedInt sendFailed = 0;		///< messages GNS refused, or dropped while a peer wasn't connected yet
 	UnsignedInt recovered = 0;		///< messages that first came as an older entry of a bundle (their own packet was lost or late)
 	UnsignedInt duplicates = 0;		///< copies dropped because the message was delivered already
+	UnsignedInt forwarded = 0;		///< messages the host passed on from one client to another
 };
 extern ZH2NetCounters g_zh2NetCounters;
 
@@ -43,6 +51,12 @@ Bool zh2NetTransportOnGns( Transport *transport );
 /// The latency (seconds) the packet router bases the run-ahead on: on GNS at least the highest ping plus
 /// one frame, so the run-ahead is right from the start (before the players have reported a latency).
 Real zh2NetTransportRunAheadLatency( Transport *transport, Real measured, Int fps );
+/// Who the host (packet router) is: this player, or the one at ip:port. Clients send everything for
+/// the other clients through it. Called when the game starts and when the packet router changes.
+void zh2NetTransportSetHost( Bool iAmHost, UnsignedInt ip, UnsignedShort port );
+/// How long Connection waits for an ack before sending a command again: 2 s on UDP; on GNS, which
+/// delivers everything, only a backstop for a full send queue (10 s), so a lag spike sends no copies.
+Int zh2NetTransportRetryTime( Transport *transport, Int udpRetryTime );
 /// The transport is being destroyed.
 void zh2NetTransportForget( Transport *transport );
 /// Instead of udp.Bind; returns 0 on success like UDP::Bind.

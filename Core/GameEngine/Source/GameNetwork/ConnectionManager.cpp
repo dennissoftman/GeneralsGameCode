@@ -1897,6 +1897,11 @@ PlayerLeaveCode ConnectionManager::disconnectPlayer(Int slot) {
 		++index;
 		m_packetRouterSlot = m_packetRouterFallback[index];
 		DEBUG_LOG(("Packet router left.  New packet router is slot %d", m_packetRouterSlot));
+		// ZH2: clients connect only to the packet router; the GNS transport sends the rest through it
+		if (m_packetRouterSlot == m_localSlot)
+			zh2NetTransportSetHost( TRUE, 0, 0 );
+		else if (m_packetRouterSlot >= 0 && m_packetRouterSlot < MAX_SLOTS && m_connections[m_packetRouterSlot] != nullptr)
+			zh2NetTransportSetHost( FALSE, m_connections[m_packetRouterSlot]->getUser()->GetIPAddr(), m_connections[m_packetRouterSlot]->getUser()->GetPort() );
 		retval = PLAYERLEAVECODE_PACKETROUTER;
 	}
 	if (m_localSlot == slot) {
@@ -2067,6 +2072,11 @@ void ConnectionManager::parseUserList(const GameInfo *game)
 
 		}
 	}
+	// ZH2: clients connect only to the packet router; the GNS transport sends the rest through it
+	if (m_packetRouterSlot == m_localSlot)
+		zh2NetTransportSetHost( TRUE, 0, 0 );
+	else if (m_packetRouterSlot >= 0 && m_packetRouterSlot < MAX_SLOTS && m_connections[m_packetRouterSlot] != nullptr)
+		zh2NetTransportSetHost( FALSE, m_connections[m_packetRouterSlot]->getUser()->GetIPAddr(), m_connections[m_packetRouterSlot]->getUser()->GetPort() );
 #ifdef MEMORYPOOL_DEBUG
 	TheMemoryPoolFactory->debugSetInitFillerIndex(m_localSlot);
 #endif
