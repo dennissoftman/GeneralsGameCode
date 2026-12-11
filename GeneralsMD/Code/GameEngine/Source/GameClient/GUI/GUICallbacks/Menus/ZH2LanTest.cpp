@@ -36,6 +36,8 @@ namespace
 		Int timeout = 120;
 		Int rounds = 1;			///< matches in a row: after each, back to the room by itself (ZH2LanLobby.h)
 		Int round = 1;
+		Bool direct = FALSE;	///< direct=1: the host makes a direct IP game
+		AsciiString connect;	///< connect=a.b.c.d[:port]: join by IP (as typed on the direct IP screen)
 
 		Step step = STEP_START;
 		DWORD start = 0;
@@ -69,6 +71,8 @@ namespace
 			else if (key.compareNoCase( "result" ) == 0) s_test.result = value;
 			else if (key.compareNoCase( "timeout" ) == 0) s_test.timeout = atoi( value.str() );
 			else if (key.compareNoCase( "rounds" ) == 0) s_test.rounds = atoi( value.str() );
+			else if (key.compareNoCase( "direct" ) == 0) s_test.direct = atoi( value.str() ) != 0;
+			else if (key.compareNoCase( "connect" ) == 0) s_test.connect = value;
 		}
 		if (s_test.name.isEmpty())
 			s_test.name = s_test.host ? L"Host" : L"Join";
@@ -185,8 +189,20 @@ void zh2LanTestUpdate()
 		if (s_test.round > 1)
 			break;	// back to the room by itself
 		TheLAN->RequestSetName( s_test.name );
-		if (s_test.host)
+		if (s_test.host && s_test.direct)
+		{
+			UnicodeString name;	// as the direct IP screen does it
+			name.format( L"%d.%d.%d.%d", PRINTF_IP_AS_4_INTS(TheLAN->GetLocalIP()) );
+			TheLAN->RequestGameCreate( name, TRUE );
+		}
+		else if (s_test.host)
 			TheLAN->RequestGameCreate( L"", FALSE );
+		else if (s_test.connect.isNotEmpty())
+		{
+			UnsignedShort port;
+			if (const UnsignedInt ip = zh2DirectConnectParse( s_test.connect, &port ))
+				TheLAN->zh2RejoinDirectConnect( ip );	// RequestGameJoinDirectConnect without its "busy" boxes
+		}
 		else if (LANGameInfo *game = TheLAN->LookupGameByListOffset( 0 ))
 		{
 			if (!game->isGameInProgress())

@@ -26,6 +26,7 @@ namespace
 	{
 		Bool active = FALSE;
 		Bool wasHost = FALSE;
+		Bool direct = FALSE;	///< a direct IP game: no beacon, ask the host
 		UnsignedInt hostIP = 0;
 		Bool ai[MAX_SLOTS] = {};
 		LANGameSlot slots[MAX_SLOTS];
@@ -48,7 +49,11 @@ Int parseZH2LanIP( char *args[], int num )
 	if (num > 1)
 	{
 		UnsignedInt a, b, c, d;
-		s_lanIP = sscanf( args[1], "%u.%u.%u.%u", &a, &b, &c, &d ) == 4 ? (a << 24) | (b << 16) | (c << 8) | d : 0;
+		UnsignedInt listenPort = 0;
+		const Int fields = sscanf( args[1], "%u.%u.%u.%u@%u", &a, &b, &c, &d, &listenPort );
+		s_lanIP = fields >= 4 ? (a << 24) | (b << 16) | (c << 8) | d : 0;
+		if (fields == 5)
+			zh2NetTransportSetListenPort( (UnsignedShort)listenPort );	// two players with one address (tests)
 		rts::ClientInstance::setMultiInstance( TRUE );	// several players on one PC
 		rts::ClientInstance::skipPrimaryInstance();
 		return 2;
@@ -129,7 +134,24 @@ Bool LANAPI::zh2SendMessage( LANMessage *msg, UnsignedInt ip )
 
 Bool LANAPI::zh2AcceptMessage( const LANMessage *msg, UnsignedInt fromPort )
 {
-	if (!zh2NetTransportOnGns( m_transport ) || zh2NetLobbyOverGns( fromPort ))
+	if (!zh2NetTransportOnGns( m_transport ))
+		return TRUE;
+	// direct IP: the host we dialed (say at its public address) plays under its LAN address, and the host
+	// may have handed us another address when ours was taken by another player
+	if (m_directConnectRemoteIP != 0)
+		m_directConnectRemoteIP = zh2NetLobbyCanonicalIP( m_directConnectRemoteIP );
+	const UnsignedInt identity = zh2NetLobbyIdentity();
+	if (identity != 0 && identity != m_localIP && (m_currentGame == nullptr || !m_currentGame->isGameInProgress()))
+	{
+		DEBUG_LOG(("ZH2LanLobby: we play as %d.%d.%d.%d", PRINTF_IP_AS_4_INTS(identity)));
+		for (Int i = 0; m_currentGame != nullptr && i < MAX_SLOTS; ++i)
+			if (m_currentGame->getSlot( i )->getIP() == m_localIP)
+				m_currentGame->getSlot( i )->setIP( identity );
+		m_localIP = identity;
+	}
+	if (msg->messageType == LANMessage::MSG_GAME_ANNOUNCE && msg->GameInfo.inProgress && s_room.active && s_room.direct)
+		return FALSE;	// asking a direct IP host for its room while its match still runs: wait, don't try to join
+	if (zh2NetLobbyOverGns( fromPort ))
 		return TRUE;
 	// from the beacon: discovery, and in the game list its chat and games going away
 	const UnsignedInt type = msg->messageType;
@@ -149,6 +171,7 @@ void zh2LanRoomRemember()
 	s_room.active = TRUE;
 	s_room.hostIP = game->getIP( 0 );
 	s_room.wasHost = s_room.hostIP == TheLAN->GetLocalIP();
+	s_room.direct = game->getIsDirectConnect();
 	for (Int i = 0; i < MAX_SLOTS; ++i)
 	{
 		LANGameSlot *slot = game->getLANSlot( i );
@@ -181,7 +204,10 @@ void zh2LanRoomUpdate()
 	if (s_room.wasHost)
 	{
 		s_room.active = FALSE;
-		TheLAN->RequestGameCreate( L"", FALSE );
+		UnicodeString name;
+		if (s_room.direct)
+			name.format( L"%d.%d.%d.%d", PRINTF_IP_AS_4_INTS(TheLAN->GetLocalIP()) );	// as the direct IP screen names it
+		TheLAN->RequestGameCreate( name, s_room.direct );
 		if (LANGameInfo *game = TheLAN->GetMyGame())
 		{
 			// the game options screen takes the map, money and speed from the preferences; the AIs from here
@@ -190,9 +216,62 @@ void zh2LanRoomUpdate()
 					game->setSlot( i, s_room.slots[i] );
 		}
 	}
+	else if (s_room.direct)
+		TheLAN->zh2RejoinDirectConnect( s_room.hostIP );
 	else if (LANGameInfo *game = TheLAN->LookupGameByHost( s_room.hostIP ))
 	{
 		if (!game->isGameInProgress())
 			TheLAN->RequestGameJoin( game );
 	}
+}
+
+void LANAPI::zh2RejoinDirectConnect( UnsignedInt ipaddress )
+{
+	// RequestGameJoinDirectConnect without its pending action: no "busy" or time-out boxes while the host
+	// isn't back yet. The host's game announcement then joins (handleGameAnnounce).
+	if (m_pendingAction != ACT_NONE || m_currentGame != nullptr)
+		return;
+	m_directConnectRemoteIP = ipaddress;
+	LANMessage msg;
+	msg.messageType = LANMessage::MSG_REQUEST_GAME_INFO;
+	fillInLANMessage( &msg );
+	msg.PlayerInfo.ip = GetLocalIP();
+	wcslcpy( msg.PlayerInfo.playerName, m_name.str(), ARRAY_SIZE(msg.PlayerInfo.playerName) );
+	sendMessage( &msg, ipaddress );
+}
+
+UnsignedInt zh2DirectConnectParse( const AsciiString &entry, UnsignedShort *port )
+{
+	UnsignedInt a, b, c, d, p = NETWORK_BASE_PORT_NUMBER;
+	char rest[2] = {};
+	*port = NETWORK_BASE_PORT_NUMBER;
+	const Int fields = sscanf( entry.str(), " %u.%u.%u.%u:%u%1c", &a, &b, &c, &d, &p, rest );
+	if (fields < 4 || a > 255 || b > 255 || c > 255 || d > 255)
+		return 0;
+	// a.b.c.d:port, a.b.c.d:port:name; a.b.c.d:name has no port (sscanf stops at the name)
+	const Bool portGiven = fields >= 5 && (fields == 5 || rest[0] == ':') && p != 0 && p <= 65535;
+	if (portGiven)
+		*port = (UnsignedShort)p;
+	const UnsignedInt ip = (a << 24) | (b << 16) | (c << 8) | d;
+	zh2NetLobbyRoute( ip, portGiven ? *port : 0 );	// a port typed: dial exactly that
+	return ip;
+}
+
+AsciiString zh2DirectConnectAddress( UnsignedInt ip )
+{
+	UnsignedShort port;
+	const UnsignedInt dialed = zh2NetLobbyDialedIP( ip, &port );
+	AsciiString s;
+	if (port != NETWORK_BASE_PORT_NUMBER)
+		s.format( "%d.%d.%d.%d:%d", PRINTF_IP_AS_4_INTS(dialed), (Int)port );
+	else
+		s.format( "%d.%d.%d.%d", PRINTF_IP_AS_4_INTS(dialed) );
+	return s;
+}
+
+UnicodeString zh2DirectConnectHostText( UnsignedInt localIP )
+{
+	UnicodeString s;
+	s.format( L"%d.%d.%d.%d:%d", PRINTF_IP_AS_4_INTS(localIP), (Int)NETWORK_BASE_PORT_NUMBER );
+	return s;
 }

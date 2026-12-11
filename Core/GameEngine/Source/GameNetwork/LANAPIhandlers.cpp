@@ -38,6 +38,7 @@
 #include "Common/UserPreferences.h"
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/LANAPICallbacks.h"
+#include "GameNetwork/ZH2LanLobby.h"
 #include "GameClient/MapUtil.h"
 
 void LANAPI::handleRequestLocations( LANMessage *msg, UnsignedInt senderIP )
@@ -466,7 +467,7 @@ void LANAPI::handleJoinAccept( LANMessage *msg, UnsignedInt senderIP )
 
 				LANPreferences prefs;
 				AsciiString entry;
-				entry.format("%d.%d.%d.%d:%s", PRINTF_IP_AS_4_INTS(senderIP), UnicodeStringToQuotedPrintable(m_currentGame->getSlot(0)->getName()).str());
+				entry.format("%s:%s", zh2DirectConnectAddress(senderIP).str(), UnicodeStringToQuotedPrintable(m_currentGame->getSlot(0)->getName()).str()); // ZH2: the address the player typed (public IP, port)
 				prefs["RemoteIP0"] = entry;
 				prefs.write();
 

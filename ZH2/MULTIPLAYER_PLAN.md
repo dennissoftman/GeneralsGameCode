@@ -1,6 +1,6 @@
 # ZH 2.0 multiplayer on GameNetworkingSockets: plan
 
-Status: **phases 0-3 done, phase 4 in progress** (2026-12-10, results in sections 7-12, phase 4 design in section 13; work on branch `zh2-net-gns`, merged into zero-hour-2.0 up to section 10). Linked from `DEVELOPMENT.md` section 6.
+Status: **phases 0-4 done, phase 5 in progress** (2026-12-11, results in sections 7-14; work on branch `zh2-net-gns`, merged into zero-hour-2.0 up to section 13). Linked from `DEVELOPMENT.md` section 6.
 
 Goal (section 0 of `DEVELOPMENT.md`): replace the raw UDP transport, LAN broadcast lobby and GameSpy-era online code with Valve's GameNetworkingSockets (GNS), and make the lockstep game desync-free and resilient. ZH 2.0 doesn't need retail compatibility; LAN games already only list identical builds (`ZH2NetworkTag.*`).
 
@@ -91,8 +91,8 @@ Lockstep stays (deterministic logic + identical builds); the work is to catch an
 | 1 | **In-game transport on GNS** (done 2026-12-08, section 8) behind `Transport` (`ZH2NetTransport`), configurable port, `-zh2host/-zh2join` test start, lobby still LANAPI | M | A full 2- and 4-player LAN game plays on GNS; replays match |
 | 2 | **Network match runner** (done 2026-12-08, section 9) with fake lag/loss, CRC compare | M | Automated multi-instance AI games pass; used from here on |
 | 3 | **Host-relay topology + GNS reliability** (done 2026-12-09, sections 10-12): clients connect only to host, Connection's ack/resend and packet splitting off in the GNS path, lanes; take upstream's lower run-ahead (#233) | M | Lower input delay measured; soak tests pass |
-| 4 | **LAN lobby and discovery on GNS** (started 2026-12-10, section 13): beacon, lobby over the connection, map transfer on the bulk lane; Online button hidden | M | LAN play without ports 8086/8088 broadcast protocol |
-| 5 | **Direct IP**: join by IP:port screen (RU strings, 4K layout), host shows address | S | Internet game between two homes with one forwarded port |
+| 4 | **LAN lobby and discovery on GNS** (done 2026-12-10, section 13): beacon, lobby over the connection, map transfer on the bulk lane; Online button hidden | M | LAN play without ports 8086/8088 broadcast protocol |
+| 5 | **Direct IP** (started 2026-12-11, section 14): join by IP:port screen (RU strings, 4K layout), host shows address | S | Internet game between two homes with one forwarded port |
 | 6 | **Desync reports**: dumps collected from all players, saved with replay, clear message | M | A forced desync produces a diffable report |
 | 7 | **Reconnect** by replay catch-up | L | A killed client rejoins a running 4-player game and stays in sync |
 | 8 | **Lobby/signalling server + ICE/TURN** (VPS, coturn) | L | Play without opening ports; needs the user to run a server |
@@ -294,3 +294,24 @@ Phase 3 is done. Upstream's lower run-ahead (#233) was not needed: the run-ahead
 The Online button is gone from the Multiplayer drop-down (checked on screen, RU): Network and Back, frame one button shorter.
 
 **Left in phase 4:** a client still notices a vanished lobby host only by LANAPI's time-out (160 s); GNS knows at once (connection closed). Lobby test with fake lag/loss. A LAN game between two PCs (the user).
+
+## 14. Phase 5 (2026-12-11): direct IP
+
+**How to play over the internet.** The host forwards UDP port 8088 on its router to its PC and gives its public IP to the others. They type it on the Direct Connect screen (Network, then «ПРЯМОЕ СОЕД.»), with `:port` if the host forwarded another outside port, and press Join. Nobody else forwards anything: clients only dial the host (section 12). The screen shows this PC's address with the port (`26.208.139.220:8088`). The game can't learn the router's public address without a server (phase 8), so the host still has to look it up.
+
+**Hello on every connection** (`ZH2NetTransport.cpp`). Retail named every player by the address the lobby saw, and a typed public address isn't the address the host plays under (its LAN address, in the game options it sends). Now each side's first message on a new connection is a hello (kind 4) with the address it plays under. When the address a client dialed answers as someone else, that address stands for the dialed one from then on (an alias: sending to the host's LAN address goes to the typed public address), and `LANAPI` swaps its direct connect address for it (`zh2AcceptMessage`), so retail's "answer from the address I asked" check still holds. Two players from different homes may have the same LAN address: the host then gives the second one another (`10.254.0.N`, kind 5) and `LANAPI` plays under it; messages it sent under the old one before it heard are mapped by the host. Not tested on one PC (two instances can't bind the same beacon address).
+
+**Typed addresses** (`zh2DirectConnectParse`): `a.b.c.d`, `a.b.c.d:port`, and the history's `a.b.c.d[:port]:host name`. A typed port is dialed exactly (a route; no test-address mapping). The history keeps what was typed (`zh2DirectConnectAddress`), not the host's LAN address.
+
+**Back to the room** works for direct IP too: the host makes a direct IP room again, the others ask the host they dialed for it every 2 s without retail's "busy" and time-out boxes (`LANAPI::zh2RejoinDirectConnect`), and ignore its answer while the match still runs there.
+
+**Results (2026-12-11)**, `ZH2_mod\lan_runner.py`:
+
+| Test | Result |
+|---|---|
+| `--direct`, 3 players, 2 matches of 20 s: the host plays as 127.0.0.2, the others type `127.0.0.1:8089` (an address that isn't the host's, like a public IP) | pass, back in the room 5 s after the score screen |
+| LAN, 4 players, 2 matches of 20 s, with the hello | pass |
+
+The Direct Connect screen checked on screen (RU, 1280x720): «IP этого компьютера» shows `address:8088`, fits.
+
+**Left:** a game between two homes (the user); two players with the same LAN address (needs two PCs); host names instead of IPs (DNS) not supported.

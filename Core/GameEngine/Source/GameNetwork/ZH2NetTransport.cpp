@@ -49,6 +49,12 @@ namespace
 	// (it starts with the sender's address, so the receiver takes it as the sender's):
 	constexpr UnsignedByte KIND_FORWARD_RELIABLE = 2;	///< [to ip 4][to port 2][inner message], sent on reliable
 	constexpr UnsignedByte KIND_FORWARD_BUNDLE = 3;		///< [to ip 4][to port 2][inner bundle], sent on unreliable
+	// the first message each side sends on a new connection (any channel byte): who it is. The address a
+	// player dialed (a public IP for direct IP) can differ from the one it plays under (its LAN address).
+	constexpr UnsignedByte KIND_HELLO = 4;			///< [identity ip 4][identity port 2]
+	// the host's answer when a client's identity is taken (two homes with the same LAN address): play as this
+	constexpr UnsignedByte KIND_IDENTITY = 5;		///< [identity ip 4][identity port 2]
+	constexpr UnsignedInt VIRTUAL_IP_BASE = 0x0afe0000u;	///< 10.254.0.N for identities the host hands out
 	constexpr Int CHANNEL_MATCH = 0;
 	constexpr Int CHANNEL_LOBBY = 1;
 	constexpr Int CHANNELS = 2;
@@ -65,8 +71,26 @@ namespace
 	/// Where a game address is really reached. Tests on one PC give each instance a LAN address 127.0.0.N
 	/// (-zh2lanip), but GNS can't reach 127.0.0.2 and up on Windows: that instance listens on 127.0.0.1
 	/// at port + N - 1 instead.
+	/// Addresses the player typed (direct IP): dialed exactly as typed, with the port typed
+	struct Route
+	{
+		PeerKey key;					///< the address as the lobby knows it (the game port)
+		UnsignedShort realPort;
+	};
+	std::vector<Route> s_routes;
+	UnsignedShort s_listenPortOverride = 0;		///< tests: -zh2lanip a.b.c.d@port
+
 	SteamNetworkingIPAddr realAddress( PeerKey key )
 	{
+		for (const Route &r : s_routes)
+		{
+			if (r.key == key)
+			{
+				SteamNetworkingIPAddr addr;
+				addr.SetIPv4( (UnsignedInt)(key >> 16), r.realPort );
+				return addr;
+			}
+		}
 		UnsignedInt ip = (UnsignedInt)(key >> 16);
 		UnsignedShort port = (UnsignedShort)(key & 0xffff);
 		if ((ip >> 24) == 127 && ip != 0x7f000001u)
@@ -82,10 +106,20 @@ namespace
 	/// One GNS connection to a remote game, shared by the lobby and the match.
 	struct Link
 	{
-		PeerKey key = 0;							///< 0 until we know who it is
+		PeerKey key = 0;							///< who it plays as; 0 until its hello
 		HSteamNetConnection conn = k_HSteamNetConnection_Invalid;
 		Bool connected = FALSE;
+		Bool dialed = FALSE;						///< we connected to it (else it connected to us)
+		PeerKey dialKey = 0;						///< the address we dialed
+		PeerKey claimed = 0;						///< the identity it claimed, when the host gave it another one
 		std::deque< std::vector<UnsignedByte> > pending;	///< reliable messages for it, sent once connected
+	};
+
+	/// identity -> the address that reaches it (learned when a dialed address answered as someone else)
+	struct Alias
+	{
+		PeerKey identity;
+		PeerKey address;
 	};
 
 	/// What a channel knows of one player.
@@ -137,6 +171,26 @@ namespace
 	UnsignedInt s_pumps = 0, s_callbacks = 0, s_received = 0, s_dials = 0;	///< for ZH2_NET_VERBOSE
 	Socket s_socket;
 	Channel s_channels[CHANNELS];
+	std::vector<Alias> s_aliases;
+	UnsignedInt s_nextVirtual = 1;
+
+	/// the identity an address stands for (a dialed address that answered as someone else)
+	PeerKey canonical( PeerKey key )
+	{
+		for (const Alias &a : s_aliases)
+			if (a.address == key)
+				return a.identity;
+		return key;
+	}
+
+	/// where to dial an identity
+	PeerKey dialAddressOf( PeerKey identity )
+	{
+		for (const Alias &a : s_aliases)
+			if (a.identity == identity)
+				return a.address;
+		return identity;
+	}
 
 	Int channelOf( Transport *transport )
 	{
@@ -233,11 +287,29 @@ namespace
 
 	void onConnectionStatus( SteamNetConnectionStatusChangedCallback_t *info );
 
+	/// a hello or identity message on a link (channel byte 0)
+	void sendControl( Link &link, UnsignedByte kind, PeerKey what )
+	{
+		std::vector<UnsignedByte> m( ADDRESS_BYTES + 1 + ADDRESS_BYTES );
+		const UnsignedInt myIp = (UnsignedInt)(s_socket.myKey >> 16);
+		const UnsignedShort myPort = (UnsignedShort)(s_socket.myKey & 0xffff);
+		const UnsignedInt ip = (UnsignedInt)(what >> 16);
+		const UnsignedShort port = (UnsignedShort)(what & 0xffff);
+		memcpy( m.data(), &myIp, sizeof(myIp) );
+		memcpy( m.data() + sizeof(myIp), &myPort, sizeof(myPort) );
+		m[ADDRESS_BYTES] = kind;
+		memcpy( m.data() + ADDRESS_BYTES + 1, &ip, sizeof(ip) );
+		memcpy( m.data() + ADDRESS_BYTES + 1 + sizeof(ip), &port, sizeof(port) );
+		SteamNetworkingSockets()->SendMessageToConnection( link.conn, m.data(), (uint32)m.size(), SEND_FLAGS, nullptr );
+	}
+
 	void dial( Link &link )
 	{
 		if (!s_socket.open || link.conn != k_HSteamNetConnection_Invalid || link.key == 0 || !shouldDial( link.key ))
 			return;
-		const SteamNetworkingIPAddr addr = realAddress( link.key );
+		link.dialed = TRUE;
+		link.dialKey = dialAddressOf( link.key );
+		const SteamNetworkingIPAddr addr = realAddress( link.dialKey );
 		SteamNetworkingConfigValue_t opt;
 		opt.SetPtr( k_ESteamNetworkingConfig_Callback_ConnectionStatusChanged, (void *)onConnectionStatus );
 		link.conn = SteamNetworkingSockets()->ConnectByIPAddress( addr, 1, &opt );
@@ -384,6 +456,7 @@ namespace
 			{
 				link->connected = TRUE;
 				DEBUG_LOG(("ZH2NetTransport: connected %s", info->m_info.m_szConnectionDescription));
+				sendControl( *link, KIND_HELLO, s_socket.myKey );
 				flushPending( *link );
 			}
 			break;
@@ -401,12 +474,9 @@ namespace
 		}
 	}
 
-	/// Who sent this message, and on which link, once the link knows: the first message of a client that
-	/// dialed us names it (messages queued for that address before it connected move over).
-	void learnKey( Link *&link, PeerKey key )
+	/// Messages queued for an identity before its connection said who it is move over to that connection.
+	void adoptPending( Link *&link, PeerKey key )
 	{
-		if (link->key != 0)
-			return;
 		for (size_t j = 0; j < s_socket.links.size(); ++j)
 		{
 			Link &other = s_socket.links[j];
@@ -419,7 +489,52 @@ namespace
 				break;
 			}
 		}
-		link->key = key;
+	}
+
+	/// A connection's hello: who the other side plays as.
+	void onHello( Link *&link, PeerKey identity )
+	{
+		if (link->dialed)
+		{
+			if (identity != link->key)
+			{
+				// the address we dialed (say a public IP) answers as its LAN identity: use that from now on
+				const PeerKey dialed = link->dialKey;
+				s_aliases.erase( std::remove_if( s_aliases.begin(), s_aliases.end(),
+					[identity, dialed]( const Alias &a ) { return a.identity == identity || a.address == dialed; } ), s_aliases.end() );
+				s_aliases.push_back( Alias{ identity, dialed } );
+				const PeerKey old = link->key;
+				adoptPending( link, identity );
+				link->key = identity;
+				for (Channel &ch : s_channels)
+				{
+					if (ch.hostKnown && !ch.iAmHost && ch.hostKey == old)
+						ch.hostKey = identity;
+					for (Peer &p : ch.peers)
+						p.relayed = viaHost( ch, p.key );
+				}
+				DEBUG_LOG(("ZH2NetTransport: %X:%d answers as %X:%d", (UnsignedInt)(dialed >> 16), (Int)(dialed & 0xffff),
+					(UnsignedInt)(identity >> 16), (Int)(identity & 0xffff)));
+			}
+		}
+		else if (link->key == 0)
+		{
+			// a client connected to us; if another player (or we) already has its identity, it gets a new one
+			Bool taken = identity == s_socket.myKey;
+			for (const Link &l : s_socket.links)
+				taken = taken || (&l != link && l.key == identity && l.conn != k_HSteamNetConnection_Invalid);
+			PeerKey key = identity;
+			if (taken)
+			{
+				key = ((PeerKey)(VIRTUAL_IP_BASE | s_nextVirtual++) << 16) | (identity & 0xffff);
+				link->claimed = identity;
+				sendControl( *link, KIND_IDENTITY, key );
+				DEBUG_LOG(("ZH2NetTransport: %X:%d is taken, the client plays as %X", (UnsignedInt)(identity >> 16), (Int)(identity & 0xffff),
+					(UnsignedInt)(key >> 16)));
+			}
+			adoptPending( link, key );
+			link->key = key;
+		}
 		flushPending( *link );
 	}
 
@@ -446,14 +561,34 @@ namespace
 					UnsignedShort port;
 					memcpy( &ip, p, sizeof(ip) );
 					memcpy( &port, p + sizeof(ip), sizeof(port) );
-					const PeerKey key = keyOf( ip, port );
-					learnKey( link, key );
+					PeerKey key = keyOf( ip, port );
 					const UnsignedByte *body = p + ADDRESS_BYTES;
 					const size_t bodySize = (size_t)m->m_cbSize - ADDRESS_BYTES;
 					const Int c = body[0] >> 4;
 					const UnsignedByte kind = body[0] & 0x0f;
-					if (c < CHANNELS && s_channels[c].open)
+					if ((body[0] == KIND_HELLO || body[0] == KIND_IDENTITY) && bodySize >= 1 + ADDRESS_BYTES)
 					{
+						UnsignedInt idIp;
+						UnsignedShort idPort;
+						memcpy( &idIp, body + 1, sizeof(idIp) );
+						memcpy( &idPort, body + 1 + sizeof(idIp), sizeof(idPort) );
+						if (body[0] == KIND_HELLO)
+							onHello( link, keyOf( idIp, idPort ) );
+						else if (link->dialed)
+						{
+							// the host gave us another identity (ours was taken): play as that from now on
+							s_socket.myKey = keyOf( idIp, idPort );
+							DEBUG_LOG(("ZH2NetTransport: we play as %X:%d", idIp, (Int)idPort));
+						}
+					}
+					else if (link->key == 0)
+					{
+						// before the hello (an unreliable bundle overtook it): the reliable copy follows
+					}
+					else if (c < CHANNELS && s_channels[c].open)
+					{
+						if (link->claimed != 0 && key == link->claimed)
+							key = link->key;	// sent before it heard of its new identity
 						Channel &ch = s_channels[c];
 						if (key == link->key && (kind == KIND_FORWARD_RELIABLE || kind == KIND_FORWARD_BUNDLE))
 						{
@@ -509,7 +644,7 @@ namespace
 	{
 		ISteamNetworkingSockets *gns = SteamNetworkingSockets();
 		SteamNetworkingIPAddr addr = realAddress( key );
-		const UnsignedShort port = addr.m_port;
+		const UnsignedShort port = s_listenPortOverride != 0 ? s_listenPortOverride : addr.m_port;
 		addr.Clear();	// every interface, like the UDP socket
 		addr.m_port = port;
 		SteamNetworkingConfigValue_t opt;
@@ -531,7 +666,7 @@ namespace
 	{
 		ch.hostKnown = TRUE;
 		ch.iAmHost = iAmHost;
-		ch.hostKey = iAmHost ? 0 : hostKey;
+		ch.hostKey = iAmHost ? 0 : canonical( hostKey );
 		// a new host (the old one left, or another lobby game): the other clients are reached through it
 		for (Peer &p : ch.peers)
 			p.relayed = viaHost( ch, p.key );
@@ -598,8 +733,9 @@ Int zh2NetTransportBind( Transport *transport, UDP &udp, UnsignedInt ip, Unsigne
 	UnsignedShort gnsPort = port;
 	if (c == CHANNEL_LOBBY)
 	{
-		// the lobby keeps its UDP socket for the discovery beacon; the rest goes over GNS at the game port
-		const Int r = udp.Bind( ip, port );
+		// the lobby keeps its UDP socket for the discovery beacon; the rest goes over GNS at the game port.
+		// An address the host handed out (ours was taken) is no address of this PC: any interface.
+		const Int r = udp.Bind( (ip & 0xffff0000u) == VIRTUAL_IP_BASE ? 0 : ip, port );
 		if (r != 0)
 			return r;
 		gnsPort = NETWORK_BASE_PORT_NUMBER;
@@ -635,7 +771,7 @@ Int zh2NetTransportWrite( Transport *transport, UDP &udp, const unsigned char *m
 		return c == CHANNEL_LOBBY ? (Int)len : -1;	// the lobby without GNS: dropped, like a lost packet
 	Channel &ch = *chp;
 
-	const PeerKey key = keyOf( ip, port );
+	const PeerKey key = canonical( keyOf( ip, port ) );
 	if (key == s_socket.myKey)
 		return (Int)len;
 	Peer &peer = peerFor( ch, key );
@@ -722,6 +858,43 @@ void zh2NetLobbySetHost( Bool iAmHost, UnsignedInt ip )
 		return;
 	setHost( ch, iAmHost, keyOf( ip, NETWORK_BASE_PORT_NUMBER ) );
 	DEBUG_LOG(("ZH2NetTransport: lobby %s %X", iAmHost ? "host is us" : "host", ip));
+}
+
+void zh2NetLobbyRoute( UnsignedInt ip, UnsignedShort realPort )
+{
+	const PeerKey key = keyOf( ip, NETWORK_BASE_PORT_NUMBER );
+	s_routes.erase( std::remove_if( s_routes.begin(), s_routes.end(), [key]( const Route &r ) { return r.key == key; } ),
+		s_routes.end() );
+	if (realPort != 0)
+		s_routes.push_back( Route{ key, realPort } );
+}
+
+UnsignedInt zh2NetLobbyDialedIP( UnsignedInt ip, UnsignedShort *realPort )
+{
+	const PeerKey dialKey = dialAddressOf( keyOf( ip, NETWORK_BASE_PORT_NUMBER ) );
+	if (realPort != nullptr)
+	{
+		*realPort = NETWORK_BASE_PORT_NUMBER;
+		for (const Route &r : s_routes)
+			if (r.key == dialKey)
+				*realPort = r.realPort;
+	}
+	return (UnsignedInt)(dialKey >> 16);
+}
+
+UnsignedInt zh2NetLobbyCanonicalIP( UnsignedInt ip )
+{
+	return (UnsignedInt)(canonical( keyOf( ip, NETWORK_BASE_PORT_NUMBER ) ) >> 16);
+}
+
+UnsignedInt zh2NetLobbyIdentity()
+{
+	return s_socket.open ? (UnsignedInt)(s_socket.myKey >> 16) : 0;
+}
+
+void zh2NetTransportSetListenPort( UnsignedShort port )
+{
+	s_listenPortOverride = port;
 }
 
 Bool zh2NetLobbyOverGns( UnsignedInt fromPort )
@@ -852,6 +1025,11 @@ void zh2NetTransportForget( Transport * ) {}
 void zh2NetTransportSetHost( Bool, UnsignedInt, UnsignedShort ) {}
 void zh2NetLobbySetHost( Bool, UnsignedInt ) {}
 Bool zh2NetLobbyOverGns( UnsignedInt ) { return FALSE; }
+void zh2NetLobbyRoute( UnsignedInt, UnsignedShort ) {}
+UnsignedInt zh2NetLobbyDialedIP( UnsignedInt ip, UnsignedShort *realPort ) { if (realPort) *realPort = 8088; return ip; }
+UnsignedInt zh2NetLobbyCanonicalIP( UnsignedInt ip ) { return ip; }
+UnsignedInt zh2NetLobbyIdentity() { return 0; }
+void zh2NetTransportSetListenPort( UnsignedShort ) {}
 Int zh2NetTransportRetryTime( Transport *, Int udpRetryTime ) { return udpRetryTime; }
 Int zh2NetTransportBind( Transport *, UDP &udp, UnsignedInt ip, UnsignedShort port ) { return udp.Bind( ip, port ); }
 Int zh2NetTransportWrite( Transport *, UDP &udp, const unsigned char *msg, UnsignedInt len, UnsignedInt ip, UnsignedShort port ) { return udp.Write( msg, len, ip, port ); }

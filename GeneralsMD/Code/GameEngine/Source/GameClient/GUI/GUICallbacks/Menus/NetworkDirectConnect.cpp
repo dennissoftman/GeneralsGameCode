@@ -49,6 +49,7 @@
 #include "GameNetwork/IPEnumeration.h"
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/LANAPICallbacks.h"
+#include "GameNetwork/ZH2LanLobby.h"
 
 
 // window ids ------------------------------------------------------------------------------
@@ -227,6 +228,13 @@ void JoinDirectConnectGame()
 
 	ipaddress = (ip1 << 24) + (ip2 << 16) + (ip3 << 8) + ip4;
 //	ipaddress = htonl(ipaddress);
+	{
+		// ZH2: a.b.c.d:port too, and the lobby dials exactly what was typed (ZH2LanLobby.h)
+		AsciiString zh2Entry;
+		zh2Entry.translate(ipunistring);
+		UnsignedShort zh2Port;
+		ipaddress = zh2DirectConnectParse(zh2Entry, &zh2Port);
+	}
 
 	UnicodeString name;
 	name = GadgetTextEntryGetText(editPlayerName);
@@ -339,6 +347,7 @@ void NetworkDirectConnectInit( WindowLayout *layout, void *userData )
 
 	UnsignedInt ip = TheLAN->GetLocalIP();
 	ipstr.format(L"%d.%d.%d.%d", PRINTF_IP_AS_4_INTS(ip));
+	ipstr = zh2DirectConnectHostText(ip); // ZH2: with the game port (to forward for internet games)
 	GadgetStaticTextSetText(staticLocalIP, ipstr);
 
 	TheLAN->RequestLobbyLeave(true);

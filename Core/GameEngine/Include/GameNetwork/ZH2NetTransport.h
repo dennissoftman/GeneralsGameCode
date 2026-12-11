@@ -51,6 +51,16 @@ void zh2NetTransportUseGns( Transport *transport );
 void zh2NetTransportUseGnsForLobby( Transport *transport );
 /// Who hosts the lobby game we are in or joining: us, or the player at ip (LANAPI, ZH2 hooks).
 void zh2NetLobbySetHost( Bool iAmHost, UnsignedInt ip );
+/// Direct IP: the lobby reaches ip (its game port) at realPort, exactly as the player typed it (0: as usual).
+void zh2NetLobbyRoute( UnsignedInt ip, UnsignedShort realPort );
+/// The address we dialed to reach the player at ip (its public address, for direct IP) and its real port.
+UnsignedInt zh2NetLobbyDialedIP( UnsignedInt ip, UnsignedShort *realPort );
+/// The address the player we reached at ip plays under (its LAN address), or ip.
+UnsignedInt zh2NetLobbyCanonicalIP( UnsignedInt ip );
+/// The address we play under (the host may hand out another one when ours is taken); 0 before GNS is open.
+UnsignedInt zh2NetLobbyIdentity();
+/// Tests: listen on this port of 127.0.0.1 whatever the address (-zh2lanip a.b.c.d@port).
+void zh2NetTransportSetListenPort( UnsignedShort port );
 /// A LANAPI message that came from this port came over GNS (not the beacon).
 Bool zh2NetLobbyOverGns( UnsignedInt fromPort );
 /// True while this transport's messages go over GNS (bound and open).

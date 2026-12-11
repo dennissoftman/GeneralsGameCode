@@ -16,6 +16,10 @@
 **	retail, then the game's host creates a room again with the same AI slots, and the others join the
 **	room of that host as soon as it shows up (for 2 minutes; Back or joining another game stops it).
 **
+**	Direct IP (phase 5): the joining player types the host's address, with a port if it isn't 8088. The
+**	lobby dials exactly that; the host answers with the address it plays under (its LAN address), and
+**	from then on that address stands for the typed one (ZH2NetTransport's hello). After a match the host
+**	makes the room again and the others ask the host they dialed for it.
 **	Tests on one PC: -zh2lanip 127.0.0.N gives the instance that LAN address (the beacon then goes to
 **	127.0.0.1-8 instead of the broadcast address; ZH2NetTransport maps the GNS side to 127.0.0.1 and
 **	a port of its own). Several instances may run at once.
@@ -41,3 +45,12 @@ void zh2LanRoomRemember();
 void zh2LanRoomUpdate();
 /// The player left the LAN lobby screen (Back): don't go back to the room.
 void zh2LanRoomForget();
+
+/// Direct IP: "a.b.c.d", "a.b.c.d:port" or the history's "a.b.c.d[:port]:host name". Returns the address
+/// (0 if it isn't one) and sets the port (8088 when none is given); tells the lobby how to reach it.
+UnsignedInt zh2DirectConnectParse( const AsciiString &entry, UnsignedShort *port );
+/// How the player reached the host at ip ("a.b.c.d" or "a.b.c.d:port"), for the direct IP history.
+AsciiString zh2DirectConnectAddress( UnsignedInt ip );
+/// What the host gives to the players who join by IP: "a.b.c.d:8088" (its address on this PC's network;
+/// over the internet they use the router's public address, with UDP 8088 forwarded to this PC).
+UnicodeString zh2DirectConnectHostText( UnsignedInt localIP );

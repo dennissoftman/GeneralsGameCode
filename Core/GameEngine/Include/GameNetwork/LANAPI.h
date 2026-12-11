@@ -293,6 +293,7 @@ public:
 	virtual void RequestLocations() override;																				///< Request everybody to respond with where they are
 	virtual void RequestGameJoin( LANGameInfo *game, UnsignedInt ip = 0 ) override;				///< Request to join a game
 	virtual void RequestGameJoinDirectConnect( UnsignedInt ipaddress ) override;						///< Request to join a game at an IP address
+	void zh2RejoinDirectConnect( UnsignedInt ipaddress ); // ZH2: back to a direct IP room, see ZH2LanLobby.h
 	virtual void RequestGameLeave() override;																				///< Tell everyone we're leaving
 	virtual void RequestAccept() override;																						///< Indicate we're OK with the game options
 	virtual void RequestHasMap() override;																						///< Send our map status
