@@ -84,6 +84,7 @@ const UnsignedInt MIN_PATROL_LEG_FRAMES = LOGICFRAMES_PER_SECOND;
 // A queued building whose site is taken when the builder gets there (a unit passing, a worker
 // docking) is tried again for this long before it is given up.
 const UnsignedInt MAX_BUILD_BLOCKED_FRAMES = 10 * LOGICFRAMES_PER_SECOND;
+const UnsignedInt MAX_OWN_BUSY_FRAMES = 120 * LOGICFRAMES_PER_SECOND;	///< own busy units in the way: they finish
 
 // Dozers repairing because their player told them to (unit -> frame of the order). A dozer that has
 // stood idle a while repairs damaged buildings nearby on its own; that is no order, and the queue
@@ -441,6 +442,8 @@ Bool shouldSkipEnter(Object *unit, const QueuedOrder &o)
 
 void runOrder(const QueuedOrder &o, const std::vector<Object *> &units);
 
+Bool s_runningQueuedBuild = FALSE;
+
 // Queued building: walk to the site first; the construction site is made when the builder gets there.
 void updateBuild(Object *obj, UnitQueue &q, UnsignedInt now)
 {
@@ -473,12 +476,29 @@ void updateBuild(Object *obj, UnitQueue &q, UnsignedInt now)
 
 	Player *player = obj->getControllingPlayer();
 	const Bool local = isLocalPlayerIndex(o.playerIndex);
-	const LegalBuildCode lbc = TheBuildAssistant->isLocationLegalToBuild(&site, what, angle,
-		BuildAssistant::TERRAIN_RESTRICTIONS | BuildAssistant::NO_OBJECT_OVERLAP |
-		BuildAssistant::IGNORE_STEALTHED | BuildAssistant::FAIL_STEALTHED_WITHOUT_FEEDBACK,
-		obj, player);
+	// The same rules as when the building was placed (PlaceEventTranslator), so a site accepted then
+	// is built now unless something new is in the way. Not the terrain: it passed then, and only our
+	// own construction can have changed it since (a neighbouring building flattens the ground under
+	// it, which can leave a tightly placed site "not flat enough").
+	const UnsignedInt options = BuildAssistant::NO_OBJECT_OVERLAP |
+		BuildAssistant::IGNORE_STEALTHED | BuildAssistant::FAIL_STEALTHED_WITHOUT_FEEDBACK;
+	LegalBuildCode lbc = TheBuildAssistant->isLocationLegalToBuild(&site, what, angle,
+		options | BuildAssistant::ZH2_QUEUED_PLACEMENT, obj, player);
+	// Placement ignored our own units that can move; a busy one (a builder working next door) can't
+	// be moved off the site yet, so wait for it as long as it takes.
+	Bool ownUnitBusy = FALSE;
+	if (lbc == LBC_OK)
+	{
+		const LegalBuildCode strict = TheBuildAssistant->isLocationLegalToBuild(&site, what, angle, options, obj, player);
+		if (strict == LBC_OBJECTS_IN_THE_WAY || strict == LBC_GENERIC_FAILURE)
+		{
+			lbc = strict;
+			ownUnitBusy = TRUE;
+		}
+	}
 	if ((lbc == LBC_OBJECTS_IN_THE_WAY || lbc == LBC_GENERIC_FAILURE)
-		&& (q.buildPhase != BUILD_BLOCKED || now < q.blockedSince + MAX_BUILD_BLOCKED_FRAMES))
+		&& (q.buildPhase != BUILD_BLOCKED || now < q.blockedSince + MAX_BUILD_BLOCKED_FRAMES
+			|| (ownUnitBusy && now < q.blockedSince + MAX_OWN_BUSY_FRAMES)))
 	{
 		// Something is in the way (often a unit of ours that is busy): wait for it to go.
 		if (q.buildPhase != BUILD_BLOCKED)
@@ -518,7 +538,9 @@ void updateBuild(Object *obj, UnitQueue &q, UnsignedInt now)
 	q.buildPhase = BUILD_NONE;
 	q.startFrame = now;
 	std::vector<Object *> units(1, obj);
+	s_runningQueuedBuild = TRUE;
 	runOrder(o, units);
+	s_runningQueuedBuild = FALSE;
 }
 
 // The middle of the units (in ObjectID order of the group, the same on every machine).
@@ -1003,4 +1025,10 @@ void zh2GetQueuedBuilds(const Player *player, std::vector<ZH2QueuedBuild> &out)
 				out.push_back(b);
 		}
 	}
+}
+
+// ------------------------------------------------------------------------------------------------
+Bool zh2RunningQueuedBuild()
+{
+	return s_runningQueuedBuild;
 }

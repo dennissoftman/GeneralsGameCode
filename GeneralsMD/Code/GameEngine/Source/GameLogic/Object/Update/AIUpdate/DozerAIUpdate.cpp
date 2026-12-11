@@ -45,6 +45,7 @@
 #include "Common/Xfer.h"
 #include "GameClient/Drawable.h"
 #include "GameClient/GameText.h"
+#include "GameLogic/ZH2OrderQueue.h"	// ZH2
 #include "GameLogic/AIPathfind.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Locomotor.h"
@@ -1686,8 +1687,9 @@ Object *DozerAIUpdate::construct( const ThingTemplate *what,
 				return nullptr;
 
 			// validate the the position to build at is valid
+			// ZH2: a queued building's site passed the terrain check when placed (zh2RunningQueuedBuild)
 			if( TheBuildAssistant->isLocationLegalToBuild( pos, what, angle,
-																										 BuildAssistant::TERRAIN_RESTRICTIONS |
+																										 (zh2RunningQueuedBuild() ? 0 : BuildAssistant::TERRAIN_RESTRICTIONS) |
 																										 BuildAssistant::CLEAR_PATH |
 																										 BuildAssistant::NO_OBJECT_OVERLAP |
 																										 BuildAssistant::SHROUD_REVEALED,
