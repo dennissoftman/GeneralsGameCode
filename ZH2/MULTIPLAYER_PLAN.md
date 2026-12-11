@@ -314,4 +314,8 @@ The Online button is gone from the Multiplayer drop-down (checked on screen, RU)
 
 The Direct Connect screen checked on screen (RU, 1280x720): «IP этого компьютера» shows `address:8088`, fits.
 
+**Fixed after the first install (2026-12-11):** the first join after typing an address showed «Соед. невозможно: время соединения вышло». Lobby messages are numbered per player they go to, and the request for the game info went to the typed address while the join went to the host's LAN address, so the join started at 1 again and the host dropped it as a repeat. The numbering now moves with the alias. Back to the room hung for the same kind of reason: the host's lobby screen reopened its LANAPI transport, which numbered from 1 again (fixed: on the lobby channel, which has no bundles, 1 again means a new start) and closed the GNS socket, which cut the others off without telling them (fixed: the socket and its connections stay when a channel closes; only a new address closes it). `-zh2lantest ...;trace=<file>` writes every lobby message sent and taken, `lan_runner.py` turns it on. The test driver's quit had to press the quit menu's Exit too: since upstream #2336 `GameLogic::quit` opens the quit menu when the window has focus.
+
+After the fixes, all pass: `--direct` 2 players 2 matches (3 times), `--direct` 3 players 3 matches, LAN 4 players 2 matches, `net_runner.py` 4 players with 60 ms and 1% loss, 3 players with the host leaving. One join request per player per match in every trace.
+
 **Left:** a game between two homes (the user); two players with the same LAN address (needs two PCs); host names instead of IPs (DNS) not supported.

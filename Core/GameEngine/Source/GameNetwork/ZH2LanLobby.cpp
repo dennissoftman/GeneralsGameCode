@@ -37,6 +37,34 @@ namespace
 	constexpr DWORD ROOM_WAIT_MS = 120000;
 
 	/// discovery: everyone on the LAN may hear these
+	/// -zh2lantest ...;trace=<file>: the lobby's messages, one line each (tests)
+	FILE *s_trace = nullptr;
+	Bool s_traceChecked = FALSE;
+	void trace( const char *fmt, ... )
+	{
+		if (!s_traceChecked)
+		{
+			s_traceChecked = TRUE;
+			const char *t = strstr( s_testSpec.str(), "trace=" );
+			if (t != nullptr)
+			{
+				AsciiString name = t + 6;
+				AsciiString file;
+				name.nextToken( &file, ";" );
+				s_trace = fopen( file.str(), "w" );
+			}
+		}
+		if (s_trace == nullptr)
+			return;
+		va_list args;
+		va_start( args, fmt );
+		fprintf( s_trace, "%8lu ", (unsigned long)GetTickCount() );
+		vfprintf( s_trace, fmt, args );
+		fprintf( s_trace, "\n" );
+		fflush( s_trace );
+		va_end( args );
+	}
+
 	Bool isBeacon( UnsignedInt type )
 	{
 		return type == LANMessage::MSG_LOBBY_ANNOUNCE || type == LANMessage::MSG_GAME_ANNOUNCE
@@ -89,6 +117,7 @@ Bool LANAPI::zh2SendMessage( LANMessage *msg, UnsignedInt ip )
 		return FALSE;	// no GNS: retail's broadcasts
 	const UnsignedInt type = msg->messageType;
 	const unsigned char *data = (const unsigned char *)msg;
+	trace( "send %d to %X pending %d game %d", (Int)type, ip, (Int)m_pendingAction, m_currentGame != nullptr );
 
 	if (ip == 0 && type == LANMessage::MSG_REQUEST_JOIN)
 		ip = msg->GameToJoin.gameIP;	// retail broadcast it with the host's address inside
@@ -136,6 +165,8 @@ Bool LANAPI::zh2AcceptMessage( const LANMessage *msg, UnsignedInt fromPort )
 {
 	if (!zh2NetTransportOnGns( m_transport ))
 		return TRUE;
+	trace( "recv %d port %d pending %d game %d direct %X", (Int)msg->messageType, (Int)fromPort, (Int)m_pendingAction,
+		m_currentGame != nullptr, m_directConnectRemoteIP );
 	// direct IP: the host we dialed (say at its public address) plays under its LAN address, and the host
 	// may have handed us another address when ours was taken by another player
 	if (m_directConnectRemoteIP != 0)

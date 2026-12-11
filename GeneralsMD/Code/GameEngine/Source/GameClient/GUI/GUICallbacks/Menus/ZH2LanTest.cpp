@@ -8,6 +8,7 @@
 #include "GameClient/ZH2LanTest.h"
 
 #include "Common/GameEngine.h"
+#include "GameClient/InGameUI.h"
 #include "GameClient/MapUtil.h"
 #include "GameClient/Shell.h"
 #include "GameClient/WindowLayout.h"
@@ -73,6 +74,7 @@ namespace
 			else if (key.compareNoCase( "rounds" ) == 0) s_test.rounds = atoi( value.str() );
 			else if (key.compareNoCase( "direct" ) == 0) s_test.direct = atoi( value.str() ) != 0;
 			else if (key.compareNoCase( "connect" ) == 0) s_test.connect = value;
+			// trace= is read by ZH2LanLobby.cpp
 		}
 		if (s_test.name.isEmpty())
 			s_test.name = s_test.host ? L"Host" : L"Join";
@@ -257,6 +259,8 @@ void zh2LanTestUpdate()
 				{
 					// leave as from the quit menu; the score screen comes next
 					TheGameLogic->quit( FALSE );
+					if (TheInGameUI != nullptr && TheInGameUI->isQuitMenuVisible())
+						TheGameLogic->quit( FALSE );	// the focused window got the quit menu: its Exit does this
 					s_test.step = STEP_SCORE;
 					s_test.start = now;
 				}

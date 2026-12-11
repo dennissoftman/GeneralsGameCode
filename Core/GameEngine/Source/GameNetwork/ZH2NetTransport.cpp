@@ -374,6 +374,13 @@ namespace
 	/// Takes one received game message: into the channel's inbox unless it was delivered already.
 	Bool deliver( Channel &ch, Peer &peer, UnsignedInt seq, const UnsignedByte *data, size_t size )
 	{
+		if (seq == 1 && !ch.bundles && (peer.recvNext > 1 || !peer.recvAhead.empty()))
+		{
+			// the lobby: the sender started over (its lobby screen opened again, say after a match) while
+			// we kept counting. Without bundles nothing repeats a message, so 1 again is a new start.
+			peer.recvNext = 1;
+			peer.recvAhead.clear();
+		}
 		if (seq < peer.recvNext || peer.recvAhead.count( seq ) != 0)
 		{
 			++g_zh2NetCounters.duplicates;
@@ -508,6 +515,21 @@ namespace
 				link->key = identity;
 				for (Channel &ch : s_channels)
 				{
+					// what we sent to the dialed address went to this player: keep counting from there, or
+					// the next message's number would look like a repeat to it
+					Peer *was = findPeer( ch, old );
+					if (was != nullptr)
+					{
+						Peer moved = *was;
+						ch.peers.erase( ch.peers.begin() + (was - ch.peers.data()) );
+						if (Peer *is = findPeer( ch, identity ))
+							is->sendSeq = std::max( is->sendSeq, moved.sendSeq );
+						else
+						{
+							moved.key = identity;
+							ch.peers.push_back( moved );
+						}
+					}
 					if (ch.hostKnown && !ch.iAmHost && ch.hostKey == old)
 						ch.hostKey = identity;
 					for (Peer &p : ch.peers)
@@ -630,14 +652,12 @@ namespace
 		s_socket = Socket();
 	}
 
-	/// Close one channel; the socket closes with the last one.
+	/// The socket and its connections stay when a channel closes: the lobby screen resets LANAPI's
+	/// transport every time it opens (after each match too), and closing the listen socket then would cut
+	/// the other players off without telling them. A new address (Bind) closes it.
 	void closeChannel( Int c )
 	{
 		s_channels[c] = Channel();
-		for (const Channel &ch : s_channels)
-			if (ch.open)
-				return;
-		closeSocket();
 	}
 
 	Bool openSocket( PeerKey key )
