@@ -37,6 +37,7 @@
 #include "GameLogic/GameLogic.h"
 #include "GameNetwork/ZH2LanLobby.h" // ZH2: LAN lobby on GameNetworkingSockets
 #include "GameNetwork/ZH2NetTransport.h" // ZH2
+#include "GameNetwork/ZH2NetworkTag.h" // ZH2: the build tag in join requests
 
 
 static const UnsignedShort lobbyPort = 8086; ///< This is the UDP port used by all LANAPI communication
@@ -357,7 +358,7 @@ void LANAPI::update()
 			}
 
 			LANMessage *msg = (LANMessage *)(m_transport->m_inBuffer[i].data);
-			if (!zh2AcceptMessage(msg, m_transport->m_inBuffer[i].port)) // ZH2: over the beacon only discovery
+			if (!zh2AcceptMessage(msg, m_transport->m_inBuffer[i].port, senderIP)) // ZH2: over the beacon only discovery
 			{
 				m_transport->m_inBuffer[i].length = 0;
 				continue;
@@ -652,6 +653,7 @@ void LANAPI::RequestGameJoin( LANGameInfo *game, UnsignedInt ip /* = 0 */ )
 	AsciiString s;
 	GetStringFromRegistry("\\ergc", "", s);
 	strlcpy(msg.GameToJoin.serial, s.str(), ARRAY_SIZE(msg.GameToJoin.serial));
+	zh2FillJoinRequest(&msg.GameToJoin.exeCRC, &msg.GameToJoin.iniCRC, msg.GameToJoin.serial, ARRAY_SIZE(msg.GameToJoin.serial)); // ZH2: our build tag and mod, checked by the host
 
 	sendMessage(&msg, ip);
 

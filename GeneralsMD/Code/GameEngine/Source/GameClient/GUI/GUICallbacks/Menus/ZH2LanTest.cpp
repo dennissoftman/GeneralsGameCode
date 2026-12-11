@@ -236,7 +236,8 @@ void zh2LanTestUpdate()
 				s_test.nextTry = now + 10000;	// the countdown
 			}
 		}
-		else if (!game->getLANSlot( game->getLocalSlotNum() )->isAccepted() && countHumans( game, FALSE ) >= s_test.humans)
+		else if (game->getLocalSlotNum() >= 0 && !game->getLANSlot( game->getLocalSlotNum() )->isAccepted()	// not seated yet while the room is rebuilt
+			&& countHumans( game, FALSE ) >= s_test.humans)
 		{
 			TheLAN->RequestAccept();
 			s_test.nextTry = now + 2000;

@@ -14,6 +14,9 @@
 #include "GameNetwork/NetworkDefs.h"
 #include "GameNetwork/Transport.h"
 #include "GameNetwork/ZH2NetTransport.h"
+#include "GameNetwork/ZH2NetworkTag.h"
+#include "GameClient/GameText.h"
+#include "GameClient/MessageBox.h"
 
 namespace
 {
@@ -161,7 +164,7 @@ Bool LANAPI::zh2SendMessage( LANMessage *msg, UnsignedInt ip )
 	return TRUE;
 }
 
-Bool LANAPI::zh2AcceptMessage( const LANMessage *msg, UnsignedInt fromPort )
+Bool LANAPI::zh2AcceptMessage( const LANMessage *msg, UnsignedInt fromPort, UnsignedInt senderIP )
 {
 	if (!zh2NetTransportOnGns( m_transport ))
 		return TRUE;
@@ -179,6 +182,40 @@ Bool LANAPI::zh2AcceptMessage( const LANMessage *msg, UnsignedInt fromPort )
 			if (m_currentGame->getSlot( i )->getIP() == m_localIP)
 				m_currentGame->getSlot( i )->setIP( identity );
 		m_localIP = identity;
+	}
+	if (msg->messageType == LANMessage::MSG_GAME_ANNOUNCE && m_currentGame == nullptr && m_directConnectRemoteIP != 0
+		&& senderIP == m_directConnectRemoteIP)
+	{
+		// joining by IP skips the game list, which hides games of other builds and mods: say what differs
+		char options[ARRAY_SIZE(msg->GameInfo.options) + 1] = {};
+		memcpy( options, msg->GameInfo.options, sizeof(msg->GameInfo.options) );
+		const AsciiString opts = options;
+		// tests: skipcheck=1 asks anyway, so the host's own check can be seen
+		if (!zh2HasMatchingNetworkTag( opts ) && strstr( s_testSpec.str(), "skipcheck=1" ) == nullptr)
+		{
+			m_directConnectRemoteIP = 0;
+			m_pendingAction = ACT_NONE;
+			m_expiration = 0;
+			s_room.active = FALSE;
+			UnicodeString body;
+			body.format( TheGameText->fetch( "GUI:ZH2JoinOtherVersion" ).str(),
+				zh2ModNameForPlayers( zh2ModNameFromOptions( opts ) ).str(), zh2ModNameForPlayers( zh2OwnModName() ).str() );
+			trace( "refused: other build, host mod '%s'", zh2ModNameFromOptions( opts ).str() );
+			MessageBoxOk( TheGameText->fetch( "LAN:JoinFailed" ), body, nullptr );
+			return FALSE;
+		}
+		// tests: skipcheck=1 asks to join even when another build's options don't parse here, so the host's
+		// own check can be seen
+		const char *hostSlot = strstr( options, ";S=H" );
+		const char *comma = hostSlot ? strchr( hostSlot, ',' ) : nullptr;
+		LANGameInfo probe;
+		if (comma != nullptr && strstr( s_testSpec.str(), "skipcheck=1" ) != nullptr && !ParseGameOptionsString( &probe, opts ))
+		{
+			probe.getSlot( 0 )->setState( SLOT_PLAYER, UnicodeString( L"host" ), (UnsignedInt)strtoul( comma + 1, nullptr, 16 ) );
+			trace( "skipcheck: asking to join anyway" );
+			RequestGameJoin( &probe, m_directConnectRemoteIP );
+			return FALSE;
+		}
 	}
 	if (msg->messageType == LANMessage::MSG_GAME_ANNOUNCE && msg->GameInfo.inProgress && s_room.active && s_room.direct)
 		return FALSE;	// asking a direct IP host for its room while its match still runs: wait, don't try to join
@@ -305,4 +342,16 @@ UnicodeString zh2DirectConnectHostText( UnsignedInt localIP )
 	UnicodeString s;
 	s.format( L"%d.%d.%d.%d:%d", PRINTF_IP_AS_4_INTS(localIP), (Int)NETWORK_BASE_PORT_NUMBER );
 	return s;
+}
+
+void LANAPI::zh2JoinRefused( const LANMessage *msg )
+{
+	char mod[ARRAY_SIZE(msg->GameToJoin.serial) + 1] = {};
+	memcpy( mod, msg->GameToJoin.serial, sizeof(msg->GameToJoin.serial) );
+	// an older build sends a CD key there, not a mod name
+	const AsciiString theirMod = zh2JoinRequestFromZH2( msg->GameToJoin.iniCRC ) ? AsciiString( mod ) : AsciiString( "?" );
+	UnicodeString text;
+	text.format( TheGameText->fetch( "GUI:ZH2JoinRefused" ).str(), msg->name, zh2ModNameForPlayers( theirMod ).str() );
+	trace( "refused a join: their mod '%s'", theirMod.str() );
+	OnChat( UnicodeString::TheEmptyString, m_localIP, text, LANCHAT_SYSTEM );
 }

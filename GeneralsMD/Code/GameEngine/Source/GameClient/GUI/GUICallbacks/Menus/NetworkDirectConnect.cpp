@@ -50,6 +50,8 @@
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/ZH2LanLobby.h"
+#include "GameNetwork/ZH2PublicAddress.h"
+#include "GameClient/ZH2GameSpeedCombo.h"
 
 
 // window ids ------------------------------------------------------------------------------
@@ -77,6 +79,46 @@ static GameWindow *buttonJoin = nullptr;
 static GameWindow *editPlayerName = nullptr;
 static GameWindow *comboboxRemoteIP = nullptr;
 static GameWindow *staticLocalIP = nullptr;
+static GameWindow *zh2StaticPublic = nullptr; // ZH2: the public address (ZH2PublicAddress.h)
+static UnicodeString zh2PublicShown;
+
+// ZH2: one line under the remote address box, left of Back: this PC's public address and the port forward
+static void zh2ShowPublicAddress()
+{
+	zh2StaticPublic = nullptr;
+	zh2PublicShown.clear();
+	zh2PublicAddressStart();
+	if (staticLocalIP == nullptr || comboboxRemoteIP == nullptr || buttonBack == nullptr || staticLocalIP->winGetParent() == nullptr)
+		return;
+	// in the label's parent, from screen positions (the address box may sit in another parent)
+	Int x, y, w, h, px, py, cx, cy, cw, ch, bx, by;
+	staticLocalIP->winGetPosition(&x, &y);
+	staticLocalIP->winGetSize(&w, &h);
+	staticLocalIP->winGetParent()->winGetScreenPosition(&px, &py);
+	comboboxRemoteIP->winGetScreenPosition(&cx, &cy);
+	GadgetComboBoxGetEditBox(comboboxRemoteIP)->winGetSize(&cw, &ch);	// the closed box, not its drop-down
+	buttonBack->winGetScreenPosition(&bx, &by);
+	const Int right = bx - px - h / 2;	// up to the Back button
+	zh2StaticPublic = zh2CloneStaticText(staticLocalIP, x, cy - py + ch + h / 4, max(w, right - x), h, UnicodeString::TheEmptyString,
+		UnicodeString::TheEmptyString);
+	if (zh2StaticPublic != nullptr)
+	{
+		if (TextData *data = (TextData *)zh2StaticPublic->winGetUserData())
+			data->centered = FALSE;
+	}
+}
+
+static void zh2UpdatePublicAddress()
+{
+	if (zh2StaticPublic == nullptr)
+		return;
+	const UnicodeString text = zh2PublicAddressText();
+	if (text.compare(zh2PublicShown) != 0)
+	{
+		zh2PublicShown = text;
+		GadgetStaticTextSetText(zh2StaticPublic, text);
+	}
+}
 
 void PopulateRemoteIPComboBox()
 {
@@ -349,6 +391,7 @@ void NetworkDirectConnectInit( WindowLayout *layout, void *userData )
 	ipstr.format(L"%d.%d.%d.%d", PRINTF_IP_AS_4_INTS(ip));
 	ipstr = zh2DirectConnectHostText(ip); // ZH2: with the game port (to forward for internet games)
 	GadgetStaticTextSetText(staticLocalIP, ipstr);
+	zh2ShowPublicAddress(); // ZH2
 
 	TheLAN->RequestLobbyLeave(true);
 	layout->hide(FALSE);
@@ -402,6 +445,8 @@ void NetworkDirectConnectShutdown( WindowLayout *layout, void *userData )
 //-------------------------------------------------------------------------------------------------
 void NetworkDirectConnectUpdate( WindowLayout * layout, void *userData)
 {
+	zh2UpdatePublicAddress(); // ZH2
+
 	// We'll only be successful if we've requested to
 	if(isShuttingDown && TheShell->isAnimFinished() && TheTransitionHandler->isFinished())
 		shutdownComplete(layout);

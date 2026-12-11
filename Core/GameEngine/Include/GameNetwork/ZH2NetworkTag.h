@@ -19,3 +19,20 @@
 AsciiString zh2NetworkTagOption();
 /// The LAN game options carry exactly our tag
 Bool zh2HasMatchingNetworkTag( const AsciiString& options );
+
+/// Joining (also by IP, which skips the game list): the joiner's tag and mod go in its join request, the
+/// host's mod goes in its game options ("ZM=<mod>;" before the tag), so both sides can say what differs.
+/// "ZM=<mod name>;" with a mod, else empty
+AsciiString zh2ModNameOption();
+/// The mod named in game options ("ZM=..."), empty without one
+AsciiString zh2ModNameFromOptions( const AsciiString& options );
+/// Our mod's name, empty without one
+AsciiString zh2OwnModName();
+/// A mod name as players read it: the name, or "no mod"
+UnicodeString zh2ModNameForPlayers( const AsciiString& modName );
+/// Fill in a join request (LANMessage::GameToJoin): our tag and mod name
+void zh2FillJoinRequest( UnsignedInt *exeCRC, UnsignedInt *iniCRC, char *serial, Int serialSize );
+/// A join request from a ZH 2.0 build that sends its tag and mod (else: retail or an older build)
+Bool zh2JoinRequestFromZH2( UnsignedInt iniCRC );
+/// A join request from the same build and data as ours
+Bool zh2JoinRequestMatches( UnsignedInt exeCRC, UnsignedInt iniCRC );

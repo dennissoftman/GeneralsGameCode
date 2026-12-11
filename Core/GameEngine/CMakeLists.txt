@@ -1198,6 +1198,8 @@ list(APPEND GAMEENGINE_SRC
     Source/GameNetwork/ZH2NetGame.cpp
     Include/GameNetwork/ZH2LanLobby.h
     Source/GameNetwork/ZH2LanLobby.cpp
+    Include/GameNetwork/ZH2PublicAddress.h
+    Source/GameNetwork/ZH2PublicAddress.cpp
 )
 
 # ZH2: LAN games only between identical ZH 2.0 builds

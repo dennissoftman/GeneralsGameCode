@@ -39,6 +39,7 @@
 #include "GameNetwork/LANAPI.h"
 #include "GameNetwork/LANAPICallbacks.h"
 #include "GameNetwork/ZH2LanLobby.h"
+#include "GameNetwork/ZH2NetworkTag.h"
 #include "GameClient/MapUtil.h"
 
 void LANAPI::handleRequestLocations( LANMessage *msg, UnsignedInt senderIP )
@@ -305,6 +306,15 @@ void LANAPI::handleRequestJoin( LANMessage *msg, UnsignedInt senderIP )
 #if defined(RTS_DEBUG)
 			}
 #endif
+			if (canJoin && !zh2JoinRequestMatches(msg->GameToJoin.exeCRC, msg->GameToJoin.iniCRC)) // ZH2: another build or mod would desync
+			{
+				reply.messageType = LANMessage::MSG_JOIN_DENY;
+				reply.GameNotJoined.reason = LANAPIInterface::RET_CRC_MISMATCH;
+				reply.GameNotJoined.gameIP = m_localIP;
+				reply.GameNotJoined.playerIP = senderIP;
+				canJoin = false;
+				zh2JoinRefused(msg);
+			}
 
 // TheSuperHackers @tweak Disables the duplicate serial check
 #if 0

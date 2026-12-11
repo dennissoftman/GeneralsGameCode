@@ -23,3 +23,14 @@ if(ZH2_GNS_ROOT)
         message(STATUS "ZH2: GameNetworkingSockets found in ${ZH2_GNS_ROOT}")
     endif()
 endif()
+
+# ZH2: miniupnpc, the router forward of the game port for direct IP games (ZH2PublicAddress.h). From the same
+# vcpkg folder: vcpkg install miniupnpc:x86-windows-zh2 (static). Without it there's no UPnP, only the web lookup.
+if(ZH2_GNS_ROOT)
+    find_package(miniupnpc CONFIG)
+    if(miniupnpc_FOUND)
+        target_link_libraries(zh2_gns INTERFACE miniupnpc::miniupnpc iphlpapi)
+        target_compile_definitions(zh2_gns INTERFACE ZH2_HAS_MINIUPNPC)
+        message(STATUS "ZH2: miniupnpc found")
+    endif()
+endif()

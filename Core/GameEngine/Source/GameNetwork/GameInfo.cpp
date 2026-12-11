@@ -1075,6 +1075,7 @@ static AsciiString buildGameInfoAsciiString(const GameInfo& game, const AsciiStr
 		speed.format("GS=%d;", game.getZH2GameSpeed());
 		optionsString.concat(speed);
 	}
+	optionsString.concat(zh2ModNameOption());	// ZH2: the host's mod, for the "different mod" message
 	optionsString.concat(zh2NetworkTagOption());	// ZH2: build tag, only identical ZH 2.0 builds play LAN games together
 
 	return optionsString;
@@ -1187,8 +1188,8 @@ Bool ParseAsciiStringToGameInfo(GameInfo *game, AsciiString options)
 			break;
 		}
 
-		if (key.compare("Z2") == 0)
-			continue;	// ZH2: build tag, checked by the LAN code (zh2HasMatchingNetworkTag)
+		if (key.compare("Z2") == 0 || key.compare("ZM") == 0)
+			continue;	// ZH2: build tag and mod name, checked by the LAN code (zh2HasMatchingNetworkTag)
 		if (key.compare("GS") == 0)
 		{
 			zh2GameSpeed = atoi(val.str());	// ZH2: game speed

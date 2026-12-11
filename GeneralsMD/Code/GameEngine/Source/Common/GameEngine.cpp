@@ -111,6 +111,7 @@
 #include "GameClient/ZH2FrameGraph.h" // ZH2: frame-time graph
 #include "GameClient/ZH2CutsceneSkip.h"	// ZH2: Space skips a cutscene
 #include "GameClient/ZH2LanTest.h"	// ZH2: -zh2lantest
+#include "GameNetwork/ZH2PublicAddress.h"	// ZH2: UPnP forward of the game port
 
 
 //-------------------------------------------------------------------------------------------------
@@ -259,6 +260,8 @@ GameEngine::~GameEngine()
 
 	delete TheMapCache;
 	TheMapCache = nullptr;
+
+	zh2PublicAddressShutdown();	// ZH2: remove the router's forward of the game port (ZH2PublicAddress.h)
 
 //	delete TheShell;
 //	TheShell = nullptr;

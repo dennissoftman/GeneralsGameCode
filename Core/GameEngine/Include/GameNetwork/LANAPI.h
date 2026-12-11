@@ -389,7 +389,8 @@ protected:
 protected:
 	void sendMessage(LANMessage *msg, UnsignedInt ip = 0); // Convenience function
 	Bool zh2SendMessage(LANMessage *msg, UnsignedInt ip); // ZH2: lobby over GNS, see ZH2LanLobby.h
-	Bool zh2AcceptMessage(const LANMessage *msg, UnsignedInt fromPort); // ZH2: see ZH2LanLobby.h
+	void zh2JoinRefused(const LANMessage *msg); // ZH2: another build or mod asked to join, see ZH2LanLobby.h
+	Bool zh2AcceptMessage(const LANMessage *msg, UnsignedInt fromPort, UnsignedInt senderIP); // ZH2: see ZH2LanLobby.h
 	void removePlayer(LANPlayer *player);
 	void removeGame(LANGameInfo *game);
 	void addPlayer(LANPlayer *player);

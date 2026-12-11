@@ -18,6 +18,7 @@
 
 #include <set>
 #include <map>
+#include <string>
 
 static const char *const ZH2_MOD_KEY = "ZH2Mod";					// Options.ini
 static const char *const ZH2_MOD_MARKER = "ZH2ModStarting.txt";		// user data folder, while a saved mod starts
@@ -121,6 +122,31 @@ static AsciiString normalized( const AsciiString& s )
 		out.concat(c == '/' ? '\\' : (char)tolower((unsigned char)c));
 	}
 	return out;
+}
+
+/// A file that only translates (strings, a language's folder, voices): not part of the network tag.
+/// Takes a normalized path (lower case, backslashes).
+static Bool isTranslation( const AsciiString& name )
+{
+	static const char *const LANGUAGES[] = { "english", "russian", "german", "french", "spanish", "italian", "polish",
+		"korean", "chinese", "japanese", "brazilian", "portuguese", "czech", "ukrainian", "swedish", "dutch", "hungarian",
+		"turkish", "arabic", "finnish", "norwegian", "danish", "greek", "romanian" };
+	const char *s = name.str();
+	const Int len = name.getLength();
+	if (len > 4 && (strcmp( s + len - 4, ".csf" ) == 0 || strcmp( s + len - 4, ".str" ) == 0))
+		return TRUE;
+	if (strstr( s, "\\speech\\" ) != nullptr || strncmp( s, "speech\\", 7 ) == 0)
+		return TRUE;	// voices
+	if (strncmp( s, "data\\", 5 ) == 0)
+	{
+		for (Int i = 0; i < (Int)ARRAY_SIZE(LANGUAGES); ++i)
+		{
+			const size_t n = strlen( LANGUAGES[i] );
+			if (strncmp( s + 5, LANGUAGES[i], n ) == 0 && s[5 + n] == '\\')
+				return TRUE;	// Data\<language>\...
+		}
+	}
+	return FALSE;
 }
 
 static Bool wildcardMatch( const char *pattern, const char *s )
@@ -376,12 +402,34 @@ static void loadMod( const ZH2ModInfo& info )
 		}
 	}
 
-	// content CRC for the LAN tag: file names and sizes (same mod in another folder or on another PC = same CRC)
-	CRC crc;
+	// content CRC for the network tag: the names and sizes of the files the mod brings, inside its archives
+	// too (same mod in another folder or on another PC = same CRC). Translations don't count: players
+	// with the same mod in another language play together (isTranslation).
+	std::set< std::pair<std::string, UnsignedInt> > content;
 	for (ZH2ModFileSizes::const_iterator it = files.begin(); it != files.end(); ++it)
 	{
 		const AsciiString name = normalized(it->first);
-		crc.computeCRC( name.str(), name.getLength() );
+		if (!isBig(name) && !isTranslation(name))
+			content.insert( std::make_pair( std::string( name.str() ), it->second ) );
+	}
+	for (std::set<ArchiveFile *>::const_iterator ait = s_modArchives.begin(); ait != s_modArchives.end(); ++ait)
+	{
+		FilenameList entries;
+		(*ait)->getFileListInDirectory( AsciiString::TheEmptyString, AsciiString::TheEmptyString, "*", entries, TRUE );
+		for (FilenameList::const_iterator eit = entries.begin(); eit != entries.end(); ++eit)
+		{
+			AsciiString name = normalized(*eit);
+			while (name.startsWith( "\\" ))
+				name = name.str() + 1;	// the listing starts at the archive's root
+			FileInfo fi;
+			if (!isTranslation(name) && (*ait)->getFileInfo( *eit, &fi ))
+				content.insert( std::make_pair( std::string( name.str() ), (UnsignedInt)fi.sizeLow ) );
+		}
+	}
+	CRC crc;
+	for (std::set< std::pair<std::string, UnsignedInt> >::const_iterator it = content.begin(); it != content.end(); ++it)
+	{
+		crc.computeCRC( it->first.c_str(), (Int)it->first.size() );
 		const UnsignedInt size = it->second;
 		crc.computeCRC( &size, sizeof(size) );
 	}
