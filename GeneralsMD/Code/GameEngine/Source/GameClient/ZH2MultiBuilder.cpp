@@ -6,6 +6,7 @@
 
 #include "GameClient/ZH2MultiBuilder.h"
 
+#include <algorithm>
 #include <map>
 #include <vector>
 
@@ -23,11 +24,16 @@
 
 namespace
 {
-	/// builders given a building lately: the logic hasn't taken the order yet, so they count as busy
-	std::map<ObjectID, UnsignedInt> s_recentlyGiven;	///< id -> timeGetTime() when given
+	/// Builders given buildings lately: the logic takes the orders a moment later (network), so until
+	/// then they count with what they were given.
+	struct RecentGive
+	{
+		UnsignedInt msec;	///< timeGetTime() of the last building given
+		Int load;			///< its load counting the buildings given
+	};
+	std::map<ObjectID, RecentGive> s_recentlyGiven;
 	const UnsignedInt RECENT_MSEC = 1500;
 
-	ObjectID s_shiftChainBuilder = INVALID_ID;	///< Shift-placed buildings all go to this one
 	ObjectID s_pickedBuilder = INVALID_ID;
 	UnsignedInt s_pickedFrame = 0;
 
@@ -44,23 +50,44 @@ namespace
 			&& !obj->isEffectivelyDead() && obj->getContainedBy() == nullptr;
 	}
 
-	/// 0 idle, 1 GLA worker on a supply run, 2 building / queued / just given a building
-	Int busyness( Object *obj )
+	/// The buildings this builder has to put up: the one under way and the queued ones.
+	Int logicLoad( Object *obj, Coord3D *lastPoint )
 	{
 		AIUpdateInterface *ai = obj->getAI();
 		DozerAIInterface *dozer = ai->getDozerAIInterface();
-		std::map<ObjectID, UnsignedInt>::const_iterator it = s_recentlyGiven.find( obj->getID() );
-		if (it != s_recentlyGiven.end() && timeGetTime() - it->second < RECENT_MSEC)
-			return 2;
+		*lastPoint = *obj->getPosition();
+		Int load = 0;
 		if (dozer->isTaskPending( DOZER_TASK_BUILD ) || dozer->getCurrentTask() == DOZER_TASK_BUILD)
-			return 2;
+			++load;
 		std::vector<ZH2QueuedPoint> queue;
 		zh2GetOrderQueuePoints( obj, queue );
-		if (!queue.empty())
-			return 2;
-		const WorkerAIInterface *worker = ai->getWorkerAIInterface();
-		if (worker && worker->zh2IsFerryingSupplies())
-			return 1;
+		for (size_t i = 0; i < queue.size(); ++i)
+		{
+			if (queue[i].kind == ZH2QP_BUILD)
+				++load;
+			*lastPoint = queue[i].pos;	// where it will be when it gets to a new building
+		}
+		return load;
+	}
+
+	Int load( Object *obj, Coord3D *lastPoint )
+	{
+		const Int fromLogic = logicLoad( obj, lastPoint );
+		std::map<ObjectID, RecentGive>::const_iterator it = s_recentlyGiven.find( obj->getID() );
+		if (it != s_recentlyGiven.end() && timeGetTime() - it->second.msec < RECENT_MSEC)
+			return std::max( fromLogic, it->second.load );
+		return fromLogic;
+	}
+
+	/// 0 idle, 1 GLA worker on a supply run, 2 has something else to do
+	Int busyness( Object *obj )
+	{
+		AIUpdateInterface *ai = obj->getAI();
+		if (!ai->isIdle())
+		{
+			const WorkerAIInterface *worker = ai->getWorkerAIInterface();
+			return (worker && worker->zh2IsFerryingSupplies()) ? 1 : 2;
+		}
 		return 0;
 	}
 }
@@ -109,7 +136,6 @@ Object *zh2PickBuilderForPlacement( Object *previewBuilder, const Coord3D *pos )
 	s_pickedBuilder = INVALID_ID;
 	if (!zh2SelectionIsSameBuilders() || pos == nullptr)
 	{
-		s_shiftChainBuilder = INVALID_ID;
 		return previewBuilder;
 	}
 
@@ -119,37 +145,33 @@ Object *zh2PickBuilderForPlacement( Object *previewBuilder, const Coord3D *pos )
 		if (isUsable( *it ))
 			builders.push_back( (*it)->getObject() );
 
-	const Bool shift = TheKeyboard != nullptr && TheKeyboard->isShift();
+	// Each building goes to the builder with the fewest buildings to put up (with Shift too, so a
+	// Shift-placed grid is shared out), then an idle one before a GLA worker on a supply run before a
+	// busy one, then the nearest to where it will be when it is free.
 	Object *pick = nullptr;
-	if (shift && s_shiftChainBuilder != INVALID_ID)
+	Int bestLoad = 0;
+	Int bestBusy = 0;
+	Real bestDist = 0.0f;
+	for (size_t i = 0; i < builders.size(); ++i)
 	{
-		for (size_t i = 0; i < builders.size(); ++i)
-			if (builders[i]->getID() == s_shiftChainBuilder)
-				pick = builders[i];
-	}
-	if (pick == nullptr)
-	{
-		Int bestBusy = 0;
-		Real bestDist = 0.0f;
-		for (size_t i = 0; i < builders.size(); ++i)
+		Object *obj = builders[i];
+		Coord3D from;
+		const Int l = load( obj, &from );
+		const Int busy = busyness( obj );
+		const Real dx = from.x - pos->x;
+		const Real dy = from.y - pos->y;
+		const Real dist = dx * dx + dy * dy;
+		if (pick == nullptr || l < bestLoad || (l == bestLoad && (busy < bestBusy || (busy == bestBusy && (dist < bestDist
+			|| (dist == bestDist && obj->getID() < pick->getID()))))))
 		{
-			Object *obj = builders[i];
-			const Int busy = busyness( obj );
-			const Real dx = obj->getPosition()->x - pos->x;
-			const Real dy = obj->getPosition()->y - pos->y;
-			const Real dist = dx * dx + dy * dy;
-			if (pick == nullptr || busy < bestBusy || (busy == bestBusy && (dist < bestDist
-				|| (dist == bestDist && obj->getID() < pick->getID()))))
-			{
-				pick = obj;
-				bestBusy = busy;
-				bestDist = dist;
-			}
+			pick = obj;
+			bestLoad = l;
+			bestBusy = busy;
+			bestDist = dist;
 		}
 	}
 	if (pick == nullptr)
 		return previewBuilder;
-	s_shiftChainBuilder = shift ? pick->getID() : INVALID_ID;
 
 	// the logic builds with the first unit of the selected group: send the selection with the pick first
 	GameMessage *group = TheMessageStream->appendMessage( GameMessage::MSG_CREATE_SELECTED_GROUP_NO_SOUND );
@@ -164,14 +186,17 @@ Object *zh2PickBuilderForPlacement( Object *previewBuilder, const Coord3D *pos )
 
 	// forget old entries, remember this one
 	const UnsignedInt now = timeGetTime();
-	for (std::map<ObjectID, UnsignedInt>::iterator it = s_recentlyGiven.begin(); it != s_recentlyGiven.end(); )
+	for (std::map<ObjectID, RecentGive>::iterator it = s_recentlyGiven.begin(); it != s_recentlyGiven.end(); )
 	{
-		if (now - it->second >= RECENT_MSEC)
+		if (now - it->second.msec >= RECENT_MSEC)
 			s_recentlyGiven.erase( it++ );
 		else
 			++it;
 	}
-	s_recentlyGiven[pick->getID()] = now;
+	RecentGive given;
+	given.msec = now;
+	given.load = bestLoad + 1;
+	s_recentlyGiven[pick->getID()] = given;
 	s_pickedBuilder = pick->getID();
 	s_pickedFrame = TheGameClient ? TheGameClient->getFrame() : 0;
 	return pick;
