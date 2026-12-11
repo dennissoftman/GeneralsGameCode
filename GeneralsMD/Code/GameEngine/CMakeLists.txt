@@ -1199,6 +1199,8 @@ target_sources(z_gameengine PRIVATE
     Source/GameClient/ZH2RandomGenerals.cpp
     Include/GameClient/ZH2FrameGraph.h
     Source/GameClient/ZH2FrameGraph.cpp
+    Include/GameClient/ZH2NetGraph.h
+    Source/GameClient/ZH2NetGraph.cpp
     Include/GameClient/ZH2HudStack.h
     Source/GameClient/ZH2HudStack.cpp
     Include/GameClient/ZH2CutsceneSkip.h

@@ -32,6 +32,7 @@
 #include "GameClient/ZH2AIOverlay.h"	// ZH2
 #include "GameClient/ZH2HudStack.h"	// ZH2: top-left HUD column
 #include "GameClient/ZH2FrameGraph.h"	// ZH2
+#include "GameClient/ZH2NetGraph.h"	// ZH2
 #include "GameClient/ZH2CutsceneSkip.h"	// ZH2: Space skips a cutscene
 #include "GameClient/ZH2Patrol.h"	// ZH2: patrol
 #include "GameLogic/ZH2OrderQueue.h"	// ZH2: Shift+click order queue
@@ -1286,6 +1287,7 @@ InGameUI::~InGameUI()
 	freeCustomUiResources();
 	zh2FreeAIOverlay();	// ZH2
 	zh2FreeFrameGraph();	// ZH2
+	zh2FreeNetGraph();	// ZH2
 	zh2FreeCutsceneSkip();	// ZH2
 
 	// delete the array for the drawables
@@ -3820,6 +3822,7 @@ void InGameUI::postWindowDraw()
 		zh2HudBegin( kHudAnchorX, kHudAnchorY );
 		zh2HudAdd( rowHeight );
 		zh2HudAdd( zh2DrawFrameGraph( zh2HudLeft(), zh2HudNextTop() ) );
+		zh2HudAdd( zh2DrawNetGraph( zh2HudLeft(), zh2HudNextTop() ) );
 		zh2HudAdd( zh2DrawAIOverlayPanel( zh2HudLeft(), zh2HudNextTop() ) );
 	}
 	zh2DrawCutsceneSkipHint();	// ZH2: "Space: skip" during a cutscene

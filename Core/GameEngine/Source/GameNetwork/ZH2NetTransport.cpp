@@ -988,6 +988,39 @@ Int zh2NetTransportMaxPing()
 	return worst;
 }
 
+void zh2NetTransportFakeLag( Int lagMs, Real lossPercent )
+{
+	if (!zh2NetEnsureGns())
+		return;
+	ISteamNetworkingUtils *utils = SteamNetworkingUtils();
+	utils->SetGlobalConfigValueInt32( k_ESteamNetworkingConfig_FakePacketLag_Send, lagMs / 2 );
+	utils->SetGlobalConfigValueInt32( k_ESteamNetworkingConfig_FakePacketLag_Recv, lagMs - lagMs / 2 );
+	utils->SetGlobalConfigValueFloat( k_ESteamNetworkingConfig_FakePacketLoss_Send, lossPercent );
+	utils->SetGlobalConfigValueFloat( k_ESteamNetworkingConfig_FakePacketLoss_Recv, lossPercent );
+}
+
+Int zh2NetTransportLinkStats( ZH2NetLinkStats *out, Int max )
+{
+	Int n = 0;
+	if (!s_channels[CHANNEL_MATCH].open)
+		return n;
+	for (const Link &l : s_socket.links)
+	{
+		SteamNetConnectionRealTimeStatus_t rt;
+		if (n >= max || !l.connected || l.key == 0
+			|| SteamNetworkingSockets()->GetConnectionRealTimeStatus( l.conn, &rt, 0, nullptr ) != k_EResultOK)
+			continue;
+		ZH2NetLinkStats &s = out[n++];
+		s.ip = (UnsignedInt)(l.key >> 16);
+		s.port = (UnsignedShort)(l.key & 0xffff);
+		s.ping = rt.m_nPing;
+		s.delivered = rt.m_flConnectionQualityRemote;
+		s.sendKBps = rt.m_flOutBytesPerSec / 1024.0f;
+		s.recvKBps = rt.m_flInBytesPerSec / 1024.0f;
+	}
+	return n;
+}
+
 AsciiString zh2NetTransportStatus()
 {
 	if (!s_channels[CHANNEL_MATCH].open)
@@ -1056,6 +1089,8 @@ Int zh2NetTransportWrite( Transport *, UDP &udp, const unsigned char *msg, Unsig
 Int zh2NetTransportRead( Transport *, UDP &udp, unsigned char *msg, UnsignedInt len, sockaddr_in *from ) { return udp.Read( msg, len, from ); }
 void zh2NetTransportClose( Transport * ) {}
 Int zh2NetTransportMaxPing() { return -1; }
+Int zh2NetTransportLinkStats( ZH2NetLinkStats *, Int ) { return 0; }
+void zh2NetTransportFakeLag( Int, Real ) {}
 AsciiString zh2NetTransportStatus() { return "UDP"; }
 
 #endif

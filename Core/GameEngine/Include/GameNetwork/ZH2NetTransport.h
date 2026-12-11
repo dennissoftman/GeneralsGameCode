@@ -86,5 +86,19 @@ Int zh2NetTransportRead( Transport *transport, UDP &udp, unsigned char *msg, Uns
 AsciiString zh2NetTransportStatus();
 /// The highest GNS ping (ms) of the connected peers of the match transport, or -1.
 Int zh2NetTransportMaxPing();
+/// One GNS connection of the match, for the network panel of the performance overlay (ZH2NetGraph.h).
+struct ZH2NetLinkStats
+{
+	UnsignedInt ip;			///< the address the player plays under
+	UnsignedShort port;
+	Int ping;				///< ms
+	Real delivered;			///< share of our packets it got lately (0-1), -1 if not known yet
+	Real sendKBps, recvKBps;
+};
+/// The connected links while a match runs over GNS (clients: the host; the host: every client); returns
+/// how many were filled.
+Int zh2NetTransportLinkStats( ZH2NetLinkStats *out, Int max );
+/// Tests: GNS adds this round-trip delay (ms) and loss (percent each way) to every connection.
+void zh2NetTransportFakeLag( Int lagMs, Real lossPercent );
 /// Close the GNS sockets of this transport (Transport::reset).
 void zh2NetTransportClose( Transport *transport );

@@ -68,6 +68,7 @@ namespace
 			else if (key.compareNoCase( "humans" ) == 0) s_test.humans = atoi( value.str() );
 			else if (key.compareNoCase( "name" ) == 0) s_test.name.translate( value );
 			else if (key.compareNoCase( "seconds" ) == 0) s_test.seconds = atoi( value.str() );
+			else if (key.compareNoCase( "lag" ) == 0) zh2NetTransportFakeLag( atoi( value.str() ), 0.5f );	// round trip, ms
 			else if (key.compareNoCase( "map" ) == 0) s_test.map = value;
 			else if (key.compareNoCase( "result" ) == 0) s_test.result = value;
 			else if (key.compareNoCase( "timeout" ) == 0) s_test.timeout = atoi( value.str() );
