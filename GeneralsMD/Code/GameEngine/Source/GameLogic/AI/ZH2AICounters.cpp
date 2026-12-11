@@ -33,14 +33,24 @@ namespace
 {
 	const Real SWAP_MIN_GAIN = 1.25f;		///< a substitute scores at least this much better
 	const Real COST_RANGE = 2.0f;			///< and costs between 1/2 and 2 times as much
+	const Real CROSS_KIND_GAIN = 1.5f;		///< another kind (infantry for tanks, helicopters for infantry): this much better
+	const Real CROSS_KIND_COST_RANGE = 4.0f;	///< and between 1/4 and 4 times the cost
+	const Int MAX_COUNT_FACTOR = 3;			///< swaps keep the cost: up to 3 cheap units for an expensive one
+	const Real SPLASH_SPACING_INFANTRY = 18.0f;	///< typical distance between infantry in a group
+	const Real SPLASH_SPACING_VEHICLE = 40.0f;	///< and between vehicles
+	const Real SPLASH_MAX_HITS = 4.0f;		///< a blast hits at most this many units
+	const Real MIN_RANGE_MAX_PENALTY = 0.5f;	///< units that close in under a minimum range: down to half the damage
 	const Int MIN_TEAM_UNITS = 3;			///< smaller teams are special (heroes, hackers, artillery pairs)
 
 	enum Family { FAMILY_NONE, FAMILY_VEHICLE, FAMILY_INFANTRY, FAMILY_AIR };
 
 	struct WeaponStat
 	{
-		Real dpf;			///< damage per logic frame (clips and reloads included)
+		Real rate;			///< shots per logic frame (clips and reloads included)
+		Real primary, secondary;	///< damage per shot inside the primary radius, and between it and the secondary
+		Real primaryRadius, secondaryRadius;
 		Real range;
+		Real minRange;		///< minimum attack range (artillery)
 		DamageType type;
 		Bool air, ground;	///< can hit aircraft, ground
 		const WeaponTemplate *tmpl;	// ZH2: anti-air
@@ -54,10 +64,27 @@ namespace
 		Family family;
 		Bool combat;		///< has a weapon that does real damage
 		Bool suicide;		///< a weapon kills the unit itself (Terrorist, Bomb Truck)
+		Bool jet;			///< a fixed-wing aircraft: needs a parking place
+		Bool transport;		///< carries troops (Humvee, Battle Bus, Troop Crawler): its worth is who rides in it
 	};
 
+	/// Caches, all for the game (the data doesn't change in a game; cleared in zh2ResetAICounters).
 	typedef std::map<const ThingTemplate *, UnitStat> StatMap;
 	StatMap s_stats;
+
+	/// a weapon of `a` that can hit `b`, and its damage multiplier against it (rate, armour, anti-air)
+	struct PairWeapon
+	{
+		const WeaponStat *w;	///< points into s_stats (map nodes don't move)
+		Real mult;
+	};
+	typedef std::pair<const ThingTemplate *, const ThingTemplate *> Pair;
+	typedef std::map<Pair, std::vector<PairWeapon> > PairMap;
+	PairMap s_pairs;
+
+	/// the units each player's team templates use (its "vocabulary"), by player index
+	Bool s_vocabularyKnown[MAX_PLAYER_COUNT];
+	std::vector<const ThingTemplate *> s_vocabulary[MAX_PLAYER_COUNT];
 
 	struct LastSwap
 	{
@@ -97,6 +124,61 @@ namespace
 		return 0;
 	}
 
+	/// the damaging weapons of one weapon set of `t`
+	void readWeaponSet( const WeaponTemplateSet *set, UnitStat& s )
+	{
+		if (set == nullptr)
+			return;
+		const WeaponBonus bonus;
+		for (Int slot = PRIMARY_WEAPON; slot < WEAPONSLOT_COUNT; ++slot)
+		{
+			const WeaponTemplate *w = set->getNth( (WeaponSlotType)slot );
+			if (w == nullptr)
+				continue;
+			if (w->getAffectsMask() & WEAPON_KILLS_SELF)
+			{
+				s.suicide = TRUE;
+				continue;
+			}
+			if (!damaging( w->getDamageType() ))
+				continue;
+			const Real damage = w->getPrimaryDamage( bonus );
+			if (damage <= 0 || damage >= HUGE_DAMAGE_AMOUNT)
+				continue;
+			const Real delay = (Real)std::max( 1, w->getDelayBetweenShots( bonus ) );
+			const Int clip = w->getClipSize();
+			WeaponStat ws;
+			ws.rate = clip > 0
+				? clip / (clip * delay + (Real)std::max( 0, w->getClipReloadTime( bonus ) ))
+				: 1.0f / delay;
+			ws.primary = damage;
+			ws.primaryRadius = std::max( 0.0f, w->getPrimaryDamageRadius( bonus ) );
+			ws.secondary = std::max( 0.0f, w->getSecondaryDamage( bonus ) );
+			ws.secondaryRadius = std::max( 0.0f, w->getSecondaryDamageRadius( bonus ) );
+			if (ws.secondary >= HUGE_DAMAGE_AMOUNT)
+				ws.secondary = 0;
+			ws.range = w->getAttackRange( bonus );
+			ws.minRange = std::max( 0.0f, w->getMinimumAttackRange() );
+			ws.type = w->getDamageType();
+			ws.tmpl = w;
+			ws.air = (w->getAntiMask() & WEAPON_ANTI_AIRBORNE_VEHICLE) != 0;
+			ws.ground = (w->getAntiMask() & WEAPON_ANTI_GROUND) != 0;
+			if (ws.air || ws.ground)
+			{
+				s.weapons.push_back( ws );
+				s.combat = TRUE;
+			}
+		}
+	}
+
+	Real setDamage( const UnitStat& s )
+	{
+		Real sum = 0;
+		for (size_t i = 0; i < s.weapons.size(); ++i)
+			sum += s.weapons[i].rate * s.weapons[i].primary;
+		return sum;
+	}
+
 	const UnitStat& stats( const ThingTemplate *t )
 	{
 		StatMap::iterator it = s_stats.find( t );
@@ -109,40 +191,32 @@ namespace
 		s.armor = armorSet ? armorSet->getArmorTemplate() : nullptr;
 		s.combat = FALSE;
 		s.suicide = FALSE;
-		const WeaponBonus bonus;
-		if (const WeaponTemplateSet *set = t->findWeaponTemplateSet( WeaponSetFlags() ))
+		// The default weapon set. When it has no damaging weapon (mod units and Combat Cycles whose gun
+		// comes with a rider, a deployed state or an upgrade), the strongest of its other sets.
+		readWeaponSet( t->findWeaponTemplateSet( WeaponSetFlags() ), s );
+		if (!s.combat)
 		{
-			for (Int slot = PRIMARY_WEAPON; slot < WEAPONSLOT_COUNT; ++slot)
+			const WeaponTemplateSetVector& sets = t->getWeaponTemplateSets();
+			UnitStat bestSet;
+			Real bestDamage = 0;
+			for (size_t i = 0; i < sets.size(); ++i)
 			{
-				const WeaponTemplate *w = set->getNth( (WeaponSlotType)slot );
-				if (w == nullptr)
-					continue;
-				if (w->getAffectsMask() & WEAPON_KILLS_SELF)
+				UnitStat trial;
+				trial.combat = FALSE;
+				trial.suicide = FALSE;
+				readWeaponSet( &sets[i], trial );
+				const Real d = setDamage( trial );
+				if (trial.combat && d > bestDamage)
 				{
-					s.suicide = TRUE;
-					continue;
+					bestDamage = d;
+					bestSet = trial;
 				}
-				if (!damaging( w->getDamageType() ))
-					continue;
-				const Real damage = w->getPrimaryDamage( bonus );
-				if (damage <= 0 || damage >= HUGE_DAMAGE_AMOUNT)
-					continue;
-				const Real delay = (Real)std::max( 1, w->getDelayBetweenShots( bonus ) );
-				const Int clip = w->getClipSize();
-				WeaponStat ws;
-				ws.dpf = clip > 0
-					? damage * clip / (clip * delay + (Real)std::max( 0, w->getClipReloadTime( bonus ) ))
-					: damage / delay;
-				ws.range = w->getAttackRange( bonus );
-				ws.type = w->getDamageType();
-				ws.tmpl = w;
-				ws.air = (w->getAntiMask() & WEAPON_ANTI_AIRBORNE_VEHICLE) != 0;
-				ws.ground = (w->getAntiMask() & WEAPON_ANTI_GROUND) != 0;
-				if (ws.air || ws.ground)
-				{
-					s.weapons.push_back( ws );
-					s.combat = TRUE;
-				}
+			}
+			if (bestDamage > 0)
+			{
+				s.weapons = bestSet.weapons;
+				s.combat = TRUE;
+				s.suicide = s.suicide || bestSet.suicide;
 			}
 		}
 		if (t->isKindOf( KINDOF_AIRCRAFT ))
@@ -153,25 +227,79 @@ namespace
 			s.family = FAMILY_VEHICLE;
 		else
 			s.family = FAMILY_NONE;
+		s.jet = t->isKindOf( KINDOF_AIRCRAFT ) && !t->isKindOf( KINDOF_PRODUCED_AT_HELIPAD );
+		s.transport = t->isKindOf( KINDOF_TRANSPORT );
+		const ModuleInfo& mi = t->getBehaviorModuleInfo();
+		for (Int i = 0; i < mi.getCount() && !s.transport; ++i)
+		{
+			const AsciiString name = mi.getNthName( i );	// mods that forget the KindOf
+			if (name.compare( "TransportContain" ) == 0 || name.compare( "HelixContain" ) == 0
+				|| name.compare( "OverlordContain" ) == 0 || name.compare( "RiderChangeContain" ) == 0)
+				s.transport = TRUE;
+		}
 		return s_stats[t] = s;
 	}
 
-	/// damage per frame `a` deals to `b` with its best weapon that can hit it (and that weapon's range)
-	Real dpf( const ThingTemplate *a, const ThingTemplate *b, Real *range = nullptr )
+	const std::vector<PairWeapon>& pairWeapons( const ThingTemplate *a, const ThingTemplate *b )
 	{
+		const Pair key( a, b );
+		PairMap::iterator it = s_pairs.find( key );
+		if (it != s_pairs.end())
+			return it->second;
+		std::vector<PairWeapon>& out = s_pairs[key];
 		const UnitStat& sa = stats( a );
 		const UnitStat& sb = stats( b );
 		const Bool bAir = b->isKindOf( KINDOF_AIRCRAFT );
-		Real best = 0;
-		if (range)
-			*range = 0;
 		for (size_t i = 0; i < sa.weapons.size(); ++i)
 		{
 			const WeaponStat& w = sa.weapons[i];
 			if (bAir ? !w.air : !w.ground)
 				continue;
-			const Real d = w.dpf * (sb.armor ? sb.armor->adjustDamage( w.type, 1.0f ) : 1.0f)
+			PairWeapon pw;
+			pw.w = &w;
+			pw.mult = w.rate * (sb.armor ? sb.armor->adjustDamage( w.type, 1.0f ) : 1.0f)
 				* zh2AntiAirFactorEstimate( w.tmpl, a, b );	// ZH2: anti-air
+			if (pw.mult > 0)
+				out.push_back( pw );
+		}
+		return out;
+	}
+
+	/// how many units of `b`'s kind a blast of this radius hits, when `group` of them are about
+	Real splashHits( Real radius, const UnitStat& sb, Real group )
+	{
+		if (radius <= 0 || group <= 1)
+			return 1.0f;
+		Real spacing;
+		if (sb.family == FAMILY_INFANTRY)
+			spacing = SPLASH_SPACING_INFANTRY;
+		else if (sb.family == FAMILY_VEHICLE)
+			spacing = SPLASH_SPACING_VEHICLE;
+		else
+			return 1.0f;	// aircraft spread out, a building is one target
+		const Real r = radius / spacing;
+		return std::max( 1.0f, std::min( std::min( SPLASH_MAX_HITS, group ), 1.0f + r * r ) );
+	}
+
+	/// damage per frame `a` deals to `b` with its best weapon that can hit it (and that weapon's range).
+	/// `group`: how many units of `b`'s kind stand together (splash damage hits several); a weapon with a
+	/// minimum range loses up to half against units that can drive or walk under it.
+	Real dpf( const ThingTemplate *a, const ThingTemplate *b, Real group, Real *range = nullptr )
+	{
+		const std::vector<PairWeapon>& ws = pairWeapons( a, b );
+		const UnitStat& sb = stats( b );
+		const Bool closesIn = sb.family == FAMILY_INFANTRY || sb.family == FAMILY_VEHICLE;
+		Real best = 0;
+		if (range)
+			*range = 0;
+		for (size_t i = 0; i < ws.size(); ++i)
+		{
+			const WeaponStat& w = *ws[i].w;
+			const Real inner = splashHits( w.primaryRadius, sb, group );
+			const Real outer = w.secondaryRadius > w.primaryRadius ? splashHits( w.secondaryRadius, sb, group ) : inner;
+			Real d = ws[i].mult * (w.primary * inner + w.secondary * (outer - inner));
+			if (closesIn && w.minRange > 0 && w.range > 0)
+				d *= std::max( MIN_RANGE_MAX_PENALTY, 1.0f - w.minRange / w.range );
 			if (d > best)
 			{
 				best = d;
@@ -187,6 +315,7 @@ namespace
 		const ThingTemplate *t;
 		Real weight;	///< share of the known army's cost
 		Real cost;
+		Real group;		///< how many known units of its kind (infantry, vehicles) there are, for splash
 	};
 
 	/// the enemy army `ai` knows: its combat units and armed buildings, by template
@@ -194,6 +323,7 @@ namespace
 	{
 		out.clear();
 		Real total = 0;
+		Real kindCount[FAMILY_AIR + 1] = { 0, 0, 0, 0 };
 		for (Object *obj = TheGameLogic->getFirstObject(); obj; obj = obj->getNextObject())
 		{
 			if (obj->isEffectivelyDead() || obj->getControllingPlayer() == nullptr
@@ -213,19 +343,25 @@ namespace
 				++k;
 			if (k == out.size())
 			{
-				Known n = { t, 0, cost };
+				Known n = { t, 0, cost, 1 };
 				out.push_back( n );
 			}
 			out[k].weight += cost;
 			total += cost;
+			if (!t->isKindOf( KINDOF_STRUCTURE ))
+				kindCount[stats( t ).family] += 1;
 		}
 		for (size_t k = 0; k < out.size(); ++k)
+		{
 			out[k].weight /= total;
+			out[k].group = std::max( 1.0f, kindCount[stats( out[k].t ).family] );
+		}
 	}
 
 	/// `c` against the army: offense = enemy cost it destroys per second, exposure = damage per second it
 	/// takes per enemy cost (value = offense x health / (cost x exposure): cost traded per cost lost)
-	void score( const ThingTemplate *c, const Player *owner, const std::vector<Known>& army, Real *offense, Real *exposure, Real *cost )
+	void score( const ThingTemplate *c, const Player *owner, const std::vector<Known>& army, Real teamSize,
+		Real *offense, Real *exposure, Real *cost )
 	{
 		*offense = 0;
 		*exposure = 0;
@@ -233,8 +369,8 @@ namespace
 		{
 			// outranged: it takes fire while closing in, so it counts for up to half less against that enemy
 			Real myRange = 0, theirRange = 0;
-			const Real mine = dpf( c, army[k].t, &myRange );
-			const Real theirs = dpf( army[k].t, c, &theirRange );
+			const Real mine = dpf( c, army[k].t, army[k].group, &myRange );
+			const Real theirs = dpf( army[k].t, c, teamSize, &theirRange );	// their splash on our team
 			Real rangeFactor = 1.0f;
 			if (theirs > 0 && theirRange > myRange && theirRange > 0)
 				rangeFactor = std::max( 0.5f, myRange / theirRange );
@@ -262,16 +398,24 @@ namespace
 	void candidates( Player *ai, std::vector<const ThingTemplate *>& out )
 	{
 		out.clear();
-		std::vector<const ThingTemplate *> vocabulary;
-		const Player::PlayerTeamList *protos = ai->getPlayerTeams();
-		for (Player::PlayerTeamList::const_iterator it = protos->begin(); it != protos->end(); ++it)
+		const Int index = ai->getPlayerIndex();
+		if (index < 0 || index >= MAX_PLAYER_COUNT)
+			return;
+		std::vector<const ThingTemplate *>& vocabulary = s_vocabulary[index];
+		if (!s_vocabularyKnown[index])
 		{
-			const TeamTemplateInfo *info = (*it)->getTemplateInfo();
-			for (Int u = 0; u < info->m_numUnitsInfo; ++u)
+			s_vocabularyKnown[index] = TRUE;
+			vocabulary.clear();
+			const Player::PlayerTeamList *protos = ai->getPlayerTeams();
+			for (Player::PlayerTeamList::const_iterator it = protos->begin(); it != protos->end(); ++it)
 			{
-				const ThingTemplate *t = TheThingFactory->findTemplate( info->m_unitsInfo[u].unitThingName );
-				if (t && std::find( vocabulary.begin(), vocabulary.end(), t ) == vocabulary.end())
-					vocabulary.push_back( t );
+				const TeamTemplateInfo *info = (*it)->getTemplateInfo();
+				for (Int u = 0; u < info->m_numUnitsInfo; ++u)
+				{
+					const ThingTemplate *t = TheThingFactory->findTemplate( info->m_unitsInfo[u].unitThingName );
+					if (t && std::find( vocabulary.begin(), vocabulary.end(), t ) == vocabulary.end())
+						vocabulary.push_back( t );
+				}
 			}
 		}
 		for (BuildListInfo *info = ai->getBuildList(); info; info = info->getNext())
@@ -367,7 +511,7 @@ void zh2AdaptTeamOrders( Player *player, const TeamPrototype *proto, WorkOrder *
 	Real maxExposure = 0;
 	for (size_t i = 0; i < all.size(); ++i)
 	{
-		score( all[i], player, army, &offense[i], &exposure[i], &cost[i] );
+		score( all[i], player, army, (Real)teamUnits, &offense[i], &exposure[i], &cost[i] );
 		maxExposure = std::max( maxExposure, exposure[i] );
 	}
 	const Real floor = std::max( 1e-6f, 0.2f * maxExposure );
@@ -384,24 +528,28 @@ void zh2AdaptTeamOrders( Player *player, const TeamPrototype *proto, WorkOrder *
 			continue;
 		done.push_back( from );
 		const UnitStat& fs = stats( from );
-		if (!fs.combat || fs.suicide || fs.family == FAMILY_NONE || from->isKindOf( KINDOF_HERO ))
-			continue;
+		if (!fs.combat || fs.suicide || fs.transport || fs.family == FAMILY_NONE || from->isKindOf( KINDOF_HERO ))
+			continue;	// (transports: the scripts may load them, and some come with troops inside)
 		const size_t fi = std::find( all.begin(), all.end(), from ) - all.begin();
 		if (value[fi] <= 0 && offense[fi] <= 0)
 			continue;
 
+		// the same kind, or another kind if clearly better
 		const ThingTemplate *best = nullptr;
-		Real bestValue = value[fi] * SWAP_MIN_GAIN;
-		if (bestValue <= 0)
-			bestValue = 1e-12f;
+		Real bestValue = 0;
 		for (size_t i = 0; i < all.size(); ++i)
 		{
 			const ThingTemplate *c = all[i];
-			if (c == from || std::find( pool.begin(), pool.end(), c ) == pool.end() || stats( c ).family != fs.family)
+			if (c == from || std::find( pool.begin(), pool.end(), c ) == pool.end())
 				continue;
-			if (cost[i] > cost[fi] * COST_RANGE || cost[i] * COST_RANGE < cost[fi])
+			const Bool sameKind = stats( c ).family == fs.family;
+			if (stats( c ).jet != fs.jet || stats( c ).transport)
+				continue;	// jets only for jets: an airfield has room for few, and jet teams have their own targets
+			const Real costRange = sameKind ? COST_RANGE : CROSS_KIND_COST_RANGE;
+			if (cost[i] > cost[fi] * costRange || cost[i] * costRange < cost[fi])
 				continue;
-			if (value[i] >= bestValue)
+			const Real needed = std::max( 1e-12f, value[fi] * (sameKind ? SWAP_MIN_GAIN : CROSS_KIND_GAIN) );
+			if (value[i] >= needed && value[i] > bestValue)
 			{
 				best = c;
 				bestValue = value[i];
@@ -419,13 +567,19 @@ void zh2AdaptTeamOrders( Player *player, const TeamPrototype *proto, WorkOrder *
 		if (swap <= 0)
 			continue;
 		const Int total = swap;
+		// the same money: more of a cheaper unit, fewer of a dearer one
+		const size_t bi = std::find( all.begin(), all.end(), best ) - all.begin();
+		const Real ratio = cost[fi] / cost[bi];
+		Int made = 0;
 		for (WorkOrder *p = orders; p && swap > 0; p = p->m_next)
 		{
 			if (p->m_thing != from || p->m_required || p->m_numRequired <= 0)
 				continue;
 			const Int n = std::min( swap, p->m_numRequired );
 			p->m_numRequired -= n;
-			orders = newOrder( best, n, false, orders );
+			const Int m = std::max( 1, std::min( n * MAX_COUNT_FACTOR, (Int)REAL_TO_INT_FLOOR( n * ratio + 0.5f ) ) );
+			orders = newOrder( best, m, false, orders );
+			made += m;
 			swap -= n;
 		}
 		for (WorkOrder *p = orders; p && swap > 0; p = p->m_next)
@@ -434,22 +588,23 @@ void zh2AdaptTeamOrders( Player *player, const TeamPrototype *proto, WorkOrder *
 				continue;
 			const Int n = std::min( swap, p->m_numRequired );
 			p->m_numRequired -= n;
-			orders = newOrder( best, n, true, orders );
+			const Int m = std::max( 1, std::min( n * MAX_COUNT_FACTOR, (Int)REAL_TO_INT_FLOOR( n * ratio + 0.5f ) ) );
+			orders = newOrder( best, m, true, orders );
+			made += m;
 			swap -= n;
 		}
-		const size_t bi = std::find( all.begin(), all.end(), best ) - all.begin();
 		const Int index = player->getPlayerIndex();
 		if (index >= 0 && index < MAX_PLAYER_COUNT)
 		{
 			s_last[index].from = from;
 			s_last[index].to = best;
-			s_last[index].count = total;
+			s_last[index].count = made;
 			s_last[index].frame = TheGameLogic->getFrame();
 		}
 		char detail[256];
-		snprintf( detail, sizeof(detail), "from off %.4g exp %.4g hp %.0f cost %.0f; to off %.4g exp %.4g hp %.0f cost %.0f; floor %.4g",
-			offense[fi], exposure[fi], stats( from ).health, cost[fi], offense[bi], exposure[bi], stats( best ).health, cost[bi], floor );
-		logSwap( player, proto, from, best, total, value[fi] > 0 ? value[bi] / value[fi] : 0, army, detail );
+		snprintf( detail, sizeof(detail), "%d for %d; from off %.4g exp %.4g hp %.0f cost %.0f; to off %.4g exp %.4g hp %.0f cost %.0f; floor %.4g",
+			made, total, offense[fi], exposure[fi], stats( from ).health, cost[fi], offense[bi], exposure[bi], stats( best ).health, cost[bi], floor );
+		logSwap( player, proto, from, best, made, value[fi] > 0 ? value[bi] / value[fi] : 0, army, detail );
 	}
 }
 
@@ -472,5 +627,11 @@ void zh2ResetAICounters()
 		s_last[i].count = 0;
 		s_last[i].frame = 0;
 	}
+	s_pairs.clear();	// (points into s_stats)
 	s_stats.clear();
+	for (Int i = 0; i < MAX_PLAYER_COUNT; ++i)
+	{
+		s_vocabularyKnown[i] = FALSE;
+		s_vocabulary[i].clear();
+	}
 }
