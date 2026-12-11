@@ -726,7 +726,7 @@ void CampaignHubMenuInit( WindowLayout *layout, void *userData )
 		setupToggle(buttonDifficulty[d]);
 	}
 
-	// game speed presets, the same as in the challenge menu: 1.0x 1.2x 1.5x 2.0x
+	// game speed presets, the same as in the challenge menu: 1.0x 1.3x 1.5x 2.0x
 	for (Int i = 0; i < HUB_NUM_SPEEDS; ++i)
 	{
 		AsciiString name;

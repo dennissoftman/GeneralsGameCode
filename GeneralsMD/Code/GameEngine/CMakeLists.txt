@@ -1140,9 +1140,11 @@ list(APPEND GAMEENGINE_SRC
     Source/GameClient/GUI/GUICallbacks/Menus/ZH2ModsMenu.cpp
 )
 
-# ZH2: game speed in the LAN lobby
+# ZH2: game speed in the LAN lobby and skirmish
 list(APPEND GAMEENGINE_SRC
+    Include/GameClient/ZH2GameSpeedCombo.h
     Include/GameClient/ZH2LanGameSpeed.h
+    Source/GameClient/GUI/GUICallbacks/Menus/ZH2GameSpeedCombo.cpp
     Source/GameClient/GUI/GUICallbacks/Menus/ZH2LanGameSpeed.cpp
     Include/GameClient/ZH2LanTest.h
     Include/GameClient/ZH2MultiplayerMenu.h

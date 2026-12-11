@@ -41,7 +41,7 @@
 ChallengeGenerals *TheChallengeGenerals = nullptr;
 
 // ChallengeOps ///////////////////////////////////////////////////////////////////////////////////
-const Int ChallengeSpeedPresetFps[CHALLENGE_SPEED_PRESET_COUNT] = { 30, 36, 45, 60 };
+const Int ChallengeSpeedPresetFps[CHALLENGE_SPEED_PRESET_COUNT] = { 30, 40, 45, 60 };	// 1.0x, 1.3x, 1.5x, 2.0x (36 = 1.2x until 2026-12-10)
 static const char *const ChallengeSpeedKey = "ChallengeGameSpeedFPS";
 
 AsciiString getChallengeCompletionKey( const AsciiString& campaignName, Int difficulty )
@@ -63,7 +63,16 @@ static Int readGameSpeedFps( const char *key )
 	Int fps = pref.getInt(key, fallback);
 	if (fps < LOGICFRAMES_PER_SECOND || fps > 1000)
 		fps = LOGICFRAMES_PER_SECOND;
-	return fps;
+	return zh2NearestSpeedPreset(fps);	// ZH2: a speed saved before the presets changed
+}
+
+Int zh2NearestSpeedPreset( Int fps )
+{
+	Int best = ChallengeSpeedPresetFps[0];
+	for (Int i = 1; i < CHALLENGE_SPEED_PRESET_COUNT; ++i)
+		if (abs(ChallengeSpeedPresetFps[i] - fps) < abs(best - fps))
+			best = ChallengeSpeedPresetFps[i];
+	return best;
 }
 
 static void writeGameSpeedFps( const char *key, Int fps )

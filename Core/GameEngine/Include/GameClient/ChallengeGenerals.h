@@ -165,6 +165,7 @@ Bool zh2HumanSkirmishGeneral( const AsciiString& playerTemplateName );
 // In single player the game speed follows the frame rate cap: 30 fps = 1.0x.
 enum { CHALLENGE_SPEED_PRESET_COUNT = 4 };
 extern const Int ChallengeSpeedPresetFps[CHALLENGE_SPEED_PRESET_COUNT];
+Int zh2NearestSpeedPreset( Int fps );	///< the preset nearest to fps
 Int getChallengeGameSpeedFps();
 void setChallengeGameSpeedFps( Int fps );
 // ZH2: remembered game speed for story campaign games (chosen in the campaign hub), same presets

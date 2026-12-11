@@ -907,7 +907,7 @@ void LanGameOptionsMenuInit( WindowLayout *layout, void *userData )
 	{
 
 		//DEBUG_LOG(("LanGameOptionsMenuInit(): map is %s", TheLAN->GetMyGame()->getMap().str()));
-		buttonStart->winSetText(TheGameText->fetch("GUI:Accept"));
+		buttonStart->winSetText(TheGameText->FETCH_OR_SUBSTITUTE("GUI:ZH2Ready", L"READY"));	// ZH2: was "Accept"; a client has nothing to apply, it says it is ready
 		buttonSelectMap->winEnable( FALSE );
     checkboxLimitSuperweapons->winEnable( FALSE ); // Can look but only host can touch
     comboBoxStartingCash->winEnable( FALSE );      // Ditto
