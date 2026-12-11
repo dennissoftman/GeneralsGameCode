@@ -114,6 +114,11 @@ void zh2UpdateQueuedBuildGhosts();
 /// buildings (their ghosts are not objects, so the normal check does not see them).
 Bool zh2QueuedBuildInTheWay(const Coord3D *pos, const ThingTemplate *what, Real angle, const Object *builder);
 
+/// TRUE while a queued building's construct order runs (DozerAIUpdate / WorkerAIUpdate::construct): the
+/// site passed the terrain check when it was placed, and since then only our own construction can have
+/// changed the ground (a neighbour's flattening), so construct doesn't check the terrain again.
+Bool zh2RunningQueuedBuild();
+
 /// ControlBar: a dozer that is building keeps its build buttons (new buildings are queued).
 Bool zh2BusyDozerQueuesBuilds();
 
