@@ -41,6 +41,7 @@ struct ZH2NetCounters
 	UnsignedInt recovered = 0;		///< messages that first came as an older entry of a bundle (their own packet was lost or late)
 	UnsignedInt duplicates = 0;		///< copies dropped because the message was delivered already
 	UnsignedInt forwarded = 0;		///< messages the host passed on from one client to another
+	UnsignedInt spoofed = 0;		///< messages dropped because they named another sender than their connection's player
 };
 extern ZH2NetCounters g_zh2NetCounters;
 

@@ -608,21 +608,30 @@ namespace
 						if (key == link->key && (kind == KIND_FORWARD_RELIABLE || kind == KIND_FORWARD_BUNDLE))
 						{
 							// a client's message for another client: pass it on
-							if (bodySize > 1 + ADDRESS_BYTES)
+							if (bodySize > 1 + ADDRESS_BYTES * 2)
 							{
 								UnsignedInt toIp;
 								UnsignedShort toPort;
 								memcpy( &toIp, body + 1, sizeof(toIp) );
 								memcpy( &toPort, body + 1 + sizeof(toIp), sizeof(toPort) );
-								forward( keyOf( toIp, toPort ), body + 1 + ADDRESS_BYTES, bodySize - 1 - ADDRESS_BYTES,
-									kind == KIND_FORWARD_RELIABLE );
+								// the sender is who this connection belongs to, whatever the client wrote: stamp it
+								// into the message passed on, so nobody can send in another player's name
+								std::vector<UnsignedByte> inner( body + 1 + ADDRESS_BYTES, body + bodySize );
+								const UnsignedInt fromIp = (UnsignedInt)(link->key >> 16);
+								const UnsignedShort fromPort = (UnsignedShort)(link->key & 0xffff);
+								memcpy( inner.data(), &fromIp, sizeof(fromIp) );
+								memcpy( inner.data() + sizeof(fromIp), &fromPort, sizeof(fromPort) );
+								forward( keyOf( toIp, toPort ), inner.data(), inner.size(), kind == KIND_FORWARD_RELIABLE );
 							}
 						}
-						else
+						else if (key == link->key || (ch.hostKnown && !ch.iAmHost && link->key == ch.hostKey))
 						{
-							// from the player on this link, or another client's message the host passed on
+							// from the player on this link, or another client's message our host passed on (the
+							// host stamped its sender); anyone else naming another sender is dropped
 							unpack( ch, peerFor( ch, key ), body, bodySize );
 						}
+						else
+							++g_zh2NetCounters.spoofed;
 					}
 				}
 				m->Release();
