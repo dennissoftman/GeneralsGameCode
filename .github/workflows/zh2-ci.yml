@@ -1,6 +1,6 @@
 # ZH 2.0 fork CI: builds Zero Hour and checks the fork's rules on the ZH 2.0 trunk.
-# (Upstream's GenCI, replay checks and weekly release run on `main` only and need upstream's
-# secrets; disable them in the fork's Actions settings.)
+# (Upstream's GenCI, replay checks and weekly release run on `main` only or by hand, so they never
+# run here.)
 name: ZH2 CI
 
 permissions:
@@ -30,10 +30,22 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Secret scan (gitleaks)
-        uses: gitleaks/gitleaks-action@v2
+      - name: Fetch upstream
+        run: |
+          git remote add upstream https://github.com/TheSuperHackers/GeneralsGameCode.git
+          git fetch --quiet --no-tags upstream main
+
+      # Only our commits: upstream's history has a few false positives (name tables) that aren't ours to fix.
+      - name: Secret scan (gitleaks, commits not in upstream)
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_VERSION: "8.24.3"
+        run: |
+          base=https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}
+          curl -sSfL -o gitleaks.tar.gz "$base/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL -o checksums.txt "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          grep " gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz$" checksums.txt | sed 's/ [^ ]*$/ gitleaks.tar.gz/' | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/gitleaks" && tar -xzf gitleaks.tar.gz -C "$RUNNER_TEMP/gitleaks" gitleaks && rm gitleaks.tar.gz checksums.txt
+          "$RUNNER_TEMP/gitleaks/gitleaks" git --redact --verbose --exit-code 1 --log-opts="upstream/main..HEAD" .
 
       - name: No EA game data in the repository
         run: python3 -I ZH2/tools/ci/check_assets.py
@@ -43,8 +55,6 @@ jobs:
 
       - name: Upstream hooks tagged ZH2 (report)
         run: |
-          git remote add upstream https://github.com/TheSuperHackers/GeneralsGameCode.git
-          git fetch --quiet --no-tags upstream main
           python3 -I ZH2/tools/ci/check_hooks.py --upstream upstream/main | tee -a $GITHUB_STEP_SUMMARY
 
   build:
