@@ -12,10 +12,8 @@
 #include "GameNetwork/udp.h"
 #include "GameNetwork/ZH2Net.h"
 
-#if defined(ZH2_HAS_GNS)
 #include <steam/steamnetworkingsockets.h>
 #include <steam/isteamnetworkingutils.h>
-#endif
 
 #include <algorithm>
 #include <deque>
@@ -23,8 +21,6 @@
 #include <vector>
 
 ZH2NetCounters g_zh2NetCounters;
-
-#if defined(ZH2_HAS_GNS)
 
 namespace
 {
@@ -1067,30 +1063,3 @@ AsciiString zh2NetTransportStatus()
 	}
 	return status;
 }
-
-#else // no GameNetworkingSockets: plain UDP
-
-void zh2NetTransportUseGns( Transport * ) {}
-void zh2NetTransportUseGnsForLobby( Transport * ) {}
-Bool zh2NetTransportOnGns( Transport * ) { return FALSE; }
-Real zh2NetTransportRunAheadLatency( Transport *, Real measured, Int ) { return measured; }
-void zh2NetTransportForget( Transport * ) {}
-void zh2NetTransportSetHost( Bool, UnsignedInt, UnsignedShort ) {}
-void zh2NetLobbySetHost( Bool, UnsignedInt ) {}
-Bool zh2NetLobbyOverGns( UnsignedInt ) { return FALSE; }
-void zh2NetLobbyRoute( UnsignedInt, UnsignedShort ) {}
-UnsignedInt zh2NetLobbyDialedIP( UnsignedInt ip, UnsignedShort *realPort ) { if (realPort) *realPort = 8088; return ip; }
-UnsignedInt zh2NetLobbyCanonicalIP( UnsignedInt ip ) { return ip; }
-UnsignedInt zh2NetLobbyIdentity() { return 0; }
-void zh2NetTransportSetListenPort( UnsignedShort ) {}
-Int zh2NetTransportRetryTime( Transport *, Int udpRetryTime ) { return udpRetryTime; }
-Int zh2NetTransportBind( Transport *, UDP &udp, UnsignedInt ip, UnsignedShort port ) { return udp.Bind( ip, port ); }
-Int zh2NetTransportWrite( Transport *, UDP &udp, const unsigned char *msg, UnsignedInt len, UnsignedInt ip, UnsignedShort port ) { return udp.Write( msg, len, ip, port ); }
-Int zh2NetTransportRead( Transport *, UDP &udp, unsigned char *msg, UnsignedInt len, sockaddr_in *from ) { return udp.Read( msg, len, from ); }
-void zh2NetTransportClose( Transport * ) {}
-Int zh2NetTransportMaxPing() { return -1; }
-Int zh2NetTransportLinkStats( ZH2NetLinkStats *, Int ) { return 0; }
-void zh2NetTransportFakeLag( Int, Real ) {}
-AsciiString zh2NetTransportStatus() { return "UDP"; }
-
-#endif

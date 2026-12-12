@@ -7,7 +7,6 @@
 
 #include "GameNetwork/ZH2Net.h"
 
-#if defined(ZH2_HAS_GNS)
 #include <steam/steamnetworkingsockets.h>
 #include <steam/isteamnetworkingutils.h>
 
@@ -18,11 +17,9 @@ namespace
 		DEBUG_LOG(("ZH2Net GNS: %s", msg));
 	}
 }
-#endif
 
 Bool zh2NetEnsureGns()
 {
-#if defined(ZH2_HAS_GNS)
 	static Bool s_started = FALSE;
 	if (s_started)
 		return TRUE;
@@ -35,7 +32,4 @@ Bool zh2NetEnsureGns()
 	SteamNetworkingUtils()->SetDebugOutputFunction( k_ESteamNetworkingSocketsDebugOutputType_Msg, onDebugOutput );
 	s_started = TRUE;
 	return TRUE;
-#else
-	return FALSE;
-#endif
 }

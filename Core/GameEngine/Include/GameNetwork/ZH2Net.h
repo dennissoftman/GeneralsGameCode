@@ -6,5 +6,5 @@
 
 #pragma once
 
-/// Starts GameNetworkingSockets once per process; FALSE when it can't (or the build has no GNS).
+/// Starts GameNetworkingSockets once per process; FALSE when it can't.
 Bool zh2NetEnsureGns();

@@ -22,10 +22,8 @@
 #include "GameNetwork/ZH2Net.h"
 #include "GameNetwork/ZH2NetTransport.h"
 
-#if defined(ZH2_HAS_GNS)
 #include <steam/steamnetworkingsockets.h>
 #include <steam/isteamnetworkingutils.h>
-#endif
 
 #include <algorithm>
 #include <vector>
@@ -299,7 +297,6 @@ Int zh2RunNetGame()
 		fail( "not a multiplayer map for that many AIs", spec.map.str() );
 		return 2;
 	}
-#if defined(ZH2_HAS_GNS)
 	if (zh2NetEnsureGns())
 	{
 		ISteamNetworkingUtils *utils = SteamNetworkingUtils();
@@ -327,7 +324,6 @@ Int zh2RunNetGame()
 			}
 		}
 	}
-#endif
 
 	printf( "zh2netgame: player %d of %d, %s, %d AIs, seed %d\n", spec.me, spec.humans, spec.map.str(), (Int)spec.ais.size(), spec.seed );
 	fflush( stdout );

@@ -24,7 +24,6 @@
 **	wait in a queue.
 **	Tests on one PC give each instance a LAN address 127.0.0.N (-zh2lanip); GNS can't reach 127.0.0.2
 **	and up on Windows, so that address is reached at 127.0.0.1 with the port + N - 1.
-**	Built without GNS (no ZH2_HAS_GNS) everything falls through to UDP.
 */
 
 #pragma once
