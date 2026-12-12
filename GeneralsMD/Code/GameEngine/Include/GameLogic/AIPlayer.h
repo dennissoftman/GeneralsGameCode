@@ -276,7 +276,7 @@ protected:
 
 	Int			m_skillsetSelector;
 
-	void zh2BuildSupplyCenterInBase(const ThingTemplate *tTemplate, const AsciiString& thingName);	///< ZH2: no supply pile to build by
+	void zh2BuildInBaseWithoutPile(const ThingTemplate *tTemplate, const AsciiString& thingName);	///< ZH2: no supply pile to build by: one in the base
 
 	Coord3D m_baseCenter; // Center of the initial build list of structures.
 	Bool		m_baseCenterSet; // True if baseCenter is valid.

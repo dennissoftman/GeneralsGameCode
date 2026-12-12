@@ -1912,7 +1912,7 @@ void AIPlayer::buildBySupplies(Int minimumCash, const AsciiString& thingName)
 	// ZH2: no supply pile to build by (a map with oil derricks only, or the piles are used up): the
 	// supply center goes in the base. Retail built nothing, and so never anything that needs it.
 	if (bestSupplyWarehouse == nullptr && tTemplate->isKindOf(KINDOF_CASH_GENERATOR)) {
-		zh2BuildSupplyCenterInBase(tTemplate, thingName);
+		zh2BuildInBaseWithoutPile(tTemplate, thingName);
 		return;
 	}
 
@@ -1921,6 +1921,13 @@ void AIPlayer::buildBySupplies(Int minimumCash, const AsciiString& thingName)
 		Object *curWarehouse = TheGameLogic->findObjectByID(m_curWarehouseID);
 		if (curWarehouse) {
 			bestSupplyWarehouse = curWarehouse;
+		}
+		// ZH2: mods place other buildings this way too (The End of Days: the USA and China barracks, and
+		// so the capture upgrade, and so any oil income). With no pile, one goes in the base; not a base
+		// defence, which would guard nothing there.
+		if (bestSupplyWarehouse == nullptr && !tTemplate->isKindOf(KINDOF_FS_BASE_DEFENSE)) {
+			zh2BuildInBaseWithoutPile(tTemplate, thingName);
+			return;
 		}
 	}
 
@@ -2036,7 +2043,7 @@ void AIPlayer::buildBySupplies(Int minimumCash, const AsciiString& thingName)
 /** ZH2: a supply center with no supply pile to build by: in the base, if the player has none and
 	none is planned yet. The nearest legal spot to the base center, searched in rings. */
 // ------------------------------------------------------------------------------------------------
-void AIPlayer::zh2BuildSupplyCenterInBase(const ThingTemplate *tTemplate, const AsciiString& thingName)
+void AIPlayer::zh2BuildInBaseWithoutPile(const ThingTemplate *tTemplate, const AsciiString& thingName)
 {
 	if (!m_baseCenterSet)
 		return;
