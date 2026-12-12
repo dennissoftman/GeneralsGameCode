@@ -263,7 +263,8 @@ public:
 		UNFOGGED													= 1 << 5
 	};
 	Object *findClosestEnemy( const Object *me, Real range, UnsignedInt qualifiers,
-		const AttackPriorityInfo *info=nullptr, PartitionFilter *optionalFilter=nullptr);
+		const AttackPriorityInfo *info=nullptr, PartitionFilter *optionalFilter=nullptr,
+		const PolygonTrigger *zh2Area=nullptr);	// ZH2: only enemies whose position is in this area (search only around it)
 
 	Object *findClosestRepulsor( const Object *me, Real range);
 

@@ -40,6 +40,8 @@
 
 #include "GameLogic/AI.h"
 #include "GameLogic/ZH2AI.h"	// ZH2: smart auto-targeting
+#include "GameLogic/PolygonTrigger.h"
+#include "GameLogic/ObjectIter.h"
 #include "GameLogic/PartitionManager.h"
 #include "GameLogic/Module/AIUpdate.h"
 #include "GameLogic/Module/ContainModule.h"
@@ -603,8 +605,46 @@ static void priorityFunc(Object *obj, void *userData)
 /**
  * Return the closest enemy, according to the qualifiers.
  */
+//-----------------------------------------------------------------------------
+// ZH2: the enemies that pass the filters and whose position is inside the area's bounding box (the area
+// filter among them picks the ones inside the polygon), nearest to 'me' first. Positions are truncated
+// to whole units for the area test, hence the margin.
+static SimpleObjectIterator *zh2EnemiesInArea( const Object *me, Real range, PartitionFilter **filters, const PolygonTrigger *area )
+{
+	SimpleObjectIterator *out = newInstance(SimpleObjectIterator);
+	const Int n = area->getNumPoints();
+	if (n <= 0)
+		return out;
+	Real loX = (Real)area->getPoint(0)->x, hiX = loX, loY = (Real)area->getPoint(0)->y, hiY = loY;
+	for (Int i = 1; i < n; ++i)
+	{
+		const ICoord3D *pt = area->getPoint(i);
+		loX = min( loX, (Real)pt->x ); hiX = max( hiX, (Real)pt->x );
+		loY = min( loY, (Real)pt->y ); hiY = max( hiY, (Real)pt->y );
+	}
+	Coord3D center;
+	center.x = (loX + hiX) * 0.5f;
+	center.y = (loY + hiY) * 0.5f;
+	center.z = 0.0f;
+	const Real halfW = (hiX - loX) * 0.5f + 2.0f;
+	const Real halfH = (hiY - loY) * 0.5f + 2.0f;
+	SimpleObjectIterator *iter = ThePartitionManager->iterateObjectsInRange( &center, sqrtf( halfW * halfW + halfH * halfH ), FROM_CENTER_2D, filters, ITER_FASTEST );
+	MemoryPoolObjectHolder holder( iter );
+	const Real rangeSqr = range * range;
+	for (Object *obj = iter->first(); obj; obj = iter->next())
+	{
+		if (obj == me)
+			continue;
+		const Real distSqr = ThePartitionManager->getDistanceSquared( me, obj, FROM_BOUNDINGSPHERE_2D );
+		if (distSqr <= rangeSqr)
+			out->insert( obj, distSqr );
+	}
+	out->sort( ITER_SORTED_NEAR_TO_FAR );
+	return out;
+}
+
 Object *AI::findClosestEnemy( const Object *me, Real range, UnsignedInt qualifiers,
-														 const AttackPriorityInfo *info, PartitionFilter *optionalFilter)
+														 const AttackPriorityInfo *info, PartitionFilter *optionalFilter, const PolygonTrigger *zh2Area)
 {
 
 	if ((qualifiers & CAN_ATTACK) && !me->isAbleToAttack())
@@ -664,6 +704,12 @@ Object *AI::findClosestEnemy( const Object *me, Real range, UnsignedInt qualifie
 
 	filters[numFilters++] = &filterObvious;
 
+	// ZH2: the caller's filter (an attack area, known enemies) is cheap next to the attack, line of sight
+	// and pitch checks, and rejects most objects, so it goes right after the obvious one. Filters only
+	// test, so the result is the same. Was: last.
+	if (optionalFilter)
+		filters[numFilters++] = optionalFilter;
+
 	if( !(qualifiers & ATTACK_BUILDINGS) )
 		filters[numFilters++] = &filterBldgs;
 
@@ -684,18 +730,23 @@ Object *AI::findClosestEnemy( const Object *me, Real range, UnsignedInt qualifie
 
 	filters[numFilters++] = &filterStealth;
 
-	if (optionalFilter)
-	{
-		filters[numFilters++] = optionalFilter;
-	}
-
 	filters[numFilters] = nullptr;
+
+	// ZH2: with an area, search only the cells around it, then sort by distance from us. Searching
+	// outwards from us to the area's far side (attack-area scripts pass 9999.9, the whole map) and
+	// throwing away everything outside it cost about 0.6 ms per scan on the WW2 shell map.
+	SimpleObjectIterator *areaIter = zh2Area ? zh2EnemiesInArea( me, range, filters, zh2Area ) : nullptr;
 
 	if (info == nullptr || info == TheScriptEngine->getDefaultAttackInfo())
 	{
 		// No additional attack info, so just return the closest one.
 		if (zh2SmartTargeting())	// ZH2: closest enemy that can shoot back first, disabled ones last
-			return zh2FindBestEnemy( me, range, filters );
+			return areaIter ? zh2FindBestEnemyIn( me, areaIter ) : zh2FindBestEnemy( me, range, filters );
+		if (areaIter)
+		{
+			MemoryPoolObjectHolder areaHolder( areaIter );
+			return areaIter->first();
+		}
 		Object* o = ThePartitionManager->getClosestObject( me, range, FROM_BOUNDINGSPHERE_2D, filters );
 		return o;
 	}
@@ -703,7 +754,7 @@ Object *AI::findClosestEnemy( const Object *me, Real range, UnsignedInt qualifie
 	Object *bestEnemy = nullptr;
 	Int			effectivePriority=0;
 	Int			actualPriority=0;
-	ObjectIterator *iter = ThePartitionManager->iterateObjectsInRange(me, range, FROM_BOUNDINGSPHERE_2D, filters, ITER_SORTED_NEAR_TO_FAR);
+	ObjectIterator *iter = areaIter ? areaIter : ThePartitionManager->iterateObjectsInRange(me, range, FROM_BOUNDINGSPHERE_2D, filters, ITER_SORTED_NEAR_TO_FAR);
 	MemoryPoolObjectHolder holder(iter);
 	for (Object *theEnemy = iter->first(); theEnemy; theEnemy = iter->next())
 	{

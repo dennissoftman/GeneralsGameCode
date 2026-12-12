@@ -220,6 +220,11 @@ Object *zh2FindBestEnemy( const Object *me, Real range, PartitionFilter **filter
 	return zh2PickBest( me, ThePartitionManager->iterateObjectsInRange( me, range, FROM_BOUNDINGSPHERE_2D, filters, ITER_SORTED_NEAR_TO_FAR ) );
 }
 
+Object *zh2FindBestEnemyIn( const Object *me, SimpleObjectIterator *nearToFar )
+{
+	return zh2PickBest( me, nearToFar );
+}
+
 Object *zh2FindBestGuardTarget( const Object *me, const Coord3D *guardPos, Real range, PartitionFilter **filters )
 {
 	return zh2PickBest( me, ThePartitionManager->iterateObjectsInRange( guardPos, range, FROM_CENTER_2D, filters, ITER_SORTED_NEAR_TO_FAR ) );

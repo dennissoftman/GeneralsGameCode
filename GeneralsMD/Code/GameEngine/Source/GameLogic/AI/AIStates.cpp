@@ -7444,7 +7444,7 @@ StateReturnType AIAttackAreaState::update()
 		PartitionFilterPolygonTrigger polyFilter(ai->getAreaToGuard());
 
 		// do NOT do line of sight check - we want to find everything
-		Object *victim = TheAI->findClosestEnemy( owner, 9999.9f, AI::CAN_ATTACK, info, &polyFilter );
+		Object *victim = TheAI->findClosestEnemy( owner, 9999.9f, AI::CAN_ATTACK, info, &polyFilter, ai->getAreaToGuard() );	// ZH2: searches only around the area
 		m_attackMachine->setGoalObject( victim );
 
 		if (m_attackMachine->getCurrentStateID() == AI_IDLE && victim)

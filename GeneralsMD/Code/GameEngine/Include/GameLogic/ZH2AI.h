@@ -43,7 +43,9 @@ class PartitionFilter;
 ///   3. disabled enemies (EMP, unpowered, hacked, ...)
 /// Returns nullptr only when there is no candidate at all. Single player only.
 Bool zh2SmartTargeting();
+class SimpleObjectIterator;
 Object *zh2FindBestEnemy( const Object *me, Real range, PartitionFilter **filters );
+Object *zh2FindBestEnemyIn( const Object *me, SimpleObjectIterator *nearToFar );	// takes ownership
 /// `enemy` is not disabled and can hurt `me` (itself or the people firing out of it)
 Bool zh2CanThreaten( const Object *enemy, const Object *me );
 /// Where `player` started (its "Player_<n>_Start" waypoint). Start positions are public on skirmish maps.
