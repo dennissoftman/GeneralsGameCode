@@ -285,6 +285,14 @@ protected:
 	Bool m_zh2LayoutMirror;	///< ZH2: ... and mirrored
 	Real m_zh2LayoutTurn;		///< ZH2: the turn (radians)
 
+	// ZH2: selectTeamToBuild checks the team types a few per frame (one AI with 60 team types took up to
+	// 26 ms in one frame); what it found so far. Not saved: a loaded game starts the check over.
+	Bool m_zh2TeamScanActive;
+	Int m_zh2TeamScanNext;			///< index of the next team type to check
+	Int m_zh2TeamScanSize;			///< the number of team types when the check started
+	Int m_zh2TeamScanHiPri;
+	Player::PlayerTeamList m_zh2TeamScanCandidates;
+
 	// Bridge repair info.
 	enum {MAX_STRUCTURES_TO_REPAIR = 2};
 	ObjectID m_structuresToRepair[MAX_STRUCTURES_TO_REPAIR];

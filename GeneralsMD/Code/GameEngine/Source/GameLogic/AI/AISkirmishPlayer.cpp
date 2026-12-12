@@ -1068,11 +1068,18 @@ void AISkirmishPlayer::doTeamBuilding()
 		// happens, like a building is added or a unit finished, the timers are shortcut.
 		m_teamDelay--;
 		if (m_teamDelay<1) {
-			queueUnits(); // update the queues.
+			// ZH2: a team check spread over frames goes on every frame, without updating the queues again
+			const Bool zh2Continuing = m_zh2TeamScanActive;
+			if (zh2Continuing && !m_readyToBuildTeam) {
+				m_zh2TeamScanActive = false;
+			}
+			if (!zh2Continuing) {
+				queueUnits(); // update the queues.
+			}
 			if (m_readyToBuildTeam) {
 				processTeamBuilding();
 			}
-			m_teamDelay = 2*LOGICFRAMES_PER_SECOND; // check again in 5 seconds.
+			m_teamDelay = m_zh2TeamScanActive ? 1 : 2*LOGICFRAMES_PER_SECOND; // check again in 2 seconds.
 			// Note that this timer gets shortcut when a unit or building is completed.
 		}
 	}

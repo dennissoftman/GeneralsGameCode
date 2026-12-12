@@ -106,6 +106,10 @@ m_curWarehouseID(INVALID_ID)
 	m_zh2LayoutSet = false;
 	m_zh2LayoutMirror = false;
 	m_zh2LayoutTurn = 0;
+	m_zh2TeamScanActive = false;
+	m_zh2TeamScanNext = 0;
+	m_zh2TeamScanSize = 0;
+	m_zh2TeamScanHiPri = 0;
 	m_difficulty = TheScriptEngine->getGlobalDifficulty();
 	m_teamSeconds = TheAI->getAiData()->m_teamSeconds;
 }
@@ -1706,23 +1710,49 @@ Bool AIPlayer::selectTeamToBuild()
 	// find the highest priority of all teams
 	Player::PlayerTeamList::const_iterator t;
 	const Int invalidPri = -99999;
-	Int hiPri = invalidPri;
-	// collect all teams that are possible to build, and are at the highest priority
-	Player::PlayerTeamList candidateList1;
-	for (t = m_player->getPlayerTeams()->begin(); t != m_player->getPlayerTeams()->end(); ++t)
+
+	// ZH2: a few team types per frame (their production conditions run scripts); the caller calls again
+	// next frame while m_zh2TeamScanActive. Counted in team types, so every PC splits it the same way.
+	enum { ZH2_TEAM_TYPES_PER_FRAME = 8 };
+	const Int numTeams = (Int)m_player->getPlayerTeams()->size();
+	if (!m_zh2TeamScanActive || m_zh2TeamScanSize != numTeams)
 	{
+		m_zh2TeamScanActive = true;
+		m_zh2TeamScanNext = 0;
+		m_zh2TeamScanSize = numTeams;
+		m_zh2TeamScanHiPri = invalidPri;
+		m_zh2TeamScanCandidates.clear();
+	}
+	Int index = 0;
+	Int checked = 0;
+	for (t = m_player->getPlayerTeams()->begin(); t != m_player->getPlayerTeams()->end(); ++t, ++index)
+	{
+		if (index < m_zh2TeamScanNext)
+			continue;
+		if (checked == ZH2_TEAM_TYPES_PER_FRAME)
+			break;
+		++checked;
 		if (isAGoodIdeaToBuildTeam(*t))
 		{
-			candidateList1.push_back( (*t) );
+			m_zh2TeamScanCandidates.push_back( (*t) );
 			// ZH2: minus what the team lost for failed attacks (ZH2AIAttacks.h)
 			Int pri = (*t)->getTemplateInfo()->m_productionPriority - zh2AttackPriorityPenalty( m_player, *t );
 
-			if (pri > hiPri)
+			if (pri > m_zh2TeamScanHiPri)
 			{
-				hiPri = pri;
+				m_zh2TeamScanHiPri = pri;
 			}
 		}
 	}
+	m_zh2TeamScanNext = index;
+	if (index < numTeams)
+		return false;	// ZH2: go on next frame
+	m_zh2TeamScanActive = false;
+
+	// collect all teams that are possible to build, and are at the highest priority
+	Player::PlayerTeamList candidateList1;
+	candidateList1.swap( m_zh2TeamScanCandidates );
+	const Int hiPri = m_zh2TeamScanHiPri;
 
 	if (selectTeamToReinforce(hiPri)) {
 		return true;
@@ -3020,11 +3050,18 @@ void AIPlayer::doTeamBuilding()
 		// happens, like a building is added or a unit finished, the timers are shortcut.
 		m_teamDelay--;
 		if (m_teamDelay<1) {
-			queueUnits(); // update the queues.
+			// ZH2: a team check spread over frames goes on every frame, without updating the queues again
+			const Bool zh2Continuing = m_zh2TeamScanActive;
+			if (zh2Continuing && !m_readyToBuildTeam) {
+				m_zh2TeamScanActive = false;
+			}
+			if (!zh2Continuing) {
+				queueUnits(); // update the queues.
+			}
 			if (m_readyToBuildTeam) {
 				processTeamBuilding();
 			}
-			m_teamDelay = 5*LOGICFRAMES_PER_SECOND; // check again in 5 seconds.
+			m_teamDelay = m_zh2TeamScanActive ? 1 : 5*LOGICFRAMES_PER_SECOND; // check again in 5 seconds.
 			// Note that this timer gets shortcut when a unit or building is completed.
 		}
 	}
