@@ -1236,6 +1236,8 @@ void GameLogic::tryStartNewGame( Bool loadingSaveGame )
 
 	TheWritableGlobalData->m_loadScreenRender = TRUE;	///< mark it so only a few select things are rendered during load
 	TheWritableGlobalData->m_TiVOFastMode = FALSE;	//always disable the TIVO fast-forward mode at the start of a new game.
+	if (getenv("ZH2_TEST_REPLAY_FAST") && TheRecorder && TheRecorder->isPlaybackMode())	// ZH2: tests, a replay plays back fast-forwarded (crash repros)
+		TheWritableGlobalData->m_TiVOFastMode = TRUE;
 
 	Campaign* currentCampaign = TheCampaignManager->getCurrentCampaign();
 	Bool isChallengeCampaign = m_gameMode == GAME_SINGLE_PLAYER && currentCampaign && currentCampaign->m_isChallengeCampaign;
