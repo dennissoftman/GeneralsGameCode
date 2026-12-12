@@ -1,6 +1,6 @@
 # ZH 2.0 multiplayer on GameNetworkingSockets: plan
 
-Status: **phases 0-4 done, phase 5 in progress** (2026-12-11, results in sections 7-14; work on branch `zh2-net-gns`, merged into zero-hour-2.0 up to section 13). Linked from `DEVELOPMENT.md` section 6.
+Status: **phases 0-5 done** except phase 5's real game between two homes (2026-12-12, results in sections 7-14; work on branch `zh2-net-gns`, merged into zero-hour-2.0). Phase 9 started: the `-zh2nettest` spike and the no-GNS build fallback are gone. Next: phase 6. Backlog at the end of section 5. Linked from `DEVELOPMENT.md` section 6.
 
 Goal (section 0 of `DEVELOPMENT.md`): replace the raw UDP transport, LAN broadcast lobby and GameSpy-era online code with Valve's GameNetworkingSockets (GNS), and make the lockstep game desync-free and resilient. ZH 2.0 doesn't need retail compatibility; LAN games already only list identical builds (`ZH2NetworkTag.*`).
 
@@ -99,6 +99,12 @@ Lockstep stays (deterministic logic + identical builds); the work is to catch an
 | 9 | **Clean-up**: old `Transport`/`udp` path and the LAN broadcast lobby deleted, one commit each, once nothing uses them | S | `git grep` shows no users |
 
 Phases 1-5 give a complete, playable LAN/direct-IP multiplayer; 6-7 make it resilient; 8 is optional comfort.
+
+**Backlog (2026-12-12).**
+- Phase 5: a real internet game between two homes (the user; if it fails, the Direct Connect address line and the Ctrl+Alt+F network panel show why); two players behind one router with the same LAN address (needs two PCs); host names (DNS) in the address box.
+- Network address auto-detect in Options: listen and announce on every interface at once (home LAN and a VPN such as Radmin together) instead of one chosen address.
+- Network panel (`ZH2NetGraph`): keep sampling while the overlay is off, so the minute of history is there when it's turned on.
+- Phase 9, the rest: the retail UDP/broadcast branches inside upstream files (`LANAPI::sendMessage`, `Connection` resend timing, frame grouping) are unreachable on GNS but stay until upstream changes them or a merge makes them cheap to drop (fork rule 3a: merge cost).
 
 ## 6. Risks and open questions
 - ~~32-bit build of GNS and protobuf~~: works (phase 0). Open: how the trunk build gets it (section 7).
