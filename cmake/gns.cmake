@@ -3,7 +3,7 @@
 # libs, /MD, release), found through ZH2_GNS_ROOT (the vcpkg installed/<triplet> folder).
 set(ZH2_GNS_ROOT "$ENV{ZH2_GNS_ROOT}" CACHE PATH "vcpkg installed folder with GameNetworkingSockets (x86)")
 if(NOT ZH2_GNS_ROOT AND EXISTS "${CMAKE_SOURCE_DIR}/../vcpkg-installed-zh2/x86-windows-zh2")
-    # the usual place: next to the checkouts (<dev> here), so every worktree's build finds it
+    # the usual place: next to the checkouts , so every worktree's build finds it
     get_filename_component(ZH2_GNS_ROOT "${CMAKE_SOURCE_DIR}/../vcpkg-installed-zh2/x86-windows-zh2" ABSOLUTE)
     set(ZH2_GNS_ROOT "${ZH2_GNS_ROOT}" CACHE PATH "vcpkg installed folder with GameNetworkingSockets (x86)" FORCE)
 endif()
@@ -29,7 +29,7 @@ if(ZH2_GNS_ROOT)
 endif()
 if(NOT GameNetworkingSockets_FOUND)
     message(FATAL_ERROR "ZH2: GameNetworkingSockets not found: set ZH2_GNS_ROOT to the vcpkg folder "
-        "(steps in ZH2/MULTIPLAYER_PLAN.md section 7; <dev>/build_zh.ps1 passes it)")
+        "(steps in ZH2/MULTIPLAYER_PLAN.md section 7; ZH2/tools/build_zh.ps1 passes it)")
 endif()
 
 # ZH2: miniupnpc, the router forward of the game port for direct IP games (ZH2PublicAddress.h). From the same

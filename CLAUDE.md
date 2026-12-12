@@ -10,4 +10,4 @@ Before changing code, read and follow `ZH2/FORK_GUIDELINES.md`. In short:
 
 Upstream's general agent notes are in `.github/copilot-instructions.md`.
 
-Build: VC6 via `<dev>\build_zh.ps1`. Never overwrite the user's `generalszh.exe`; the test exe is `generalszh_test.exe`, and it's installed only after the user approves, with the game closed. Commit only when asked; never push.
+Build: modern MSVC, 32-bit, via `ZH2\tools\build_zh.ps1`. Never overwrite the user's `generalszh.exe`; the test exe is `generalszh_test.exe`, and it's installed only after the user approves, with the game closed. Commit only when asked; push only when the user says so.

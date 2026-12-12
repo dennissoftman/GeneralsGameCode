@@ -35,7 +35,7 @@ Conflicts only happen in files that both sides change, so:
 - **Settings are only for real preferences**, such as the game speed, camera heights or a target refresh rate. Those are values a player would pick differently (`ChallengeGameSpeedFPS`, `CameraMaxHeight`, `CameraDefaultHeight`).
 - A **technical fallback** is fine when required data is missing, for example the hub falling back to the old menu when its `.wnd` isn't installed. Such a fallback is not a user setting.
 - For A/B testing or finding which change caused a bug, compare against the user's untouched `generalszh.exe` or an older build. Don't ship toggles for it.
-- **Prefer data to code:** INI, WND, CSF and maps belong in the mod archives (built by `ChallengeOps_mod\build.py` in the game folder), not in engine code.
+- **Prefer data to code:** INI, WND, CSF and maps belong in the mod archives (built by `ZH2\tools\ChallengeOps_mod\build.py`), not in engine code.
 - Compatibility with vanilla (retail multiplayer, replays, saves, the retail exe) is not a goal of this fork; see `DEVELOPMENT.md` section 0. Where it costs nothing, don't break it, and try to keep third-party mods working.
 
 ## 3a. Removing and modernising code
@@ -52,7 +52,7 @@ ZH 2.0 may remove dead or deprecated code and replace old parts with modern ones
 
 - One feature or fix per commit, conventional prefix (`feat:`, `fix:`, `refactor:`). Never mix hook changes with unrelated upstream-file edits.
 - Keep CRLF line endings and the repo style. The build is modern MSVC (C++20, `win32` preset) since 2026-12-04; the VC6 build no longer has to work, so ZH2 code may use modern C++.
-- If you ever build with VC6 again (`<dev>\build_zh_vc6.ps1`): after editing a precompiled header, delete `build\vc6-weekly\**\cmake_pch.cxx.pch` before building.
+- If you ever build with VC6 again (`a VC6 build script`): after editing a precompiled header, delete `build\vc6-weekly\**\cmake_pch.cxx.pch` before building.
 - **The VC6 ninja build has no header dependency tracking** (`build.ninja` has no `deps = msvc`). Changing a class layout in any header (adding or removing a member) does not recompile the files that include it, which leaves stale objects that read fields at the wrong offsets. On 2026-11-29 this hid every health bar, because `ScriptEngine::m_fade` moved.
   - Don't add members to upstream classes; that's rule 2 anyway.
   - If you must change a header layout, delete the `*.obj` files under `build\vc6-weekly\GeneralsMD\Code\GameEngine*\CMakeFiles\` and rebuild everything. (The win32 build tracks headers.)
@@ -65,4 +65,4 @@ Possible clean-up: move the Nation Tour UI code out of `ChallengeMenu.cpp` (+770
 
 ## Related
 
-- AI roadmap: `ZH2_AI_Roadmap.md` in the game folder (`<game>`).
+- AI roadmap: `ZH2/AI_ROADMAP.md`.

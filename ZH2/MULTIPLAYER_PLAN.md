@@ -186,9 +186,9 @@ The replays of the 4-player game (players 0 and 3) play back to 4:00 with `-repl
 
 ## 9. Phase 2 results (2026-12-08)
 
-**The runner: `ZH2_mod\net_runner.py`** (game folder, next to `match_runner.py`). It starts `--humans` instances of a build with GNS per game, each with `-zh2netgame` and its own ports, runs `--jobs` games at once, and collects one JSON line per instance (`zh2netgame-json:`, new in `ZH2NetGame.cpp`). Options: maps, AI line-ups, seeds, minutes, GNS fake `--lag` (one-way ms), `--loss` (%), `--jitter` (mean extra ms per packet, exponential, at most 4x, order kept), `--check` (every instance's replay played back with `-replay`). Output in `ZH2_runs\net_<timestamp>\`: `results.jsonl`, logs, replays, `summary.txt`; exit code 0 when every game passed.
+**The runner: `ZH2\tools\ZH2_mod\net_runner.py`** (next to `match_runner.py`). It starts `--humans` instances of a build with GNS per game, each with `-zh2netgame` and its own ports, runs `--jobs` games at once, and collects one JSON line per instance (`zh2netgame-json:`, new in `ZH2NetGame.cpp`). Options: maps, AI line-ups, seeds, minutes, GNS fake `--lag` (one-way ms), `--loss` (%), `--jitter` (mean extra ms per packet, exponential, at most 4x, order kept), `--check` (every instance's replay played back with `-replay`). Output in `ZH2_runs\net_<timestamp>\`: `results.jsonl`, logs, replays, `summary.txt`; exit code 0 when every game passed.
 ```
-python -I ZH2_mod\net_runner.py --exe <dev>\GGC-net\build\win32\GeneralsMD\Release\generalszh.exe --humans 4 --games 2 --lag 60 --loss 1 --check
+python -I ZH2\tools\ZH2_mod\net_runner.py --exe <dev>\GGC-net\build\win32\GeneralsMD\Release\generalszh.exe --humans 4 --games 2 --lag 60 --loss 1 --check
 ```
 
 **Desync reports.** On a CRC mismatch every instance writes the state breakdown of `ZH2CRCDump` (objects, players, partition, AI) for the frame it saw the mismatch on, to the file in `ZH2_CRC_DUMP_MISMATCH` (one ZH2 line in `GameLogic`'s CRC check). All players see a mismatch on the same frame, so the files can be diffed directly; the runner prints the first lines that differ. `--force-desync <frame>` is the self-test: the last player draws one extra logic random number on that frame. Result: caught 6 frames later, and the diff showed only the random seed differs, as it should.
@@ -281,7 +281,7 @@ Phase 3 is done. Upstream's lower run-ahead (#233) was not needed: the run-ahead
 
 **LANAPI's transport is a hybrid.** Its UDP socket stays on port 8086 for the discovery beacon only: `MSG_LOBBY_ANNOUNCE`, `MSG_GAME_ANNOUNCE`, `MSG_REQUEST_LOCATIONS`, `MSG_REQUEST_LOBBY_LEAVE`, lobby chat (not in a game), and the host's `MSG_REQUEST_GAME_LEAVE` (so the lobby list drops the game at once). Everything addressed to a player goes over GNS channel 1. In a game lobby (`m_currentGame` set), what retail broadcast goes to each human in the game instead (clients through the host); a join request goes to the game's host. Messages of the other types that arrive over UDP are ignored, so nobody on the LAN can fake a start or a slot change with a broadcast. LANAPI keeps identifying players by IP; nothing in the handlers changes.
 
-**Testing on one PC.** GNS can't reach 127.0.0.2 and up on Windows, so tests give each instance a fake LAN address with `-zh2lanip 127.0.0.N`. The lobby and the match identify it by that address, the transport listens on 127.0.0.1:8088+N-1 and dials 127.0.0.N:8088 as 127.0.0.1:8088+N-1. The beacon, which needs no GNS, binds 127.0.0.N:8086 and, with `-zh2lanip`, is sent to 127.0.0.1-8 instead of broadcast. `-zh2lantest` drives the lobby without clicks (host creates a game, the others join and accept, the host starts, everyone plays for a while and checks CRCs); `ZH2_mod\lan_runner.py` starts the instances.
+**Testing on one PC.** GNS can't reach 127.0.0.2 and up on Windows, so tests give each instance a fake LAN address with `-zh2lanip 127.0.0.N`. The lobby and the match identify it by that address, the transport listens on 127.0.0.1:8088+N-1 and dials 127.0.0.N:8088 as 127.0.0.1:8088+N-1. The beacon, which needs no GNS, binds 127.0.0.N:8086 and, with `-zh2lanip`, is sent to 127.0.0.1-8 instead of broadcast. `-zh2lantest` drives the lobby without clicks (host creates a game, the others join and accept, the host starts, everyone plays for a while and checks CRCs); `ZH2\tools\ZH2_mod\lan_runner.py` starts the instances.
 
 **Also in phase 4:** the Online (GameSpy) button hidden in the multiplayer menu; map transfer already runs on the match connection (GNS, reliable).
 
@@ -289,7 +289,7 @@ Phase 3 is done. Upstream's lower run-ahead (#233) was not needed: the run-ahead
 
 **Russian:** retail called the lobby «прихожая» (a hallway) in 6 strings; `engine_strings.py` replaces them with «лобби» (screen title «ЛОББИ ЛОКАЛЬНОЙ СЕТИ»).
 
-**Results (2026-12-10)**, `ZH2_mod\lan_runner.py` (windowed instances, `-zh2lanip`, `-zh2lantest`), every match in sync:
+**Results (2026-12-10)**, `ZH2\tools\ZH2_mod\lan_runner.py` (windowed instances, `-zh2lanip`, `-zh2lantest`), every match in sync:
 
 | Test | Lobby (create, join, accept, start) | Result |
 |---|---|---|
@@ -313,7 +313,7 @@ The Online button is gone from the Multiplayer drop-down (checked on screen, RU)
 
 **Back to the room** works for direct IP too: the host makes a direct IP room again, the others ask the host they dialed for it every 2 s without retail's "busy" and time-out boxes (`LANAPI::zh2RejoinDirectConnect`), and ignore its answer while the match still runs there.
 
-**Results (2026-12-11)**, `ZH2_mod\lan_runner.py`:
+**Results (2026-12-11)**, `ZH2\tools\ZH2_mod\lan_runner.py`:
 
 | Test | Result |
 |---|---|

@@ -67,3 +67,8 @@ build.ninja
 ## Python
 __pycache__/
 *.pyc
+# ZH 2.0 tools: build outputs and previews (made from the game data)
+ZH2/tools/**/staging/
+ZH2/tools/**/generated/
+ZH2/tools/**/__pycache__/
+ZH2/tools/**/*.png
