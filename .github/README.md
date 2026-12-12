@@ -85,9 +85,10 @@ Work in progress, played and tested by its author. There are no release builds y
 
 Windows, Visual Studio 2022 or newer (or its Build Tools) with the C++ workload, Python 3.
 
-1. Build the game: `powershell -ExecutionPolicy Bypass -File ZH2\tools\build_zh.ps1`. The exe is `build\win32\GeneralsMD\Release\generalszh.exe`. Multiplayer over GameNetworkingSockets needs its libraries built with vcpkg first (`ZH2/MULTIPLAYER_PLAN.md`, section 7); without them the game builds with the old networking.
-2. Build the data (menus, strings, unit changes) from your own game files and install it: `python -I ZH2\tools\ZH2_mod\package.py --install`. It finds Zero Hour in your Steam libraries, or set `ZH2_GAME` to its folder.
-3. Copy the exe into your Zero Hour folder under a new name, for example `generalszh_zh2.exe`, and start that. Keep the original `generalszh.exe`.
+1. Build GameNetworkingSockets (the multiplayer library) once, with [vcpkg](https://github.com/microsoft/vcpkg) cloned and bootstrapped: `powershell -ExecutionPolicy Bypass -File ZH2\tools\install_gns.ps1 -VcpkgRoot <vcpkg folder>` (10-20 minutes; it goes next to the checkout, in `vcpkg-installed-zh2`).
+2. Build the game: `powershell -ExecutionPolicy Bypass -File ZH2\tools\build_zh.ps1`. The exe is `build\win32\GeneralsMD\Release\generalszh.exe`.
+3. Build the data (menus, strings, unit changes) from your own game files and install it: `python -I ZH2\tools\ZH2_mod\package.py --install`. It finds Zero Hour in your Steam libraries, or set `ZH2_GAME` to its folder.
+4. Copy the exe into your Zero Hour folder under a new name, for example `generalszh_zh2.exe`, and start that. Keep the original `generalszh.exe`.
 
 The data is generated from the game's own archives on your PC, so this repository contains no EA game data.
 

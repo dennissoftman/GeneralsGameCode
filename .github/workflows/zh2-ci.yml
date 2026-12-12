@@ -57,15 +57,142 @@ jobs:
         run: |
           python3 -I ZH2/tools/ci/check_hooks.py --upstream upstream/main | tee -a $GITHUB_STEP_SUMMARY
 
+  # Upstream's reusable-build-toolchain.yml, win32 preset only, plus GameNetworkingSockets: the engine needs it
+  # (cmake/gns.cmake) and builds it with vcpkg for the ZH2 triplet, cached by vcpkg commit and triplet.
   build:
     name: Build Zero Hour
     needs: checks
-    permissions:
-      contents: read
-    uses: ./.github/workflows/reusable-build-toolchain.yml
-    with:
-      game: "GeneralsMD"
-      preset: "win32"
-      tools: false
-      extras: false
-    secrets: inherit
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      PRESET: win32
+      # microsoft/vcpkg commit the GNS libraries are built from (the ports' versions). Bump it to update them.
+      ZH2_VCPKG_COMMIT: c424a39c3297a88fd83c6c797fcc3be932afed2a
+      # inside the workspace, where actions/cache saves and restores it
+      ZH2_GNS_INSTALL: ${{ github.workspace }}\build\vcpkg-installed-zh2
+      VCPKG_DISABLE_METRICS: "1"
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Cache CMake Dependencies
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: build\${{ env.PRESET }}\_deps
+          key: cmake-deps-${{ env.PRESET }}-${{ hashFiles('CMakePresets.json','cmake/**/*.cmake','**/CMakeLists.txt') }}
+
+      - name: Cache GameNetworkingSockets
+        id: cache-gns
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: ${{ env.ZH2_GNS_INSTALL }}
+          key: zh2-gns-v1-${{ env.ZH2_VCPKG_COMMIT }}-${{ hashFiles('ZH2/vcpkg-triplets/*.cmake','ZH2/tools/install_gns.ps1') }}
+
+      - name: Build GameNetworkingSockets with vcpkg
+        if: steps.cache-gns.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $vcpkgRoot = "$env:RUNNER_TEMP\vcpkg"
+          git clone --quiet https://github.com/microsoft/vcpkg.git $vcpkgRoot
+          git -C $vcpkgRoot checkout --quiet $env:ZH2_VCPKG_COMMIT
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg commit $env:ZH2_VCPKG_COMMIT not found" }
+          & "$vcpkgRoot\bootstrap-vcpkg.bat" -disableMetrics
+          if ($LASTEXITCODE -ne 0) { throw "vcpkg bootstrap failed" }
+          ./ZH2/tools/install_gns.ps1 -VcpkgRoot $vcpkgRoot -InstallRoot $env:ZH2_GNS_INSTALL
+
+      - name: Set Up VC2022 Environment
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x86
+
+      # Without ccache the build falls back to an uncached build with precompiled headers.
+      - name: Set Up ccache
+        id: ccache
+        continue-on-error: true
+        shell: pwsh
+        env:
+          CCACHE_VERSION: "4.14.2"
+          EXPECTED_HASH: "6993ce645e53192cec592ee23186200b574ac4c59097ecde8d9cfd681b47ae84"
+        run: |
+          $archive = "$env:RUNNER_TEMP\ccache.zip"
+          $package = "ccache-$env:CCACHE_VERSION-windows-x86_64"
+          Invoke-WebRequest "https://github.com/ccache/ccache/releases/download/v$env:CCACHE_VERSION/$package.zip" -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $env:EXPECTED_HASH) {
+              throw "ccache archive checksum mismatch"
+          }
+          Expand-Archive $archive -DestinationPath "$env:RUNNER_TEMP\ccache-bin"
+          "$env:RUNNER_TEMP\ccache-bin\$package" >> $env:GITHUB_PATH
+          "CCACHE_DIR=$env:RUNNER_TEMP\ccache-cache" >> $env:GITHUB_ENV
+          "CCACHE_COMPILERCHECK=content" >> $env:GITHUB_ENV
+          "CCACHE_NOMSVC_UTF8=1" >> $env:GITHUB_ENV
+          "CCACHE_MAXSIZE=500M" >> $env:GITHUB_ENV
+          "toolchain=$env:VCToolsVersion" >> $env:GITHUB_OUTPUT
+
+      - name: Restore MSVC Compilation Cache
+        if: steps.ccache.outcome == 'success'
+        id: ccache-restore
+        uses: actions/cache/restore@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: zh2-ccache-v1-${{ env.PRESET }}-${{ steps.ccache.outputs.toolchain }}-${{ github.sha }}
+          restore-keys: |
+            zh2-ccache-v1-${{ env.PRESET }}-${{ steps.ccache.outputs.toolchain }}-
+
+      - name: Configure Zero Hour with CMake Using win32 Preset
+        shell: pwsh
+        run: |
+          $buildFlags = @(
+            "-DRTS_BUILD_ZEROHOUR=ON", "-DRTS_BUILD_GENERALS=OFF",
+            "-DRTS_BUILD_CORE_TOOLS=OFF", "-DRTS_BUILD_ZEROHOUR_TOOLS=OFF",
+            "-DRTS_BUILD_CORE_EXTRAS=OFF", "-DRTS_BUILD_ZEROHOUR_EXTRAS=OFF",
+            "-DRTS_BUILD_OPTION_FFMPEG=OFF", "-DRTS_BUILD_OPTION_TESTS=OFF", "-DRTS_BUILD_OPTION_BENCHMARKS=OFF",
+            "-DZH2_GNS_ROOT=$((Resolve-Path "$env:ZH2_GNS_INSTALL\x86-windows-zh2").Path -replace '\\', '/')"
+          )
+          if ('${{ steps.ccache.outcome }}' -eq 'success') {
+              $buildFlags += "-DCMAKE_C_COMPILER_LAUNCHER=ccache"
+              $buildFlags += "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+              # MSVC PCH consumers bypass ccache unless time-macro checking is relaxed.
+              $buildFlags += "-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON"
+          }
+          Write-Host "Build flags: $($buildFlags -join ' | ')"
+          cmake --preset $env:PRESET $buildFlags
+          if ($LASTEXITCODE -ne 0) { throw "configure failed ($LASTEXITCODE)" }
+
+      - name: Reset ccache Statistics
+        if: steps.ccache.outcome == 'success'
+        shell: pwsh
+        run: ccache --zero-stats
+
+      - name: Build Zero Hour with CMake Using win32 Preset
+        shell: pwsh
+        run: cmake --build --preset $env:PRESET
+
+      - name: Show ccache Statistics
+        if: ${{ always() && steps.ccache.outcome == 'success' }}
+        shell: pwsh
+        run: ccache --show-stats --verbose
+
+      # Pull requests only restore, so caches change only after changes reach zero-hour-2.0.
+      - name: Save MSVC Compilation Cache
+        if: ${{ steps.ccache.outcome == 'success' && github.event_name != 'pull_request' && steps.ccache-restore.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ${{ steps.ccache-restore.outputs.cache-primary-key }}
+
+      - name: Collect Zero Hour Artifact
+        shell: pwsh
+        run: |
+          $buildDir = "build\$env:PRESET"
+          $artifactsDir = New-Item -ItemType Directory -Force -Path "$buildDir\GeneralsMD\artifacts"
+          Get-ChildItem -Path "$buildDir\Core\Release","$buildDir\GeneralsMD\Release" -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.Extension -in @(".exe", ".dll", ".pdb") } |
+            Move-Item -Destination $artifactsDir -Verbose -Force
+
+      - name: Upload Zero Hour Artifact
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: GeneralsMD-win32-zh2
+          path: build\win32\GeneralsMD\artifacts
+          retention-days: 30
+          if-no-files-found: error

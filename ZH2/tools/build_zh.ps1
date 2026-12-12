@@ -1,8 +1,7 @@
 # Build Zero Hour (generalszh.exe) with modern MSVC, 32-bit (win32 preset, Ninja Multi-Config, Release).
 # Usage: powershell -ExecutionPolicy Bypass -File ZH2\tools\build_zh.ps1 [-Configure] [-Preset win32-profile]
-# Needs Visual Studio (or its Build Tools) with the C++ workload. GameNetworkingSockets: see
-# ZH2/MULTIPLAYER_PLAN.md section 7; set ZH2_GNS_ROOT to its vcpkg install, or put it in
-# <folder of the checkout>\vcpkg-installed-zh2\x86-windows-zh2. Without it the game builds with plain UDP.
+# Needs Visual Studio (or its Build Tools) with the C++ workload, and GameNetworkingSockets built with vcpkg by
+# ZH2\tools\install_gns.ps1 into <folder of the checkout>\vcpkg-installed-zh2\x86-windows-zh2 (or ZH2_GNS_ROOT).
 param([switch]$Configure, [string]$Preset = 'win32')
 $ErrorActionPreference = 'Stop'
 
@@ -32,7 +31,7 @@ if ($oemCodePage) { chcp.com $oemCodePage | Out-Null }
 try {
     Set-Location $Repo
     # GameNetworkingSockets (multiplayer, ZH2/MULTIPLAYER_PLAN.md): static x86 libraries built with vcpkg.
-    # Without them the game builds with plain UDP. Reconfigure once if the cache doesn't have the path yet.
+    # Required (cmake/gns.cmake stops without them). Reconfigure once if the cache doesn't have the path yet.
     $gnsRoot = if ($env:ZH2_GNS_ROOT) { $env:ZH2_GNS_ROOT } else { (Join-Path (Split-Path $Repo) 'vcpkg-installed-zh2\x86-windows-zh2') -replace '\\', '/' }
     $cache = "build\$Preset\CMakeCache.txt"
     if ((Test-Path $gnsRoot) -and (Test-Path $cache) -and -not (Select-String -Path $cache -Pattern '^ZH2_GNS_ROOT:PATH=.+' -Quiet)) { $Configure = $true }
