@@ -1,0 +1,14 @@
+# Files with game-data extensions that upstream (TheSuperHackers/GeneralsGameCode) has; nothing of ZH 2.0's own goes here.
+Core/Libraries/Source/WWVegas/WW3D2/RequiredAssets/AddProjectorGradient.tga
+Core/Libraries/Source/WWVegas/WW3D2/RequiredAssets/Dazzle.INI
+Core/Libraries/Source/WWVegas/WW3D2/RequiredAssets/MultProjectorGradient.tga
+Core/Libraries/Source/WWVegas/WW3D2/RequiredAssets/ShatterPlanes0.w3d
+Core/Libraries/Source/WWVegas/WW3D2/RequiredAssets/w3d_missing_texture.tga
+Core/Tools/Autorun/English/Present.wav
+Core/Tools/Autorun/English/Rock-n-Roll.wav
+Core/Tools/Autorun/mouse.wav
+Core/Tools/W3DView/Res/Light.w3d
+Core/Tools/W3DView/Res/cursor.tga
+Core/Tools/W3DView/Res/grab.tga
+Core/Tools/W3DView/Res/orbit.tga
+Core/Tools/W3DView/Res/zoom.tga

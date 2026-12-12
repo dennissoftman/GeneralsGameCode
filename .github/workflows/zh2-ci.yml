@@ -1,0 +1,61 @@
+# ZH 2.0 fork CI: builds Zero Hour and checks the fork's rules on the ZH 2.0 trunk.
+# (Upstream's GenCI, replay checks and weekly release run on `main` only and need upstream's
+# secrets; disable them in the fork's Actions settings.)
+name: ZH2 CI
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches:
+      - zero-hour-2.0
+  pull_request:
+    branches:
+      - zero-hour-2.0
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Fork rules and secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: No EA game data in the repository
+        run: python3 -I ZH2/tools/ci/check_assets.py
+
+      - name: Python tools compile
+        run: python3 -m compileall -q ZH2/tools
+
+      - name: Upstream hooks tagged ZH2 (report)
+        run: |
+          git remote add upstream https://github.com/TheSuperHackers/GeneralsGameCode.git
+          git fetch --quiet --no-tags upstream main
+          python3 -I ZH2/tools/ci/check_hooks.py --upstream upstream/main | tee -a $GITHUB_STEP_SUMMARY
+
+  build:
+    name: Build Zero Hour
+    needs: checks
+    permissions:
+      contents: read
+    uses: ./.github/workflows/reusable-build-toolchain.yml
+    with:
+      game: "GeneralsMD"
+      preset: "win32"
+      tools: false
+      extras: false
+    secrets: inherit
