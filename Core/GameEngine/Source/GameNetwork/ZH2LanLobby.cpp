@@ -164,8 +164,37 @@ Bool LANAPI::zh2SendMessage( LANMessage *msg, UnsignedInt ip )
 	return TRUE;
 }
 
+namespace
+{
+	template <typename T, size_t N> void terminate( T (&text)[N] ) { text[N - 1] = 0; }
+
+	/// Lobby messages come from the internet too (direct IP): every text field ends inside its array,
+	/// whatever the sender put there.
+	void terminateTexts( LANMessage *msg )
+	{
+		terminate( msg->name );
+		terminate( msg->userName );
+		terminate( msg->hostName );
+		switch (msg->messageType)
+		{
+			case LANMessage::MSG_REQUEST_GAME_LEAVE: terminate( msg->GameToLeave.gameName ); break;
+			case LANMessage::MSG_GAME_ANNOUNCE: terminate( msg->GameInfo.gameName ); terminate( msg->GameInfo.options ); break;
+			case LANMessage::MSG_REQUEST_GAME_INFO: terminate( msg->PlayerInfo.playerName ); break;
+			case LANMessage::MSG_REQUEST_JOIN: terminate( msg->GameToJoin.serial ); break;
+			case LANMessage::MSG_JOIN_ACCEPT: terminate( msg->GameJoined.gameName ); break;
+			case LANMessage::MSG_JOIN_DENY: terminate( msg->GameNotJoined.gameName ); break;
+			case LANMessage::MSG_SET_ACCEPT: terminate( msg->Accept.gameName ); break;
+			case LANMessage::MSG_MAP_AVAILABILITY: terminate( msg->MapStatus.gameName ); break;
+			case LANMessage::MSG_CHAT: terminate( msg->Chat.gameName ); terminate( msg->Chat.message ); break;
+			case LANMessage::MSG_GAME_OPTIONS: terminate( msg->GameOptions.options ); break;
+			default: break;
+		}
+	}
+}
+
 Bool LANAPI::zh2AcceptMessage( const LANMessage *msg, UnsignedInt fromPort, UnsignedInt senderIP )
 {
+	terminateTexts( const_cast<LANMessage *>( msg ) );	// (the receive buffer, ours to change)
 	if (!zh2NetTransportOnGns( m_transport ))
 		return TRUE;
 	trace( "recv %d port %d pending %d game %d direct %X", (Int)msg->messageType, (Int)fromPort, (Int)m_pendingAction,

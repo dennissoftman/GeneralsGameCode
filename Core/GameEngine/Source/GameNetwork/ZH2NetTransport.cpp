@@ -356,13 +356,10 @@ namespace
 	{
 		if (to == s_socket.myKey || size <= ADDRESS_BYTES)
 			return;
+		// only to a player connected to us: a client must not make the host dial any address it names
 		Link *dest = findLink( to );
 		if (dest == nullptr)
-		{
-			if (!reliable)
-				return;
-			dest = &linkFor( to );
-		}
+			return;
 		++g_zh2NetCounters.forwarded;
 		sendOn( *dest, std::vector<UnsignedByte>( inner, inner + size ), reliable );
 	}
