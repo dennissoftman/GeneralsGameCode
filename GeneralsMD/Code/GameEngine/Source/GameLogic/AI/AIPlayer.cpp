@@ -2584,6 +2584,7 @@ void AIPlayer::buildSpecificAITeam( TeamPrototype *teamProto, Bool priorityBuild
 			}
 		}
 		zh2AdaptTeamOrders( m_player, teamProto, orders );	// ZH2: counters to the army the AI has seen
+		zh2AddTransportPassengers( m_player, teamProto, orders );	// ZH2: riders for Humvees, Battle Buses
 		if (orders)
 		{
 			/* We have something to build. */
@@ -2876,6 +2877,8 @@ void AIPlayer::checkReadyTeams()
 					allIdle = true;
 				}
 			}
+			if (!team->m_reinforcement && zh2LoadTeamTransports( m_player, team->m_team ))
+				allIdle = false;	// ZH2: its infantry is getting into its transports
 			if (timeExpired) allIdle = true;
 			if (allIdle) {
 				if (!team->m_sentToStartLocation) {

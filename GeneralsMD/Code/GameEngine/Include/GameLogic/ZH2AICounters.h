@@ -11,7 +11,8 @@
 //   over the enemy's health; up to half less against an enemy that outranges it) times its health,
 //   over its cost times the damage per second the enemy deals to it per enemy cost (with a floor, so
 //   a unit the enemy can't hurt doesn't score endlessly): cost destroyed per cost lost;
-// - a substitute is of the same kind (vehicle, infantry or aircraft), costs 0.5x to 2x the original,
+// - a substitute is of the same kind (vehicle, infantry or aircraft), costs 0.5x to 2x the original
+//   (another kind: 50% better and 0.25x to 4x; jets only for jets, never transports; the count keeps the cost),
 //   is used in one of the AI's own team templates (so the scripts know it), is not a hero or a suicide
 //   unit (Terrorist, Bomb Truck: one blast is no damage per second), can be built now, and scores at
 //   least 25% better. The best one takes half the slot (rounded down; the
@@ -27,11 +28,19 @@
 
 class Player;
 class ThingTemplate;
+class Team;
 class TeamPrototype;
 class WorkOrder;
 
 /// AIPlayer::buildSpecificAITeam, once the team's work orders are made: swaps units for counters
 void zh2AdaptTeamOrders( Player *player, const TeamPrototype *proto, WorkOrder *&orders );
+/// AIPlayer::buildSpecificAITeam, after zh2AdaptTeamOrders: a team with transports its infantry shoots
+/// from (Humvee, Battle Bus) gets the best counter infantry to ride in them (optional units, costing up
+/// to 2x the transports). ZH2_AB_NO_PASSENGERS=<slots> turns it off (A/B tests).
+void zh2AddTransportPassengers( Player *player, const TeamPrototype *proto, WorkOrder *&orders );
+/// AIPlayer::checkReadyTeams: the team's idle infantry gets into its shooting transports; TRUE while
+/// anyone is getting in (the team waits, at most the usual 60 s)
+Bool zh2LoadTeamTransports( Player *player, Team *team );
 /// the last swap of a player (for the AI overlay): FALSE if none
 Bool zh2AILastCounter( Int playerIndex, const ThingTemplate **from, const ThingTemplate **to, Int *count, UnsignedInt *frame );
 /// a new game: forgets the last swaps and the unit stats

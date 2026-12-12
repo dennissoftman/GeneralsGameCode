@@ -28,6 +28,9 @@
 #include "GameLogic/ZH2AI.h"
 #include "GameLogic/ZH2AntiAir.h"
 #include "GameLogic/Module/ActiveBody.h"
+#include "GameLogic/Module/AIUpdate.h"
+#include "GameLogic/Module/ContainModule.h"
+#include "GameLogic/Module/TransportContain.h"
 
 namespace
 {
@@ -40,6 +43,7 @@ namespace
 	const Real SPLASH_SPACING_VEHICLE = 40.0f;	///< and between vehicles
 	const Real SPLASH_MAX_HITS = 4.0f;		///< a blast hits at most this many units
 	const Real MIN_RANGE_MAX_PENALTY = 0.5f;	///< units that close in under a minimum range: down to half the damage
+	const Real PASSENGER_BUDGET = 2.0f;		///< passengers for a transport cost up to this many times the transport
 	const Int MIN_TEAM_UNITS = 3;			///< smaller teams are special (heroes, hackers, artillery pairs)
 
 	enum Family { FAMILY_NONE, FAMILY_VEHICLE, FAMILY_INFANTRY, FAMILY_AIR };
@@ -66,6 +70,7 @@ namespace
 		Bool suicide;		///< a weapon kills the unit itself (Terrorist, Bomb Truck)
 		Bool jet;			///< a fixed-wing aircraft: needs a parking place
 		Bool transport;		///< carries troops (Humvee, Battle Bus, Troop Crawler): its worth is who rides in it
+		Int fireSlots;		///< a transport whose infantry shoot from inside (Humvee, Battle Bus): its slots
 	};
 
 	/// Caches, all for the game (the data doesn't change in a game; cleared in zh2ResetAICounters).
@@ -93,6 +98,17 @@ namespace
 		UnsignedInt frame;
 	};
 	LastSwap s_last[MAX_PLAYER_COUNT];
+
+	/// boarding orders given: infantry id -> (frame of the last order, orders given), so an order that
+	/// fails (the infantry can't reach or enter) isn't repeated every frame
+	struct Boarding
+	{
+		UnsignedInt frame;
+		Int tries;
+	};
+	std::map<ObjectID, Boarding> s_boarding;
+	const UnsignedInt BOARD_RETRY_FRAMES = 3 * LOGICFRAMES_PER_SECOND;
+	const Int BOARD_MAX_TRIES = 3;
 
 	Bool s_abRead = FALSE;
 	AsciiString s_abNoCounters;
@@ -229,13 +245,22 @@ namespace
 			s.family = FAMILY_NONE;
 		s.jet = t->isKindOf( KINDOF_AIRCRAFT ) && !t->isKindOf( KINDOF_PRODUCED_AT_HELIPAD );
 		s.transport = t->isKindOf( KINDOF_TRANSPORT );
+		s.fireSlots = 0;
 		const ModuleInfo& mi = t->getBehaviorModuleInfo();
-		for (Int i = 0; i < mi.getCount() && !s.transport; ++i)
+		for (Int i = 0; i < mi.getCount(); ++i)
 		{
-			const AsciiString name = mi.getNthName( i );	// mods that forget the KindOf
+			const AsciiString name = mi.getNthName( i );	// (by module too: mods that forget the KindOf)
 			if (name.compare( "TransportContain" ) == 0 || name.compare( "HelixContain" ) == 0
 				|| name.compare( "OverlordContain" ) == 0 || name.compare( "RiderChangeContain" ) == 0)
 				s.transport = TRUE;
+			if (name.compare( "TransportContain" ) == 0 && mi.getNthData( i ) != nullptr)
+			{
+				const TransportContainModuleData *d = (const TransportContainModuleData *)mi.getNthData( i );
+				const Bool infantryFit = !d->m_allowInsideKindOf.any() || d->m_allowInsideKindOf.test( KINDOF_INFANTRY );
+				if (d->m_passengersAllowedToFire && infantryFit && !d->m_forbidInsideKindOf.test( KINDOF_INFANTRY )
+					&& !t->isKindOf( KINDOF_AIRCRAFT ))
+					s.fireSlots = std::max( 0, d->m_slotCapacity );
+			}
 		}
 		return s_stats[t] = s;
 	}
@@ -380,6 +405,15 @@ namespace
 		*cost = std::max( 1.0f, (Real)c->calcCostToBuild( owner ) );
 	}
 
+	Bool slotListed( Player *ai, const char *env )
+	{
+		const char *list = getenv( env );
+		if (list == nullptr || *list == 0)
+			return FALSE;
+		const Int slot = ThePlayerList->getSlotIndex( ai->getPlayerIndex() );
+		return slot >= 0 && slot <= 9 && strchr( list, '0' + slot ) != nullptr;
+	}
+
 	Bool countersDisabled( Player *ai )
 	{
 		if (!s_abRead)
@@ -445,6 +479,28 @@ namespace
 		}
 	}
 
+	/// value of each unit against the army: cost destroyed per cost lost (see score)
+	void values( const Player *owner, const std::vector<Known>& army, Real teamSize, const std::vector<const ThingTemplate *>& all,
+		std::vector<Real>& offense, std::vector<Real>& exposure, std::vector<Real>& cost, std::vector<Real>& value, Real *floorOut )
+	{
+		offense.resize( all.size() );
+		exposure.resize( all.size() );
+		cost.resize( all.size() );
+		value.resize( all.size() );
+		Real maxExposure = 0;
+		for (size_t i = 0; i < all.size(); ++i)
+		{
+			score( all[i], owner, army, teamSize, &offense[i], &exposure[i], &cost[i] );
+			maxExposure = std::max( maxExposure, exposure[i] );
+		}
+		// the exposure floor keeps units the enemy can't hurt from scoring infinitely
+		const Real floor = std::max( 1e-6f, 0.2f * maxExposure );
+		for (size_t i = 0; i < all.size(); ++i)
+			value[i] = offense[i] * stats( all[i] ).health / (cost[i] * std::max( exposure[i], floor ));
+		if (floorOut)
+			*floorOut = floor;
+	}
+
 	WorkOrder *newOrder( const ThingTemplate *t, Int count, Bool required, WorkOrder *next )
 	{
 		WorkOrder *order = newInstance(WorkOrder);
@@ -502,22 +558,14 @@ void zh2AdaptTeamOrders( Player *player, const TeamPrototype *proto, WorkOrder *
 	std::vector<const ThingTemplate *> pool;
 	candidates( player, pool );
 
-	// scores of everything in play; the exposure floor keeps units the enemy can't hurt from scoring infinitely
+	// scores of everything in play
 	std::vector<const ThingTemplate *> all = pool;
 	for (WorkOrder *o = orders; o; o = o->m_next)
 		if (std::find( all.begin(), all.end(), o->m_thing ) == all.end())
 			all.push_back( o->m_thing );
-	std::vector<Real> offense( all.size() ), exposure( all.size() ), cost( all.size() );
-	Real maxExposure = 0;
-	for (size_t i = 0; i < all.size(); ++i)
-	{
-		score( all[i], player, army, (Real)teamUnits, &offense[i], &exposure[i], &cost[i] );
-		maxExposure = std::max( maxExposure, exposure[i] );
-	}
-	const Real floor = std::max( 1e-6f, 0.2f * maxExposure );
-	std::vector<Real> value( all.size() );
-	for (size_t i = 0; i < all.size(); ++i)
-		value[i] = offense[i] * stats( all[i] ).health / (cost[i] * std::max( exposure[i], floor ));
+	std::vector<Real> offense, exposure, cost, value;
+	Real floor = 0;
+	values( player, army, (Real)teamUnits, all, offense, exposure, cost, value, &floor );
 
 	// each slot of the team: its units are in one optional and one required order of the same template
 	std::vector<const ThingTemplate *> done;
@@ -608,6 +656,206 @@ void zh2AdaptTeamOrders( Player *player, const TeamPrototype *proto, WorkOrder *
 	}
 }
 
+//-------------------------------------------------------------------------------------------------
+void zh2AddTransportPassengers( Player *player, const TeamPrototype *proto, WorkOrder *&orders )
+{
+	if (player == nullptr || proto == nullptr || orders == nullptr || !player->isSkirmishAIPlayer()
+		|| TheGameLogic->getGameMode() == GAME_SINGLE_PLAYER || slotListed( player, "ZH2_AB_NO_PASSENGERS" ))
+		return;
+
+	// the room in the team's shooting transports, less what its own infantry takes
+	Int slots = 0;
+	Real budget = 0;
+	Int teamUnits = 0;
+	for (WorkOrder *o = orders; o; o = o->m_next)
+	{
+		if (o->m_thing->isKindOf( KINDOF_HERO ))
+			return;
+		teamUnits += o->m_numRequired;
+		const UnitStat& st = stats( o->m_thing );
+		if (st.fireSlots > 0)
+		{
+			slots += st.fireSlots * o->m_numRequired;
+			budget += PASSENGER_BUDGET * std::max( 1, o->m_thing->calcCostToBuild( player ) ) * o->m_numRequired;
+		}
+		else if (o->m_thing->isKindOf( KINDOF_INFANTRY ))
+			slots -= std::max( 1, o->m_thing->getRawTransportSlotCount() ) * o->m_numRequired;
+	}
+	if (slots <= 0 || budget <= 0)
+		return;
+
+	// the best infantry that can ride and shoot, against the army the AI knows (or, knowing nothing,
+	// the most damage for the money)
+	std::vector<const ThingTemplate *> pool, riders;
+	candidates( player, pool );
+	for (size_t i = 0; i < pool.size(); ++i)
+	{
+		const UnitStat& st = stats( pool[i] );
+		if (st.family == FAMILY_INFANTRY && !st.transport && st.combat && !st.suicide)
+			riders.push_back( pool[i] );
+	}
+	if (riders.empty())
+		return;
+	std::vector<Known> army;
+	knownArmy( player, army );
+	std::vector<Real> offense, exposure, cost, value;
+	if (!army.empty())
+		values( player, army, (Real)teamUnits, riders, offense, exposure, cost, value, nullptr );
+	else
+	{
+		value.resize( riders.size() );
+		cost.resize( riders.size() );
+		for (size_t i = 0; i < riders.size(); ++i)
+		{
+			const UnitStat& st = stats( riders[i] );
+			Real dps = 0;
+			for (size_t w = 0; w < st.weapons.size(); ++w)
+				if (st.weapons[w].ground)
+					dps = std::max( dps, st.weapons[w].rate * st.weapons[w].primary );
+			cost[i] = std::max( 1.0f, (Real)riders[i]->calcCostToBuild( player ) );
+			value[i] = dps * st.health / cost[i];
+		}
+	}
+	size_t best = 0;
+	for (size_t i = 1; i < riders.size(); ++i)
+		if (value[i] > value[best])
+			best = i;
+	if (value[best] <= 0)
+		return;
+
+	const Int perRider = std::max( 1, riders[best]->getRawTransportSlotCount() );
+	const Int count = std::min( slots / perRider, (Int)REAL_TO_INT_FLOOR( budget / cost[best] ) );
+	if (count <= 0)
+		return;
+	// optional (the team may go without them), and last, so the team's own units are made first
+	WorkOrder **tail = &orders;
+	while (*tail)
+		tail = &(*tail)->m_next;
+	*tail = newOrder( riders[best], count, false, nullptr );
+
+	const char *path = getenv( "ZH2_COUNTERS_LOG" );
+	if (path)
+	{
+		if (FILE *f = fopen( path, "ab" ))
+		{
+			fprintf( f, "frame %u player %d %s team \"%s\": +%d %s to ride (%s)\n", TheGameLogic->getFrame(),
+				player->getPlayerIndex(), player->getSide().str(), proto->getName().str(), count,
+				riders[best]->getName().str(), army.empty() ? "nothing seen" : "vs seen army" );
+			fclose( f );
+		}
+	}
+}
+
+//-------------------------------------------------------------------------------------------------
+Bool zh2LoadTeamTransports( Player *player, Team *team )
+{
+	if (player == nullptr || team == nullptr || team == player->getDefaultTeam() || !player->isSkirmishAIPlayer()
+		|| TheGameLogic->getGameMode() == GAME_SINGLE_PLAYER || slotListed( player, "ZH2_AB_NO_PASSENGERS" ))
+		return FALSE;	// (the default team: every loose unit, not a team that goes together)
+
+	// the team's shooting transports and the room left in each
+	std::vector<Object *> transports;
+	std::vector<Int> room;
+	for (DLINK_ITERATOR<Object> it = team->iterate_TeamMemberList(); !it.done(); it.advance())
+	{
+		Object *obj = it.cur();
+		ContainModuleInterface *contain = obj->getContain();
+		if (obj->isEffectivelyDead() || contain == nullptr || stats( obj->getTemplate() ).fireSlots <= 0
+			|| obj->testStatus( OBJECT_STATUS_UNDER_CONSTRUCTION ))
+			continue;
+		Int used = 0;
+		if (const ContainedItemsList *items = contain->getContainedItemsList())
+			for (ContainedItemsList::const_iterator c = items->begin(); c != items->end(); ++c)
+				used += (*c)->getTransportSlotCount();
+		transports.push_back( obj );
+		room.push_back( contain->getContainMax() - used );
+	}
+	if (transports.empty())
+		return FALSE;
+
+	if (const char *path = getenv( "ZH2_COUNTERS_LOG" ))
+	{
+		static std::vector<TeamID> logged;	// (test log only)
+		if (std::find( logged.begin(), logged.end(), team->getID() ) == logged.end())
+		{
+			logged.push_back( team->getID() );
+			Int infantry = 0, inside = 0;
+			for (DLINK_ITERATOR<Object> it = team->iterate_TeamMemberList(); !it.done(); it.advance())
+				if (it.cur()->isKindOf( KINDOF_INFANTRY ))
+					(it.cur()->getContainedBy() ? inside : infantry) += 1;
+			if (FILE *f = fopen( path, "ab" ))
+			{
+				fprintf( f, "frame %u player %d: team \"%s\" ready: %d transports, %d infantry outside, %d inside\n",
+					TheGameLogic->getFrame(), player->getPlayerIndex(), team->getPrototype()->getName().str(),
+					(Int)transports.size(), infantry, inside );
+				fclose( f );
+			}
+		}
+	}
+
+	// infantry on its way in takes its room first
+	for (DLINK_ITERATOR<Object> it = team->iterate_TeamMemberList(); !it.done(); it.advance())
+	{
+		Object *obj = it.cur();
+		AIUpdateInterface *ai = obj->getAIUpdateInterface();
+		if (obj->isEffectivelyDead() || !obj->isKindOf( KINDOF_INFANTRY ) || obj->getContainedBy() != nullptr || ai == nullptr || ai->isIdle())
+			continue;
+		const Object *goal = ai->getGoalObject();
+		for (size_t t = 0; t < transports.size(); ++t)
+			if (transports[t] == goal)
+				room[t] -= obj->getTransportSlotCount();
+	}
+
+	// idle infantry that fits gets in; TRUE while anyone is getting in
+	Bool loading = FALSE;
+	for (DLINK_ITERATOR<Object> it = team->iterate_TeamMemberList(); !it.done(); it.advance())
+	{
+		Object *obj = it.cur();
+		AIUpdateInterface *ai = obj->getAIUpdateInterface();
+		if (obj->isEffectivelyDead() || !obj->isKindOf( KINDOF_INFANTRY ) || obj->isKindOf( KINDOF_HERO )
+			|| obj->getContainedBy() != nullptr || ai == nullptr || !stats( obj->getTemplate() ).combat
+			|| obj->findUpdateModule( NAMEKEY( "SlavedUpdate" ) ) != nullptr)
+			continue;	// (slaved: a Stinger Site's soldiers stay by their site)
+		if (!ai->isIdle())
+		{
+			const Object *goal = ai->getGoalObject();
+			if (std::find( transports.begin(), transports.end(), goal ) != transports.end())
+			{
+				loading = TRUE;	// on its way in
+				continue;
+			}
+			if (ai->isAttacking())
+				continue;	// fighting: leave it (moving to the rally point or guarding is fine to break off)
+		}
+		const UnsignedInt now = TheGameLogic->getFrame();
+		std::map<ObjectID, Boarding>::iterator b = s_boarding.find( obj->getID() );
+		if (b != s_boarding.end() && (b->second.tries >= BOARD_MAX_TRIES || now < b->second.frame + BOARD_RETRY_FRAMES))
+			continue;	// gave up on it, or wait before asking again
+		const Int need = obj->getTransportSlotCount();
+		for (size_t t = 0; t < transports.size(); ++t)
+		{
+			if (room[t] < need || !transports[t]->getContain()->isValidContainerFor( obj, TRUE ))
+				continue;
+			ai->aiEnter( transports[t], CMD_FROM_AI );
+			Boarding& rec = s_boarding[obj->getID()];
+			rec.tries = (b != s_boarding.end() ? rec.tries : 0) + 1;
+			rec.frame = now;
+			if (const char *path = getenv( "ZH2_COUNTERS_LOG" ))
+				if (FILE *f = fopen( path, "ab" ))
+				{
+					fprintf( f, "frame %u player %d: %s %u gets into %s %u\n", TheGameLogic->getFrame(), player->getPlayerIndex(),
+						obj->getTemplate()->getName().str(), obj->getID(), transports[t]->getTemplate()->getName().str(), transports[t]->getID() );
+					fclose( f );
+				}
+			room[t] -= need;
+			loading = TRUE;
+			break;
+		}
+	}
+	return loading;
+}
+
+//-------------------------------------------------------------------------------------------------
 Bool zh2AILastCounter( Int playerIndex, const ThingTemplate **from, const ThingTemplate **to, Int *count, UnsignedInt *frame )
 {
 	if (playerIndex < 0 || playerIndex >= MAX_PLAYER_COUNT || s_last[playerIndex].to == nullptr)
@@ -627,6 +875,7 @@ void zh2ResetAICounters()
 		s_last[i].count = 0;
 		s_last[i].frame = 0;
 	}
+	s_boarding.clear();
 	s_pairs.clear();	// (points into s_stats)
 	s_stats.clear();
 	for (Int i = 0; i < MAX_PLAYER_COUNT; ++i)
