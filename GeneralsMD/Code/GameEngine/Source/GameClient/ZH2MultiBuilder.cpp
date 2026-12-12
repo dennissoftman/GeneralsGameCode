@@ -145,15 +145,33 @@ Object *zh2PickBuilderForPlacement( Object *previewBuilder, const Coord3D *pos )
 		if (isUsable( *it ))
 			builders.push_back( (*it)->getObject() );
 
-	// Each building goes to the builder with the fewest buildings to put up (with Shift too, so a
+	// Only builders near the site take it (2026-12-12, user: a far idle worker in the selection, e.g.
+	// one sabotaging across the map, ran back to build): those whose free point (where they will be
+	// when free) is at most ZH2_BUILDER_REACH farther than the nearest builder's. Among them, each
+	// building goes to the builder with the fewest buildings to put up (with Shift too, so a
 	// Shift-placed grid is shared out), then an idle one before a GLA worker on a supply run before a
 	// busy one, then the nearest to where it will be when it is free.
+	const Real ZH2_BUILDER_REACH = 300.0f;
+	std::vector<Real> dists( builders.size() );
+	Real nearest = -1.0f;
+	for (size_t i = 0; i < builders.size(); ++i)
+	{
+		Coord3D from;
+		load( builders[i], &from );
+		const Real dx = from.x - pos->x;
+		const Real dy = from.y - pos->y;
+		dists[i] = sqrtf( dx * dx + dy * dy );
+		if (nearest < 0.0f || dists[i] < nearest)
+			nearest = dists[i];
+	}
 	Object *pick = nullptr;
 	Int bestLoad = 0;
 	Int bestBusy = 0;
 	Real bestDist = 0.0f;
 	for (size_t i = 0; i < builders.size(); ++i)
 	{
+		if (dists[i] > nearest + ZH2_BUILDER_REACH)
+			continue;
 		Object *obj = builders[i];
 		Coord3D from;
 		const Int l = load( obj, &from );
