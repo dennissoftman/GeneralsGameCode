@@ -120,6 +120,8 @@ Two traps, both handled:
 The game finds it through `ZH2_GNS_ROOT` (CMake cache or environment); without it the build has no GNS and `-zh2nettest` says so. The exe grows from 6.8 MB to 11.0 MB (protobuf, abseil, OpenSSL).
 
 **Code.** `ZH2Net.h/.cpp` (Core): `-zh2nettest "<spec>"` with `-headless` runs a host or a client after engine init (hook in `GameMain.cpp`, like `-zh2match`) and allows several instances, like `-replay`. Run from the game folder with the build exe and `-useCwd`:
+
+*(The `-zh2nettest` harness below was removed on 2026-12-12, phase 9; `-zh2netgame` and `net_runner.py` replaced it. `ZH2Net.*` now only starts GNS.)*
 ```
 generalszh.exe -useCwd -headless -mod none -zh2nettest "role=host;port=8090"
 generalszh.exe -useCwd -headless -mod none -zh2nettest "role=join;addr=127.0.0.1:8090;count=300;lag=100;loss=5"

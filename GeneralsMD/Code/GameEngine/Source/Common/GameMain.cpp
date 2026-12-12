@@ -32,7 +32,6 @@
 #include "Common/GameEngine.h"
 #include "Common/ReplaySimulation.h"
 #include "Common/ZH2MatchRunner.h"	// ZH2
-#include "GameNetwork/ZH2Net.h"	// ZH2
 #include "GameNetwork/ZH2NetGame.h"	// ZH2
 
 
@@ -51,10 +50,6 @@ Int GameMain()
 	if (zh2MatchRequested())
 	{
 		exitcode = zh2RunMatch();	// ZH2: headless AI-vs-AI match
-	}
-	else if (zh2NetTestRequested())
-	{
-		exitcode = zh2RunNetTest();	// ZH2: GameNetworkingSockets test
 	}
 	else if (zh2NetGameRequested())
 	{
