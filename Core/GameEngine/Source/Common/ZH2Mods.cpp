@@ -37,6 +37,10 @@ static AsciiString s_skippedName;
 static UnsignedInt s_contentCRC = 0;
 static FilenameList s_looseFiles;			// relative to the mod folder
 static std::set<ArchiveFile *> s_modArchives;
+static FilenameList s_hiddenFiles;			// base game files the mod hides (normalized), see hideBaseFiles
+
+static Bool startsWithPathNoCase( const AsciiString& path, const AsciiString& prefix );
+static AsciiString normalized( const AsciiString& s );
 
 //-------------------------------------------------------------------------------------------------
 // Archives: loaded on top of the game's, with the access ArchiveFileSystem keeps for its own loaders
@@ -58,6 +62,67 @@ public:
 		s_modArchives.insert( archive );
 		DEBUG_LOG(("ZH2Mods: loaded %s", path.str()));
 		return TRUE;
+	}
+
+	/// GenLauncher's convention: a mod hides a base game archive with an empty one of the same name
+	/// (stubNames: "INIZH.big"). A mod that hides INIZH.big brings all the game's data, so then the
+	/// Data\INI and Data\Scripts files of every other archive go too (ours, language packs, patches):
+	/// they describe the retail game's objects. Strings, windows and art stay.
+	static void hideBaseFiles( const std::vector<AsciiString>& stubNames )
+	{
+		ArchiveFileSystem *fs = TheArchiveFileSystem;
+		std::set<ArchiveFile *> hidden;
+		Bool dataReplaced = FALSE;
+		for (size_t i = 0; i < stubNames.size(); ++i)
+		{
+			if (stubNames[i].compareNoCase("INIZH.big") == 0)
+				dataReplaced = TRUE;
+		}
+		for (ArchiveFileMap::const_iterator it = fs->m_archiveFileMap.begin(); it != fs->m_archiveFileMap.end(); ++it)
+		{
+			if (s_modArchives.find( it->second ) != s_modArchives.end())
+				continue;
+			const char *leaf = it->first.str();
+			for (const char *c = leaf; *c; ++c)
+			{
+				if (*c == '\\' || *c == '/')
+					leaf = c + 1;
+			}
+			for (size_t i = 0; i < stubNames.size(); ++i)
+			{
+				if (stubNames[i].compareNoCase( leaf ) == 0)
+				{
+					hidden.insert( it->second );
+					DEBUG_LOG(("ZH2Mods: the mod hides %s", it->first.str()));
+				}
+			}
+		}
+		if (!hidden.empty() || dataReplaced)
+			hideIn( fs->m_rootDirectory, hidden, dataReplaced );
+	}
+
+private:
+	static void hideIn( ArchivedDirectoryInfo& dir, const std::set<ArchiveFile *>& hidden, Bool dataReplaced )
+	{
+		const Bool gameData = dataReplaced && (startsWithPathNoCase( dir.m_path, AsciiString("data\\ini\\") )
+			|| startsWithPathNoCase( dir.m_path, AsciiString("data\\scripts\\") ));
+		for (ArchivedFileLocationMap::iterator it = dir.m_files.begin(); it != dir.m_files.end(); )
+		{
+			ArchiveFile *archive = it->second;
+			if (s_modArchives.find( archive ) == s_modArchives.end() && (gameData || hidden.find( archive ) != hidden.end()))
+			{
+				AsciiString path = dir.m_path;
+				path.concat( it->first );
+				s_hiddenFiles.insert( normalized(path) );
+				dir.m_files.erase( it++ );
+			}
+			else
+			{
+				++it;
+			}
+		}
+		for (ArchivedDirectoryInfoMap::iterator it = dir.m_directories.begin(); it != dir.m_directories.end(); ++it)
+			hideIn( it->second, hidden, dataReplaced );
 	}
 };
 
@@ -209,9 +274,24 @@ static void listFiles( const AsciiString& root, const AsciiString& rel, ZH2ModFi
 	FindClose( h );
 }
 
+/// .big, or GenLauncher's name for a mod's archives, .gib
 static Bool isBig( const AsciiString& name )
 {
-	return name.endsWithNoCase(".big");
+	return name.endsWithNoCase(".big") || name.endsWithNoCase(".gib");
+}
+
+/// An archive with no files (GenLauncher's stub that hides the base archive of the same name)
+static Bool isEmptyBig( const AsciiString& path )
+{
+	FILE *fp = fopen( path.str(), "rb" );
+	if (fp == nullptr)
+		return FALSE;
+	unsigned char h[16];
+	const size_t n = fread( h, 1, sizeof(h), fp );
+	fclose( fp );
+	if (n < 12 || memcmp( h, "BIG", 3 ) != 0)
+		return FALSE;
+	return h[8] == 0 && h[9] == 0 && h[10] == 0 && h[11] == 0;	// file count, big-endian
 }
 
 static void countContents( ZH2ModInfo& info )
@@ -376,12 +456,27 @@ static void loadMod( const ZH2ModInfo& info )
 		listFiles( info.path, AsciiString::TheEmptyString, files );
 		// archives: the game's own folder rule, "first name wins". Each load goes on top, so load in reverse.
 		FilenameList bigs;
+		std::vector<AsciiString> stubs;
 		for (ZH2ModFileSizes::const_iterator it = files.begin(); it != files.end(); ++it)
 		{
-			if (isBig(it->first))
-				bigs.insert(it->first);
-			else
+			if (!isBig(it->first))
+			{
 				s_looseFiles.insert(it->first);
+				continue;
+			}
+			AsciiString full = info.path;
+			full.concat(it->first);
+			if (strpbrk( it->first.str(), "\\/" ) == nullptr && isEmptyBig( full ))
+			{
+				AsciiString base = it->first;
+				base.truncateBy(4);
+				base.concat(".big");
+				stubs.push_back( base );
+			}
+			else
+			{
+				bigs.insert(it->first);
+			}
 		}
 		for (FilenameList::reverse_iterator rit = bigs.rbegin(); rit != bigs.rend(); ++rit)
 		{
@@ -389,6 +484,7 @@ static void loadMod( const ZH2ModInfo& info )
 			full.concat(*rit);
 			ZH2ModLoader::loadArchive( full );
 		}
+		ZH2ModLoader::hideBaseFiles( stubs );
 	}
 	else
 	{
@@ -639,7 +735,21 @@ Bool zh2ModGetFileInfo( const AsciiString& filename, FileInfo *fileInfo )
 
 void zh2ModAddFilesInDirectory( const AsciiString& directory, const AsciiString& searchName, FilenameList &filenameList, Bool searchSubdirectories )
 {
-	if (!s_active || s_looseFiles.empty() || isAbsolute(directory.str()))
+	if (!s_active || isAbsolute(directory.str()))
+		return;
+	// archives list their own files: drop the ones the mod hides (hideBaseFiles), unless another copy is there
+	if (!s_hiddenFiles.empty())
+	{
+		for (FilenameList::iterator it = filenameList.begin(); it != filenameList.end(); )
+		{
+			if (s_hiddenFiles.find( normalized(*it) ) != s_hiddenFiles.end()
+				&& !TheArchiveFileSystem->doesFileExist( it->str() ) && !TheLocalFileSystem->doesFileExist( it->str() ))
+				filenameList.erase( it++ );
+			else
+				++it;
+		}
+	}
+	if (s_looseFiles.empty())
 		return;
 	AsciiString dir = normalized(directory);
 	if (dir.isNotEmpty() && !dir.endsWith("\\"))
