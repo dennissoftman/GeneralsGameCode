@@ -67,16 +67,33 @@ public:
 	/// GenLauncher's convention: a mod hides a base game archive with an empty one of the same name
 	/// (stubNames: "INIZH.big"). A mod that hides INIZH.big brings all the game's data, so then the
 	/// Data\INI and Data\Scripts files of every other archive go too (ours, language packs, patches):
-	/// they describe the retail game's objects. Strings, windows and art stay.
+	/// they describe the retail game's objects. Strings, windows and art stay. A mod that hides a language
+	/// archive (EnglishZH.big) brings its own menu art, so Data\<language>\Art of every other archive goes
+	/// (language packs such as 00RussianZH.big): the game looks there before Art\Textures.
 	static void hideBaseFiles( const std::vector<AsciiString>& stubNames )
 	{
+		static const char *const LANGUAGES[] = { "English", "German", "French", "Spanish", "Italian", "Polish",
+			"Korean", "Chinese", "Brazilian" };
 		ArchiveFileSystem *fs = TheArchiveFileSystem;
 		std::set<ArchiveFile *> hidden;
 		Bool dataReplaced = FALSE;
+		std::vector<AsciiString> artDirs;
 		for (size_t i = 0; i < stubNames.size(); ++i)
 		{
 			if (stubNames[i].compareNoCase("INIZH.big") == 0)
 				dataReplaced = TRUE;
+			for (Int l = 0; l < (Int)ARRAY_SIZE(LANGUAGES); ++l)
+			{
+				AsciiString name = LANGUAGES[l];
+				name.concat("ZH.big");
+				if (stubNames[i].compareNoCase(name) == 0)
+				{
+					AsciiString dir = "data\\";
+					dir.concat(LANGUAGES[l]);
+					dir.concat("\\art\\");
+					artDirs.push_back( normalized(dir) );
+				}
+			}
 		}
 		for (ArchiveFileMap::const_iterator it = fs->m_archiveFileMap.begin(); it != fs->m_archiveFileMap.end(); ++it)
 		{
@@ -97,15 +114,17 @@ public:
 				}
 			}
 		}
-		if (!hidden.empty() || dataReplaced)
-			hideIn( fs->m_rootDirectory, hidden, dataReplaced );
+		if (!hidden.empty() || dataReplaced || !artDirs.empty())
+			hideIn( fs->m_rootDirectory, hidden, dataReplaced, artDirs );
 	}
 
 private:
-	static void hideIn( ArchivedDirectoryInfo& dir, const std::set<ArchiveFile *>& hidden, Bool dataReplaced )
+	static void hideIn( ArchivedDirectoryInfo& dir, const std::set<ArchiveFile *>& hidden, Bool dataReplaced, const std::vector<AsciiString>& artDirs )
 	{
-		const Bool gameData = dataReplaced && (startsWithPathNoCase( dir.m_path, AsciiString("data\\ini\\") )
+		Bool gameData = dataReplaced && (startsWithPathNoCase( dir.m_path, AsciiString("data\\ini\\") )
 			|| startsWithPathNoCase( dir.m_path, AsciiString("data\\scripts\\") ));
+		for (size_t i = 0; i < artDirs.size() && !gameData; ++i)
+			gameData = startsWithPathNoCase( dir.m_path, artDirs[i] );
 		for (ArchivedFileLocationMap::iterator it = dir.m_files.begin(); it != dir.m_files.end(); )
 		{
 			ArchiveFile *archive = it->second;
@@ -122,7 +141,7 @@ private:
 			}
 		}
 		for (ArchivedDirectoryInfoMap::iterator it = dir.m_directories.begin(); it != dir.m_directories.end(); ++it)
-			hideIn( it->second, hidden, dataReplaced );
+			hideIn( it->second, hidden, dataReplaced, artDirs );
 	}
 };
 
