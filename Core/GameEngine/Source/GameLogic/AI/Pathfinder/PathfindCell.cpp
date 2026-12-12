@@ -699,6 +699,106 @@ void PathfindCell::zh2HeapPush( PathfindCellList &list, PathfindCellInfo *info )
 	list.m_tail = nullptr;
 }
 
+void PathfindCell::zh2SaveSearch( const PathfindCellList &open, const PathfindCellList &closed,
+	std::vector<ZH2SavedSearchCell> &openOut, std::vector<ZH2SavedSearchCell> &closedOut, UnsignedInt &heapSeq )
+{
+	openOut.clear();
+	closedOut.clear();
+	heapSeq = open.m_heapSeq;
+	for (size_t i = 0; i < open.m_heap.size(); ++i)
+	{
+		const PathfindCellInfo *info = open.m_heap[i];
+		ZH2SavedSearchCell c;
+		c.cell = info->m_cell;
+		c.parent = info->m_pathParent ? info->m_pathParent->m_cell : nullptr;
+		c.totalCost = info->m_totalCost;
+		c.costSoFar = info->m_costSoFar;
+		c.heapSeq = info->m_heapSeq;
+		c.pos = info->m_pos;
+		openOut.push_back( c );
+	}
+	for (PathfindCell *cell = closed.m_head; cell && cell->m_info; cell = cell->m_info->m_nextOpen ? cell->m_info->m_nextOpen->m_cell : nullptr)
+	{
+		const PathfindCellInfo *info = cell->m_info;
+		ZH2SavedSearchCell c;
+		c.cell = cell;
+		c.parent = info->m_pathParent ? info->m_pathParent->m_cell : nullptr;
+		c.totalCost = info->m_totalCost;
+		c.costSoFar = info->m_costSoFar;
+		c.heapSeq = 0;
+		c.pos = info->m_pos;
+		closedOut.push_back( c );
+	}
+}
+
+Int PathfindCell::zh2RestoreSearch( PathfindCellList &open, PathfindCellList &closed,
+	const std::vector<ZH2SavedSearchCell> &openIn, const std::vector<ZH2SavedSearchCell> &closedIn, UnsignedInt heapSeq )
+{
+	const std::vector<ZH2SavedSearchCell> *lists[2] = { &openIn, &closedIn };
+	for (Int l = 0; l < 2; ++l)
+	{
+		for (size_t i = 0; i < lists[l]->size(); ++i)
+		{
+			const ZH2SavedSearchCell &c = (*lists[l])[i];
+			if (!c.cell->allocateInfo( c.pos ))
+			{
+				// out of cell infos: give back what we took
+				for (Int l2 = 0; l2 <= l; ++l2)
+					for (size_t j = 0; j < (l2 < l ? lists[l2]->size() : i); ++j)
+						(*lists[l2])[j].cell->releaseInfo();
+				return -1;
+			}
+		}
+	}
+	open.m_head = nullptr;
+	open.m_tail = nullptr;
+	open.m_heap.clear();
+	open.m_heapSeq = heapSeq;
+	for (size_t i = 0; i < openIn.size(); ++i)
+	{
+		PathfindCellInfo *info = openIn[i].cell->m_info;
+		info->m_open = TRUE;
+		info->m_closed = FALSE;
+		info->m_nextOpen = nullptr;
+		info->m_prevOpen = nullptr;
+		info->m_totalCost = openIn[i].totalCost;
+		info->m_costSoFar = openIn[i].costSoFar;
+		info->m_heapSeq = openIn[i].heapSeq;
+		info->m_heapIndex = (Int)i;
+		open.m_heap.push_back( info );
+	}
+	open.m_head = open.m_heap.empty() ? nullptr : open.m_heap[0]->m_cell;
+
+	closed.m_head = nullptr;
+	closed.m_tail = nullptr;
+	PathfindCellInfo *prev = nullptr;
+	for (size_t i = 0; i < closedIn.size(); ++i)
+	{
+		PathfindCellInfo *info = closedIn[i].cell->m_info;
+		info->m_open = FALSE;
+		info->m_closed = TRUE;
+		info->m_totalCost = closedIn[i].totalCost;
+		info->m_costSoFar = closedIn[i].costSoFar;
+		info->m_heapIndex = -1;
+		info->m_prevOpen = prev;
+		info->m_nextOpen = nullptr;
+		if (prev)
+			prev->m_nextOpen = info;
+		else
+			closed.m_head = closedIn[i].cell;
+		prev = info;
+	}
+	for (Int l = 0; l < 2; ++l)
+	{
+		for (size_t i = 0; i < lists[l]->size(); ++i)
+		{
+			const ZH2SavedSearchCell &c = (*lists[l])[i];
+			c.cell->m_info->m_pathParent = (c.parent && c.parent->m_info) ? c.parent->m_info : nullptr;
+		}
+	}
+	return (Int)(openIn.size() + closedIn.size());
+}
+
 void PathfindCell::zh2HeapRemove( PathfindCellList &list, PathfindCellInfo *info )
 {
 	std::vector<PathfindCellInfo*> &h = list.m_heap;

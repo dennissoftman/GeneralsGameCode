@@ -22,6 +22,17 @@
 
 class Object;
 class PathfindCellList;
+class PathfindCell;
+
+/// ZH2: one cell of a paused A* search (see Pathfinder::zh2PauseSearch)
+struct ZH2SavedSearchCell
+{
+	PathfindCell *cell;
+	PathfindCell *parent;
+	UnsignedShort totalCost, costSoFar;
+	UnsignedInt heapSeq;
+	ICoord2D pos;
+};
 
 typedef UnsignedShort zoneStorageType;
 
@@ -111,6 +122,13 @@ public:
 	static void zh2HeapRemove( PathfindCellList &list, PathfindCellInfo *info );
 	static void zh2HeapSiftUp( PathfindCellList &list, Int i );
 	static void zh2HeapSiftDown( PathfindCellList &list, Int i );
+
+	// ZH2: save a search's open and closed lists (search fields only, by cell), and put them back later.
+	// Restore returns the number of cells restored, or -1 if cell infos ran out (nothing restored).
+	static void zh2SaveSearch( const PathfindCellList &open, const PathfindCellList &closed,
+		std::vector<ZH2SavedSearchCell> &openOut, std::vector<ZH2SavedSearchCell> &closedOut, UnsignedInt &heapSeq );
+	static Int zh2RestoreSearch( PathfindCellList &open, PathfindCellList &closed,
+		const std::vector<ZH2SavedSearchCell> &openIn, const std::vector<ZH2SavedSearchCell> &closedIn, UnsignedInt heapSeq );
 
 	/// put self on "closed" list, return new list
 	void putOnClosedList( PathfindCellList &list );

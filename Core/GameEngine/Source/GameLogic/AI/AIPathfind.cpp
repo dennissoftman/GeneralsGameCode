@@ -114,6 +114,95 @@ static Int frameToShowObstacles;
 
 #if RETAIL_COMPATIBLE_PATHFINDING
 
+
+
+//-------------------------------------------------------------------------------------------------
+// ZH2: multi-frame path searches. A queued request's A* search (internalFindPath, findClosestPath)
+// that passes this frame's cell budget saves its open and closed lists by cell, releases the cell
+// infos and throws ZH2PathPaused out of doPathfind; processPathfindQueue keeps the request at the head
+// of the queue and the unit waiting. Next frame doPathfind runs again; when it reaches the same search
+// (same unit, kind, start cell and goal cell) the lists come back and the search goes on. The budget
+// counts cells, never time, so every PC pauses at the same point. The world may change between frames
+// (the search sees each frame's units), as with any path that is followed over several frames.
+struct ZH2PathPaused {};
+struct ZH2PausedSearch
+{
+	Bool active;
+	ObjectID obj;
+	Int kind;
+	PathfindCell *start, *goal;
+	std::vector<ZH2SavedSearchCell> open, closed;
+	UnsignedInt heapSeq;
+	Int count;
+	Bool tunneling, foundGoal, gotHierarchicalPath, startedStuck;
+	PathfindCell *closest;
+	Real closestDistSqr, closestDistScreenSqr;
+};
+enum { ZH2_SEARCH_FIND_PATH = 1, ZH2_SEARCH_CLOSEST_PATH = 2 };
+enum { ZH2_PATH_CELLS_PER_FRAME = 4000, ZH2_PATH_MIN_CELLS = 500, ZH2_PATH_MAX_PAUSES = 8 };
+static ZH2PausedSearch s_zh2Paused;
+static ObjectID s_zh2QueueObj = INVALID_ID;	// the queued request being run: its searches may pause
+static Int s_zh2Pauses = 0;					// pauses of that request so far
+// internalFindPath already failed for this unit, start and goal in this request (so a resumed request
+// does not search it again)
+static ObjectID s_zh2FailObj = INVALID_ID;
+static PathfindCell *s_zh2FailStart = nullptr, *s_zh2FailGoal = nullptr;
+
+static void zh2ClearPausedSearch()
+{
+	s_zh2Paused.active = FALSE;
+	s_zh2Paused.open.clear();
+	s_zh2Paused.closed.clear();
+}
+
+static void zh2ClearPathRequestState()
+{
+	zh2ClearPausedSearch();
+	s_zh2QueueObj = INVALID_ID;
+	s_zh2Pauses = 0;
+	s_zh2FailObj = INVALID_ID;
+	s_zh2FailStart = s_zh2FailGoal = nullptr;
+}
+
+// How many cells this search may expand before it pauses; a huge number if it may not pause.
+static Int zh2SearchBudget( const Object *obj, Int alreadyThisFrame )
+{
+	if (obj == nullptr || obj->getID() != s_zh2QueueObj || s_zh2Pauses >= ZH2_PATH_MAX_PAUSES)
+		return 0x7fffffff;
+	return max( (Int)ZH2_PATH_MIN_CELLS, (Int)ZH2_PATH_CELLS_PER_FRAME - alreadyThisFrame );
+}
+
+static Bool zh2ResumeSearch( PathfindCellList &open, PathfindCellList &closed, const Object *obj, Int kind,
+	PathfindCell *start, PathfindCell *goal, Int &cellsThisFrame )
+{
+	if (!s_zh2Paused.active || obj == nullptr || s_zh2Paused.obj != obj->getID() || s_zh2Paused.kind != kind)
+		return FALSE;
+	if (s_zh2Paused.start != start || s_zh2Paused.goal != goal) {
+		zh2ClearPausedSearch();	// the unit moved or the goal changed: start over
+		return FALSE;
+	}
+	const Int n = PathfindCell::zh2RestoreSearch( open, closed, s_zh2Paused.open, s_zh2Paused.closed, s_zh2Paused.heapSeq );
+	if (n < 0) {
+		zh2ClearPausedSearch();
+		return FALSE;
+	}
+	cellsThisFrame -= n;	// counted in the frame it paused
+	return TRUE;
+}
+
+static void zh2SavePausedSearch( const PathfindCellList &open, const PathfindCellList &closed, const Object *obj, Int kind,
+	PathfindCell *start, PathfindCell *goal, Int count, Bool tunneling )
+{
+	s_zh2Paused.active = TRUE;
+	s_zh2Paused.obj = obj->getID();
+	s_zh2Paused.kind = kind;
+	s_zh2Paused.start = start;
+	s_zh2Paused.goal = goal;
+	s_zh2Paused.count = count;
+	s_zh2Paused.tunneling = tunneling;
+	PathfindCell::zh2SaveSearch( open, closed, s_zh2Paused.open, s_zh2Paused.closed, s_zh2Paused.heapSeq );
+}
+
 void Pathfinder::forceCleanCells()
 {
 	UnicodeString pathfinderFailoverMessage = TheGameText->FETCH_OR_SUBSTITUTE_FORMAT("GUI:PathfindingCrashPrevented", L"A pathfinding crash was prevented at frame %u, now switching to the crash fixed pathfinding.", TheGameLogic->getFrame());
@@ -162,6 +251,7 @@ Pathfinder::~Pathfinder()
 
 void Pathfinder::reset()
 {
+	zh2ClearPathRequestState();	// ZH2: no paused search survives a map change
 	frameToShowObstacles = 0;
 	DEBUG_LOG(("Pathfind cell is %d bytes, PathfindCellInfo is %d bytes", sizeof(PathfindCell), sizeof(PathfindCellInfo)));
 
@@ -2200,15 +2290,35 @@ void Pathfinder::processPathfindQueue()
 	Int pathsFound = 0;
 	while (m_cumulativeCellsAllocated < PATHFIND_CELLS_PER_FRAME &&
 		m_queuePRTail!=m_queuePRHead) {
-		Object *obj = TheGameLogic->findObjectByID(m_queuedPathfindRequests[m_queuePRHead]);
+		const ObjectID id = m_queuedPathfindRequests[m_queuePRHead];
+		Object *obj = TheGameLogic->findObjectByID(id);
 		m_queuedPathfindRequests[m_queuePRHead] = INVALID_ID;
+		// ZH2: a paused search belongs to the request at the head of the queue
+		if (s_zh2QueueObj != id) {
+			zh2ClearPathRequestState();
+		}
+		Bool paused = FALSE;
 		if (obj) {
 			AIUpdateInterface *ai = obj->getAIUpdateInterface();
 			if (ai) {
-				ai->doPathfind(this);
+				s_zh2QueueObj = id;
+				try {
+					ai->doPathfind(this);
+				} catch (const ZH2PathPaused &) {
+					paused = TRUE;
+					++s_zh2Pauses;
+					ai->zh2PathfindPaused();
+					setIgnoreObstacleID( INVALID_ID );
+					m_isTunneling = false;
+				}
 				pathsFound++;
 			}
 		}
+		if (paused) {
+			m_queuedPathfindRequests[m_queuePRHead] = id;	// ZH2: go on with it next frame
+			break;
+		}
+		zh2ClearPathRequestState();
 		m_queuePRHead = m_queuePRHead+1;
 		if (m_queuePRHead >= PATHFIND_QUEUE_LEN) {
 			m_queuePRHead = 0;
@@ -2721,6 +2831,11 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 		return nullptr;
 	}
 
+	if (obj && obj->getID() == s_zh2FailObj && parentCell == s_zh2FailStart && goalCell == s_zh2FailGoal) {
+		return nullptr;	// ZH2: already failed in this request, before it paused
+	}
+	PathfindCell *zh2Start = parentCell;
+
 	ICoord2D pos2d;
 	worldToCell(to, &pos2d);
 	if (!goalCell->allocateInfo(pos2d)) {
@@ -2788,6 +2903,12 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 		m_isTunneling = true;
 	}
 
+	Int cellCount = 0;
+	if (zh2ResumeSearch(m_openList, m_closedList, obj, ZH2_SEARCH_FIND_PATH, zh2Start, goalCell, m_cumulativeCellsAllocated)) {
+		cellCount = s_zh2Paused.count;
+		m_isTunneling = s_zh2Paused.tunneling;
+		zh2ClearPausedSearch();
+	} else {
 	parentCell->startPathfind(goalCell);
 
 	// initialize "open" list to contain start cell
@@ -2804,8 +2925,8 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 
 	// "closed" list is initially empty
 	m_closedList.reset();
-
-	Int cellCount = 0;
+	}
+	Int zh2Budget = zh2SearchBudget(obj, m_cumulativeCellsAllocated);
 
 	//
 	// Continue search until "open" list is empty, or
@@ -2813,6 +2934,15 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 	//
 	while( !m_openList.empty() )
 	{
+		if (--zh2Budget < 0) {
+			// ZH2: out of cells for this frame: go on next frame
+			zh2SavePausedSearch(m_openList, m_closedList, obj, ZH2_SEARCH_FIND_PATH, zh2Start, goalCell, cellCount, m_isTunneling);
+			m_isTunneling = false;
+			cleanOpenAndClosedLists();
+			parentCell->releaseInfo();
+			goalCell->releaseInfo();
+			throw ZH2PathPaused();
+		}
 		// take head cell off of open list - it has lowest estimated total path cost
 		parentCell = m_openList.getHead();
 		parentCell->removeFromOpenList(m_openList);
@@ -2868,6 +2998,11 @@ Path *Pathfinder::internalFindPath( Object *obj, const LocomotorSet& locomotorSe
 	}
 
 	// failure - goal cannot be reached
+	if (obj && obj->getID() == s_zh2QueueObj) {
+		s_zh2FailObj = obj->getID();
+		s_zh2FailStart = zh2Start;
+		s_zh2FailGoal = goalCell;
+	}
 #if defined(RTS_DEBUG)
 #ifdef INTENSE_DEBUG
 	DEBUG_LOG(("internal find path FAILURE..."));
@@ -4969,7 +5104,7 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 			m_zoneManager.setAllPassable();
 		}
 	}
-	const Bool startedStuck = m_isTunneling;
+	Bool startedStuck = m_isTunneling;
 
 	ICoord2D pos2d;
 	worldToCell(to, &pos2d);
@@ -4988,11 +5123,25 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 			return nullptr;
 		}
 	}
-	parentCell->startPathfind(goalCell);
-
 	PathfindCell *closesetCell = nullptr;
 	Real closestDistanceSqr = FLT_MAX;
 	Real closestDistScreenSqr = FLT_MAX;
+	Int count = 0;
+	Bool foundGoal = false;
+	PathfindCell *zh2Start = parentCell;
+
+	if (zh2ResumeSearch(m_openList, m_closedList, obj, ZH2_SEARCH_CLOSEST_PATH, zh2Start, goalCell, m_cumulativeCellsAllocated)) {
+		count = s_zh2Paused.count;
+		m_isTunneling = s_zh2Paused.tunneling;
+		foundGoal = s_zh2Paused.foundGoal;
+		gotHierarchicalPath = s_zh2Paused.gotHierarchicalPath;
+		startedStuck = s_zh2Paused.startedStuck;
+		closesetCell = s_zh2Paused.closest;
+		closestDistanceSqr = s_zh2Paused.closestDistSqr;
+		closestDistScreenSqr = s_zh2Paused.closestDistScreenSqr;
+		zh2ClearPausedSearch();
+	} else {
+	parentCell->startPathfind(goalCell);
 
 	// initialize "open" list to contain start cell
 #if RETAIL_COMPATIBLE_PATHFINDING
@@ -5008,14 +5157,29 @@ Path *Pathfinder::findClosestPath( Object *obj, const LocomotorSet& locomotorSet
 
 	// "closed" list is initially empty
 	m_closedList.reset();
-	Int count = 0;
+	}
+	Int zh2Budget = zh2SearchBudget(obj, m_cumulativeCellsAllocated);
 	//
 	// Continue search until "open" list is empty, or
 	// until goal is found.
 	//
-	Bool foundGoal = false;
 	while( !m_openList.empty() )
 	{
+		if (--zh2Budget < 0) {
+			// ZH2: out of cells for this frame: go on next frame
+			zh2SavePausedSearch(m_openList, m_closedList, obj, ZH2_SEARCH_CLOSEST_PATH, zh2Start, goalCell, count, m_isTunneling);
+			s_zh2Paused.foundGoal = foundGoal;
+			s_zh2Paused.gotHierarchicalPath = gotHierarchicalPath;
+			s_zh2Paused.startedStuck = startedStuck;
+			s_zh2Paused.closest = closesetCell;
+			s_zh2Paused.closestDistSqr = closestDistanceSqr;
+			s_zh2Paused.closestDistScreenSqr = closestDistScreenSqr;
+			m_isTunneling = false;
+			cleanOpenAndClosedLists();
+			parentCell->releaseInfo();
+			goalCell->releaseInfo();
+			throw ZH2PathPaused();
+		}
 		Real dx;
 		Real dy;
 		Real distSqr;
