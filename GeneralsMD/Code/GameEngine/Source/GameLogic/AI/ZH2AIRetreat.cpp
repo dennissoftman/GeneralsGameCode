@@ -5,6 +5,7 @@
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
 
 #include "GameLogic/ZH2AIRetreat.h"
+#include "GameLogic/Module/AIUpdate.h"
 
 #include <map>
 
@@ -145,6 +146,20 @@ namespace
 
 	void orderTeam( Team *team, const Coord3D *moveTo, const PolygonTrigger *guardArea )
 	{
+		if (moveTo)
+		{
+			// Each unit on its own: a group move computes the group's whole path home at once, outside
+			// the pathfind queue (7 to 19 ms in one frame on WW2 maps); these paths go through the queue,
+			// which spreads long searches over frames.
+			for (DLINK_ITERATOR<Object> it = team->iterate_TeamMemberList(); !it.done(); it.advance())
+			{
+				Object *obj = it.cur();
+				if (obj->isEffectivelyDead() || obj->getContainedBy() != nullptr || obj->getAI() == nullptr)
+					continue;
+				obj->getAI()->aiMoveToPosition( moveTo, CMD_FROM_SCRIPT );
+			}
+			return;
+		}
 		AIGroupPtr group = TheAI->createGroup();
 		if (!group)
 			return;

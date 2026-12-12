@@ -139,7 +139,7 @@ struct ZH2PausedSearch
 	Real closestDistSqr, closestDistScreenSqr;
 };
 enum { ZH2_SEARCH_FIND_PATH = 1, ZH2_SEARCH_CLOSEST_PATH = 2 };
-enum { ZH2_PATH_CELLS_PER_FRAME = 4000, ZH2_PATH_MIN_CELLS = 500, ZH2_PATH_MAX_PAUSES = 8 };
+enum { ZH2_PATH_CELLS_PER_FRAME = 2000, ZH2_PATH_MIN_CELLS = 300, ZH2_PATH_MAX_PAUSES = 24 };
 static ZH2PausedSearch s_zh2Paused;
 static ObjectID s_zh2QueueObj = INVALID_ID;	// the queued request being run: its searches may pause
 static Int s_zh2Pauses = 0;					// pauses of that request so far

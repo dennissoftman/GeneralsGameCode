@@ -107,6 +107,9 @@ m_curWarehouseID(INVALID_ID)
 	m_zh2LayoutMirror = false;
 	m_zh2LayoutTurn = 0;
 	m_zh2TeamScanActive = false;
+	m_zh2PlaceInfo = nullptr;
+	m_zh2PlacePlan = nullptr;
+	m_zh2PlaceOffset = 0;
 	m_zh2TeamScanNext = 0;
 	m_zh2TeamScanSize = 0;
 	m_zh2TeamScanHiPri = 0;
@@ -573,8 +576,29 @@ Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildLi
 			if (isSkirmishAI()) {
 				limit = 120*PATHFIND_CELL_SIZE_F;
 			}
+			// ZH2: the skirmish search (rings up to 120 cells out) checked up to thousands of spots in one
+			// frame (up to 38 ms). After a whole ring, once ZH2_PLACE_CHECKS_PER_FRAME spots were checked, it
+			// stops and goes on with the next ring next frame (m_buildDelay = 1 brings processBaseBuilding
+			// back), as long as the same building and build-list entry are asked for. Counted in checks, so
+			// every PC splits it the same way; same rings in the same order.
+			enum { ZH2_PLACE_CHECKS_PER_FRAME = 120 };
+			Real zh2StartOffset = 0;
+			if (isSkirmishAI() && m_zh2PlaceInfo == info && m_zh2PlacePlan == bldgPlan) {
+				zh2StartOffset = m_zh2PlaceOffset;
+			}
+			m_zh2PlaceInfo = nullptr;
+			m_zh2PlacePlan = nullptr;
+			Int zh2Checks = 0;
 			Coord3D newPos = pos;
-			for (posOffset = 0; posOffset<limit; posOffset += 2*PATHFIND_CELL_SIZE_F) {
+			for (posOffset = zh2StartOffset; posOffset<limit; posOffset += 2*PATHFIND_CELL_SIZE_F) {
+				if (isSkirmishAI() && zh2Checks >= ZH2_PLACE_CHECKS_PER_FRAME) {
+					m_zh2PlaceInfo = info;
+					m_zh2PlacePlan = bldgPlan;
+					m_zh2PlaceOffset = posOffset;
+					m_buildDelay = 1;
+					TheTerrainVisual->removeAllBibs();
+					return nullptr;	// ZH2: go on next frame
+				}
 				if (isSkirmishAI()) {
 					posOffset += 2*PATHFIND_CELL_SIZE_F;
 				}
@@ -585,6 +609,7 @@ Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildLi
 					if (isSkirmishAI()) xPos += PATHFIND_CELL_SIZE_F;
 					newPos.x = xPos;
 					newPos.y = yPos;
+					++zh2Checks;
 					valid = TheBuildAssistant->isLocationLegalToBuild( &newPos, bldgPlan, angle,
 																							 BuildAssistant::CLEAR_PATH |
 																							 BuildAssistant::TERRAIN_RESTRICTIONS |
@@ -592,6 +617,7 @@ Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildLi
 																							 dozer, m_player ) == LBC_OK;
 					if (valid) break;
 					newPos.y = yPos+posOffset;
+					++zh2Checks;
 					valid = TheBuildAssistant->isLocationLegalToBuild( &newPos, bldgPlan, angle,
 																							 BuildAssistant::CLEAR_PATH |
 																							 BuildAssistant::TERRAIN_RESTRICTIONS |
@@ -604,6 +630,7 @@ Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildLi
 					if (isSkirmishAI()) yPos += PATHFIND_CELL_SIZE_F;
 					newPos.x = xPos;
 					newPos.y = yPos;
+					++zh2Checks;
 					valid = TheBuildAssistant->isLocationLegalToBuild( &newPos, bldgPlan, angle,
 																							 BuildAssistant::CLEAR_PATH |
 																							 BuildAssistant::TERRAIN_RESTRICTIONS |
@@ -611,6 +638,7 @@ Object *AIPlayer::buildStructureWithDozer(const ThingTemplate *bldgPlan, BuildLi
 																							 dozer, m_player ) == LBC_OK;
 					if (valid) break;
 					newPos.x = xPos+posOffset;
+					++zh2Checks;
 					valid = TheBuildAssistant->isLocationLegalToBuild( &newPos, bldgPlan, angle,
 																							 BuildAssistant::CLEAR_PATH |
 																							 BuildAssistant::TERRAIN_RESTRICTIONS |

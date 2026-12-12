@@ -293,6 +293,12 @@ protected:
 	Int m_zh2TeamScanHiPri;
 	Player::PlayerTeamList m_zh2TeamScanCandidates;
 
+	// ZH2: the skirmish AI's search for a free spot near a blocked build-list spot (buildStructureWithDozer)
+	// goes on over several frames; where it got to. Not saved: a loaded game starts the search over.
+	const BuildListInfo *m_zh2PlaceInfo;
+	const ThingTemplate *m_zh2PlacePlan;
+	Real m_zh2PlaceOffset;
+
 	// Bridge repair info.
 	enum {MAX_STRUCTURES_TO_REPAIR = 2};
 	ObjectID m_structuresToRepair[MAX_STRUCTURES_TO_REPAIR];
