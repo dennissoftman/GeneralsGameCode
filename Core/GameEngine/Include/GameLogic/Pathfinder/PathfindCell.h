@@ -106,6 +106,12 @@ public:
 	/// remove self from "open" list
 	void removeFromOpenList( PathfindCellList &list );
 
+	// ZH2: open list as a heap (see PathfindCellList::m_heap)
+	static void zh2HeapPush( PathfindCellList &list, PathfindCellInfo *info );
+	static void zh2HeapRemove( PathfindCellList &list, PathfindCellInfo *info );
+	static void zh2HeapSiftUp( PathfindCellList &list, Int i );
+	static void zh2HeapSiftDown( PathfindCellList &list, Int i );
+
 	/// put self on "closed" list, return new list
 	void putOnClosedList( PathfindCellList &list );
 

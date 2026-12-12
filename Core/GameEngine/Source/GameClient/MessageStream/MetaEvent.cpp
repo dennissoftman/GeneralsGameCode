@@ -57,9 +57,8 @@
 #define dont_DUMP_ALL_KEYS_TO_LOG
 
 
-#ifdef DUMP_ALL_KEYS_TO_LOG
-#include "GameClient/Keyboard.h"
-#endif
+#include "GameClient/Keyboard.h"	// ZH2 (was only for DUMP_ALL_KEYS_TO_LOG)
+#include "GameClient/HotKey.h"	// ZH2: shown command buttons keep their keys
 
 MetaMap *TheMetaMap = nullptr;
 
@@ -605,6 +604,19 @@ void MetaEventTranslator::onKeyModStateRemoved(GameMessageDisposition &disp, Map
 //-------------------------------------------------------------------------------------------------
 void MetaEventTranslator::onKeyPressed(GameMessageDisposition &disp, Int systemKeyState, MappableKeyType keyType, MappableKeyModState keyModState)
 {
+	// ZH2: a key without modifiers that a shown control bar button uses belongs to the button (the
+	// HotKeyTranslator runs it on key up), not to a global command on the same key (Q select all,
+	// W all aircraft, E same type ...)
+	if (keyModState == NONE && TheHotKeyManager && TheKeyboard && TheGameLogic && TheGameLogic->isInGame())
+	{
+		UnicodeString uKey;
+		uKey.concat( TheKeyboard->getPrintableKey( (KeyDefType)keyType, 0 ) );
+		AsciiString aKey;
+		aKey.translate( uKey );
+		if (aKey.isNotEmpty() && TheHotKeyManager->zh2IsHotKeyShown( aKey ))
+			return;
+	}
+
 	// TheSuperHackers @info The regular key handler only triggers events when the mapped key is pressed,
 	// not when the modifier (CTRL, ALT, SHIFT) is pressed, unless the key is MK_NONE.
 

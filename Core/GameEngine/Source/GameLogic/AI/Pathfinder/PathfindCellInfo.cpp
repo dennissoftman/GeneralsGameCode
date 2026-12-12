@@ -87,6 +87,8 @@ PathfindCellInfo *PathfindCellInfo::getACellInfo(PathfindCell *cell,const ICoord
 
 		info->m_nextOpen = nullptr;
 		info->m_prevOpen = nullptr;
+		info->m_heapIndex = -1;
+		info->m_heapSeq = 0;
 		info->m_pathParent = nullptr;
 		info->m_costSoFar = 0;
 		info->m_totalCost = 0;

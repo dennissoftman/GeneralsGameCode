@@ -272,7 +272,14 @@ void zh2PerfLogicFrameDone()
 	if (!g_zh2PerfOn)
 		return;
 	frameDone( ZH2PERF_LOGIC, ZH2PERF_LOGIC_COUNT, s_logicFrames );
-	s_active = TheGameLogic == nullptr || !TheGameLogic->isInShellGame();
+	s_active = TheGameLogic == nullptr || !TheGameLogic->isInShellGame() || getenv( "ZH2_PERF_SHELL" ) != nullptr;	// ZH2_PERF_SHELL: the shell map too
+	// ZH2_PERF_SHELL=<logic frames>: report once that many have run (the shell map never ends)
+	static Int s_shellReportAt = getenv( "ZH2_PERF_SHELL" ) ? atoi( getenv( "ZH2_PERF_SHELL" ) ) : 0;
+	if (s_shellReportAt > 0 && s_logicFrames >= (UnsignedInt)s_shellReportAt)
+	{
+		s_shellReportAt = 0;
+		zh2PerfGameEnded();
+	}
 }
 
 void zh2PerfClientFrameDone()
@@ -280,7 +287,7 @@ void zh2PerfClientFrameDone()
 	if (!g_zh2PerfOn)
 		return;
 	frameDone( ZH2PERF_CLIENT, ZH2PERF_COUNT, s_clientFrames );
-	s_active = TheGameLogic == nullptr || !TheGameLogic->isInShellGame();
+	s_active = TheGameLogic == nullptr || !TheGameLogic->isInShellGame() || getenv( "ZH2_PERF_SHELL" ) != nullptr;	// ZH2_PERF_SHELL: the shell map too
 }
 
 //-------------------------------------------------------------------------------------------------

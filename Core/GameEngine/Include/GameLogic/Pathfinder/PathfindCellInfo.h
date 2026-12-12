@@ -45,6 +45,9 @@ protected:
 
 	UnsignedShort m_totalCost, m_costSoFar;	///< cost estimates for A* search
 
+	Int m_heapIndex;				///< ZH2: place in the open list's heap, -1 if not in it
+	UnsignedInt m_heapSeq;			///< ZH2: insertion order, so equal costs come out first in, first out
+
 	/// have to include cell's coordinates, since cells are often accessed via pointer only
 	ICoord2D m_pos;
 

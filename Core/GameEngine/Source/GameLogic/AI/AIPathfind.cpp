@@ -225,7 +225,9 @@ void Pathfinder::reset()
 	m_zoneManager.reset();
 
 #if RETAIL_COMPATIBLE_PATHFINDING
-	s_useFixedPathfinding = false;
+	// ZH2: no retail compatibility needed, so always upstream's fixed pathfinding (faster open list,
+	// the fixes retail mode switches to after a crash point). Was: false.
+	s_useFixedPathfinding = true;
 	s_forceCleanCells = false;
 #endif
 

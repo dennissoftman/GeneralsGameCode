@@ -469,7 +469,7 @@ LRESULT CALLBACK WndProc( HWND hWnd, UINT message,
 					// of TestCooperativeLevel() == D3DERR_DEVICENOTRESET is not a requirement. There are other code
 					// paths that take care of that.
 
-					isWinMainActive = (BOOL) wParam;
+					isWinMainActive = (BOOL) wParam || getenv("ZH2_TEST_STAY_ACTIVE") != nullptr; // ZH2: test runs keep going in the background
 
 					if (TheGameEngine)
 						TheGameEngine->setIsActive(isWinMainActive);
@@ -971,7 +971,7 @@ GameEngine *CreateGameEngine()
 	engine = NEW Win32GameEngine;
 	//game engine may not have existed when app got focus so make sure it
 	//knows about current focus state.
-	engine->setIsActive(isWinMainActive);
+	engine->setIsActive(isWinMainActive || getenv("ZH2_TEST_STAY_ACTIVE") != nullptr); // ZH2: test runs keep going in the background
 
 	return engine;
 

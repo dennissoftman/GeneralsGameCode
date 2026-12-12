@@ -634,6 +634,89 @@ void PathfindCell::reverseInsertionSort(PathfindCellList& list)
 }
 
 /// put self on "open" list in ascending cost order, return new list
+// ZH2: open list heap. Order: lower total cost first, then earlier insertion (the sorted list's order).
+static inline Bool zh2HeapBefore( const PathfindCellInfo *a, const PathfindCellInfo *b, UnsignedShort aCost, UnsignedShort bCost,
+	UnsignedInt aSeq, UnsignedInt bSeq )
+{
+	(void)a; (void)b;
+	return aCost < bCost || (aCost == bCost && aSeq < bSeq);
+}
+
+void PathfindCell::zh2HeapSiftUp( PathfindCellList &list, Int i )
+{
+	std::vector<PathfindCellInfo*> &h = list.m_heap;
+	PathfindCellInfo *x = h[i];
+	while (i > 0)
+	{
+		const Int parent = (i - 1) / 2;
+		PathfindCellInfo *p = h[parent];
+		if (!zh2HeapBefore( x, p, x->m_totalCost, p->m_totalCost, x->m_heapSeq, p->m_heapSeq ))
+			break;
+		h[i] = p;
+		p->m_heapIndex = i;
+		i = parent;
+	}
+	h[i] = x;
+	x->m_heapIndex = i;
+}
+
+void PathfindCell::zh2HeapSiftDown( PathfindCellList &list, Int i )
+{
+	std::vector<PathfindCellInfo*> &h = list.m_heap;
+	const Int n = (Int)h.size();
+	PathfindCellInfo *x = h[i];
+	for (;;)
+	{
+		Int child = 2 * i + 1;
+		if (child >= n)
+			break;
+		PathfindCellInfo *c = h[child];
+		if (child + 1 < n)
+		{
+			PathfindCellInfo *r = h[child + 1];
+			if (zh2HeapBefore( r, c, r->m_totalCost, c->m_totalCost, r->m_heapSeq, c->m_heapSeq ))
+			{
+				++child;
+				c = r;
+			}
+		}
+		if (!zh2HeapBefore( c, x, c->m_totalCost, x->m_totalCost, c->m_heapSeq, x->m_heapSeq ))
+			break;
+		h[i] = c;
+		c->m_heapIndex = i;
+		i = child;
+	}
+	h[i] = x;
+	x->m_heapIndex = i;
+}
+
+void PathfindCell::zh2HeapPush( PathfindCellList &list, PathfindCellInfo *info )
+{
+	info->m_heapSeq = list.m_heapSeq++;
+	list.m_heap.push_back( info );
+	zh2HeapSiftUp( list, (Int)list.m_heap.size() - 1 );
+	list.m_head = list.m_heap[0]->m_cell;
+	list.m_tail = nullptr;
+}
+
+void PathfindCell::zh2HeapRemove( PathfindCellList &list, PathfindCellInfo *info )
+{
+	std::vector<PathfindCellInfo*> &h = list.m_heap;
+	const Int i = info->m_heapIndex;
+	DEBUG_ASSERTCRASH(i >= 0 && i < (Int)h.size() && h[i] == info, ("ZH2: open list heap out of step"));
+	PathfindCellInfo *last = h.back();
+	h.pop_back();
+	info->m_heapIndex = -1;
+	if (last != info)
+	{
+		h[i] = last;
+		last->m_heapIndex = i;
+		zh2HeapSiftDown( list, i );
+		zh2HeapSiftUp( list, last->m_heapIndex );
+	}
+	list.m_head = h.empty() ? nullptr : h[0]->m_cell;
+}
+
 void PathfindCell::putOnSortedOpenList( PathfindCellList &list )
 {
 #if RETAIL_COMPATIBLE_PATHFINDING
@@ -642,6 +725,14 @@ void PathfindCell::putOnSortedOpenList( PathfindCellList &list )
 		return;
 	}
 #endif
+
+	// ZH2: a heap with the list's order (PathfindCellList::m_heap)
+	m_info->m_open = true;
+	m_info->m_closed = false;
+	m_info->m_nextOpen = nullptr;
+	m_info->m_prevOpen = nullptr;
+	zh2HeapPush( list, m_info );
+	return;
 
 	// TheSuperHackers @performance Mauller 20/03/2026 Implement reverse insertion sorting.
 	// Long and complex paths often append PathfindCell's, with high total path costs, to the open list.
@@ -659,6 +750,12 @@ void PathfindCell::removeFromOpenList( PathfindCellList &list )
 {
 	DEBUG_ASSERTCRASH(m_info, ("Has to have info."));
 	DEBUG_ASSERTCRASH(m_info->m_closed==FALSE && m_info->m_open==TRUE, ("Serious error - Invalid flags. jba"));
+	if (m_info->m_heapIndex >= 0)	// ZH2: on the heap
+	{
+		zh2HeapRemove( list, m_info );
+		m_info->m_open = false;
+		return;
+	}
 	if (m_info->m_nextOpen)
 		m_info->m_nextOpen->m_prevOpen = m_info->m_prevOpen;
 	else {
@@ -680,6 +777,24 @@ void PathfindCell::removeFromOpenList( PathfindCellList &list )
 Int PathfindCell::releaseOpenList( PathfindCellList &list )
 {
 	Int count = 0;
+	if (!list.m_heap.empty())	// ZH2: the heap
+	{
+		std::vector<PathfindCellInfo*> infos;
+		infos.swap( list.m_heap );
+		list.reset();
+		for (size_t i = 0; i < infos.size(); ++i)
+		{
+			PathfindCellInfo *curInfo = infos[i];
+			PathfindCell *cur = curInfo->m_cell;
+			curInfo->m_heapIndex = -1;
+			curInfo->m_nextOpen = nullptr;
+			curInfo->m_prevOpen = nullptr;
+			curInfo->m_open = FALSE;
+			cur->releaseInfo();
+			++count;
+		}
+		return count;
+	}
 	while (list.m_head) {
 		count++;
 		DEBUG_ASSERTCRASH(list.m_head->m_info, ("Has to have info."));
