@@ -862,6 +862,17 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 		// in release, the file only ever lives in the root dir
 		gLoadScreenBitmap = (HBITMAP)LoadImage(hInstance, "Install_Final.bmp", IMAGE_BITMAP, 0, 0, LR_SHARED|LR_LOADFROMFILE);
 #endif
+		{
+			// ZH2: the selected mod's own splash, if it brings one
+			const AsciiString modSplash = zh2ModsSplashBitmap();
+			HBITMAP modBitmap = modSplash.isNotEmpty() ? (HBITMAP)LoadImage(hInstance, modSplash.str(), IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE) : nullptr;
+			if (modBitmap != nullptr)
+			{
+				if (gLoadScreenBitmap != nullptr)
+					::DeleteObject(gLoadScreenBitmap);
+				gLoadScreenBitmap = modBitmap;
+			}
+		}
 
 #ifdef RTS_ENABLE_CRASHDUMP
 		// Initialize minidump facilities - requires TheGlobalData so performed after parseCommandLineForStartup

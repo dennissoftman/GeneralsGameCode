@@ -53,6 +53,9 @@ void zh2ModsLoadSelected();
 /// Where upstream loads -mod: sets TheGlobalData->m_modDir/m_modBIG again for an active mod and returns TRUE
 /// (upstream's loadMods must not run then), FALSE without a mod
 Bool zh2ModsApplyGlobals();
+/// Before the window opens: the selected mod's Install_Final.bmp (start-up splash), empty if it has none
+/// or won't load this start (command line "-mod none", or the last start with the saved mod failed)
+AsciiString zh2ModsSplashBitmap();
 /// A restarted game waits for the old process to exit (it still holds the single-instance mutex)
 void zh2ModsWaitForRestartingParent();
 /// BIGFileSystem's scan of the game folder skips <game>\Mods\: those archives load only when selected

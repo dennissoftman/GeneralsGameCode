@@ -611,6 +611,34 @@ void zh2ModsLoadSelected()
 	loadMod( info );
 }
 
+AsciiString zh2ModsSplashBitmap()
+{
+	AsciiString arg;
+	ZH2ModInfo info;
+	if (commandLineMod( arg ))
+	{
+		if (arg.isEmpty() || arg.compareNoCase("none") == 0 || !resolve( arg, info ))
+			return AsciiString::TheEmptyString;
+	}
+	else
+	{
+		OptionPreferences pref;
+		OptionPreferences::const_iterator it = pref.find( AsciiString(ZH2_MOD_KEY) );
+		if (it == pref.end() || !resolve( it->second, info ))
+			return AsciiString::TheEmptyString;
+		if (GetFileAttributes( markerPath().str() ) != INVALID_FILE_ATTRIBUTES)
+			return AsciiString::TheEmptyString;	// this start runs without it (zh2ModsLoadSelected)
+	}
+	if (!info.isFolder)
+		return AsciiString::TheEmptyString;
+	AsciiString path = info.path;
+	path.concat("Install_Final.bmp");
+	const DWORD attr = GetFileAttributes( path.str() );
+	if (attr == INVALID_FILE_ATTRIBUTES || (attr & FILE_ATTRIBUTE_DIRECTORY))
+		return AsciiString::TheEmptyString;
+	return path;
+}
+
 Bool zh2ModsApplyGlobals()
 {
 	if (!s_active)
